@@ -1,0 +1,46 @@
+# The dialogue of the level, WITHOUT the space (the wave B3).
+#
+# The corpus of the acceptance presses the space (the key 32) at the
+# dialogue, and the space cuts the speech off before the mouth of the
+# speaker moves: the census of the draws never saw the frames of the mouth.
+# This scenario is the same path without the space: the voice of the line is
+# played to the end, and the mouth of the speaker must move while it is
+# played.
+#
+# The waits are counted in the iterations of the engine, and the iteration
+# advances the clock of the game by one tick (16 ms) on the real clock as
+# well as on the virtual one: the same script reaches the same place of the
+# game on both clocks, only the wall time of the run differs.
+
+# The intro with the logos of the studios is played at the start of the
+# game (the flag of the save game does not hide it any more).  The key of
+# the period skips it, so the scripted runs go on to the title screen the
+# way they went before the intro was played every time.
+key 46
+
+# The title of the game is skipped with a click.
+mouse move 170 31
+mouse down
+mouse up
+
+# The title menu: the first item of the menu.
+wait 12000
+mouse move 170 147
+mouse down
+mouse up
+
+# The choice of the hero: Conrad is the fourth preview.
+wait 6000
+mouse move 287 142
+mouse down
+mouse up
+
+# The info of the hero: the left button accepts.
+wait 6000
+mouse move 100 187
+mouse down
+mouse up
+
+# The dialogue of the level.  NO SPACE: the voice is played to the end.
+wait 900
+wait 2000

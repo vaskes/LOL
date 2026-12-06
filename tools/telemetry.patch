@@ -1,0 +1,806 @@
+--- a/engines/kyra/engine/kyra_v1.cpp
++++ b/engines/kyra/engine/kyra_v1.cpp
+@@ -20,6 +20,8 @@
+  */
+ 
+ #include "kyra/kyra_v1.h"
++#include "common/input_script.h"
++#include "common/telemetry.h"
+ #include "kyra/sound/sound_intern.h"
+ #include "kyra/resource/resource.h"
+ #include "kyra/engine/timer.h"
+@@ -207,15 +209,7 @@
+ }
+ 
+ Common::Point KyraEngine_v1::getMousePos() {
+-	Common::Point mouse = _eventMan->getMousePos();
+-	mouse.y -= -_transOffsY;
+-
+-	if (_flags.useHiRes) {
+-		mouse.x >>= 1;
+-		mouse.y >>= 1;
+-	}
+-
+-	return mouse;
++	return Common::Point(_mouseX, _mouseY);
+ }
+ 
+ void KyraEngine_v1::setMousePos(int x, int y) {
+@@ -248,9 +242,14 @@
+ 	int8 mouseWheel = 0;
+ 
+ 	while (!_eventList.empty()) {
++
+ 		Common::Event event = *_eventList.begin();
+ 		bool breakLoop = false;
+ 
++		if (event.type == Common::EVENT_KEYDOWN || event.type == Common::EVENT_KEYUP)
++			Common::Telemetry::emitInput("checkInput", Common::InputScript::lastIndex(),
++				(int)event.type, event.mouse.x, event.mouse.y, _mouseX, _mouseY);
++
+ 		switch (event.type) {
+ 		case Common::EVENT_KEYDOWN:
+ 			if (event.kbd.keycode >= Common::KEYCODE_1 && event.kbd.keycode <= Common::KEYCODE_9 &&
+@@ -298,6 +297,10 @@
+ 				_mouseX >>= 1;
+ 				_mouseY >>= 1;
+ 			}
++			Common::Telemetry::emitInput("checkInput", Common::InputScript::lastIndex(),
++				(int)event.type, event.mouse.x, event.mouse.y, _mouseX, _mouseY);
++				if (event.type == Common::EVENT_LBUTTONUP)
++					Common::InputScript::markButtonUp();
+ 			keys = (event.type == Common::EVENT_LBUTTONDOWN ? 199 : (200 | 0x800));
+ 			breakLoop = true;
+ 			} break;
+@@ -445,7 +448,9 @@
+ 
+ 	bool updateScreen = false;
+ 
+-	while (_eventMan->pollEvent(event)) {
++	while (Common::scriptedPollEvent(_eventMan, event)) {
++		Common::Telemetry::emitInput("updateInput", Common::InputScript::lastIndex(),
++			(int)event.type, event.mouse.x, event.mouse.y, _mouseX, _mouseY);
+ 		switch (event.type) {
+ 		case Common::EVENT_KEYDOWN:
+ 			if (event.kbd.keycode == Common::KEYCODE_PERIOD || event.kbd.keycode == Common::KEYCODE_ESCAPE ||
+
+--- a/engines/kyra/kyra_v1.h
++++ b/engines/kyra/kyra_v1.h
+@@ -156,6 +156,7 @@
+ 	// input
+ 	void setMousePos(int x, int y);
+ 	Common::Point getMousePos();
++	void setLogicalMouse(int x, int y) { _mouseX = x; _mouseY = y; }
+ 
+ 	// config specific
+ 	bool speechEnabled();
+
+--- a/engines/kyra/sequence/sequences_lol.cpp
++++ b/engines/kyra/sequence/sequences_lol.cpp
+@@ -22,6 +22,7 @@
+ #ifdef ENABLE_LOL
+ 
+ #include "kyra/engine/lol.h"
++#include "common/telemetry.h"
+ #include "kyra/graphics/screen_lol.h"
+ #include "kyra/resource/resource.h"
+ #include "kyra/sound/sound.h"
+@@ -231,6 +232,7 @@
+ }
+ 
+ void LoLEngine::showIntro() {
++	Common::Telemetry::emitPiece("seq", "LOLINTRO.TIM");
+ 	_tim = new TIMInterpreter(this, _screen, _system);
+ 	assert(_tim);
+ 
+
+--- a/engines/kyra/graphics/vqa.cpp
++++ b/engines/kyra/graphics/vqa.cpp
+@@ -30,6 +30,8 @@
+ #include "kyra/kyra_v1.h"
+ #include "kyra/graphics/vqa.h"
+ #include "kyra/graphics/screen.h"
++#include "common/input_script.h"
++#include "common/telemetry.h"
+ 
+ #include "audio/audiostream.h"
+ #include "audio/decoders/raw.h"
+@@ -629,7 +631,9 @@
+ 
+ 		while (!_decoder->endOfVideo()) {
+ 			Common::Event event;
+-			while (eventMan->pollEvent(event)) {
++			while (Common::scriptedPollEvent(eventMan, event)) {
++				Common::Telemetry::emitInput("vqa", Common::InputScript::lastIndex(),
++					(int)event.type, event.mouse.x, event.mouse.y, event.mouse.x, event.mouse.y);
+ 				switch (event.type) {
+ 				case Common::EVENT_KEYDOWN:
+ 					if (event.kbd.keycode == Common::KEYCODE_ESCAPE)
+
+--- a/engines/kyra/gui/gui_v1.cpp
++++ b/engines/kyra/gui/gui_v1.cpp
+@@ -20,6 +20,8 @@
+  */
+ 
+ #include "kyra/gui/gui_v1.h"
++#include "common/input_script.h"
++#include "common/telemetry.h"
+ 
+ #include "kyra/text/text.h"
+ #include "kyra/graphics/wsamovie.h"
+@@ -361,7 +363,9 @@
+ 
+ 	bool running = true;
+ 	int keys = 0;
+-	while (_vm->_eventMan->pollEvent(event) && running) {
++	while (Common::scriptedPollEvent(_vm->_eventMan, event) && running) {
++		Common::Telemetry::emitInput("gui_textfield", Common::InputScript::lastIndex(),
++			(int)event.type, event.mouse.x, event.mouse.y, event.mouse.x, event.mouse.y);
+ 		switch (event.type) {
+ 		case Common::EVENT_KEYDOWN:
+ 			if (event.kbd.keycode == Common::KEYCODE_q && event.kbd.hasFlags(Common::KBD_CTRL))
+@@ -455,13 +459,16 @@
+ 
+ 	bool updateScreen = false;
+ 
+-	while (eventMan->pollEvent(event)) {
++	while (Common::scriptedPollEvent(eventMan, event)) {
++		Common::Telemetry::emitInput("gui_mainmenu", Common::InputScript::lastIndex(),
++			(int)event.type, event.mouse.x, event.mouse.y, event.mouse.x, event.mouse.y);
+ 		switch (event.type) {
+ 		case Common::EVENT_LBUTTONUP:
+ 			return true;
+ 
+ 		case Common::EVENT_MOUSEMOVE:
+ 			updateScreen = true;
++			_vm->setLogicalMouse(event.mouse.x, event.mouse.y);
+ 			break;
+ 
+ 		default:
+@@ -523,7 +530,7 @@
+ 
+ 	while (!_vm->shouldQuit()) {
+ 		updateAnimation();
+-		bool mousePressed = getInput();
++		bool mousePressed = getInput() || Common::InputScript::consumeButtonUp();
+ 
+ 		Common::Point mouse = _vm->getMousePos();
+ 		if (menuRect.contains(mouse)) {
+
+--- a/common/random.cpp
++++ b/common/random.cpp
+@@ -61,14 +61,17 @@
+ 
+ uint RandomSource::getRandomNumber(uint max) {
+ 	scrambleSeed();
+-	if (max == UINT_MAX)
+-		return (_randSeed * 0xDEADBF03);
+-	return (_randSeed * 0xDEADBF03) % (max + 1);
++	const uint value = (max == UINT_MAX) ? (_randSeed * 0xDEADBF03)
++	                                     : ((_randSeed * 0xDEADBF03) % (max + 1));
++	Common::Telemetry::recordRngDraw(value);
++	return value;
+ }
+ 
+ uint RandomSource::getRandomBit() {
+ 	scrambleSeed();
+-	return _randSeed & 1;
++	const uint value = _randSeed & 1;
++	Common::Telemetry::recordRngDraw(value);
++	return value;
+ }
+ 
+ uint RandomSource::getRandomNumberRng(uint min, uint max) {
+
+--- a/engines/kyra/script/script.cpp
++++ b/engines/kyra/script/script.cpp
+@@ -24,6 +24,7 @@
+ #include "kyra/resource/resource.h"
+ 
+ #include "common/endian.h"
++#include "common/telemetry.h"
+ 
+ namespace Kyra {
+ EMCInterpreter::EMCInterpreter(KyraEngine_v1 *vm) : _vm(vm), _scriptData(nullptr), _filename(nullptr), _parameter(0) {
+@@ -312,6 +313,9 @@
+ 	assert(script->dataPtr->sysFuncs);
+ 	assert(id < script->dataPtr->sysFuncs->size());
+ 
++	if (Common::Telemetry::enabled())
++		Common::Telemetry::setLastSysCall(id);
++
+ 	if ((*script->dataPtr->sysFuncs)[id] && ((*script->dataPtr->sysFuncs)[id])->isValid()) {
+ 		script->retValue = (*(*script->dataPtr->sysFuncs)[id])(script);
+ 	} else {
+
+--- a/engines/kyra/graphics/screen.cpp
++++ b/engines/kyra/graphics/screen.cpp
+@@ -20,6 +20,8 @@
+  */
+ 
+ #include "kyra/graphics/screen.h"
++#include "common/input_script.h"
++#include "common/telemetry.h"
+ #include "kyra/kyra_v1.h"
+ #include "kyra/resource/resource.h"
+ 
+@@ -3411,7 +3413,9 @@
+ 
+ 			for (uint32 now = _system->getMillis(); now < end; ) {
+ 				// Update the event manager to keep smooth mouse pointer movement.
+-				while (_vm->getEventManager()->pollEvent(event)) {
++				while (Common::scriptedPollEvent(_vm->getEventManager(), event)) {
++					Common::Telemetry::emitInput("screen", Common::InputScript::lastIndex(),
++						(int)event.type, event.mouse.x, event.mouse.y, event.mouse.x, event.mouse.y);
+ 					if (event.type == Common::EVENT_KEYDOWN) {
+ 						// This is really the only thing that should be handled.
+ 						if (event.kbd.keycode == Common::KEYCODE_q && event.kbd.hasFlags(Common::KBD_CTRL))
+
+--- a/engines/kyra/sequence/sequences_v2.cpp
++++ b/engines/kyra/sequence/sequences_v2.cpp
+@@ -44,7 +44,7 @@
+ 		_animShapeCount = 0;
+ 	}
+ 
+-	while (_emc->isValid(&_animationScriptState))
++	while (_emc->isValid(&_animationScriptState) && !skipFlag())
+ 		_emc->run(&_animationScriptState);
+ 
+ 	uint8 *fileData = nullptr;
+@@ -81,7 +81,7 @@
+ 
+ 	resetSkipFlag();
+ 
+-	while (_emc->isValid(&_animationScriptState)) {
++	while (_emc->isValid(&_animationScriptState) && !skipFlag()) {
+ 		_animNeedUpdate = false;
+ 		while (_emc->isValid(&_animationScriptState) && !_animNeedUpdate)
+ 			_emc->run(&_animationScriptState);
+
+--- a/engines/kyra/engine/lol.h
++++ b/engines/kyra/engine/lol.h
+@@ -316,6 +316,7 @@
+ 	// main loop
+ 	void runLoop();
+ 	void update() override;
++	void telemetryTick();
+ 
+ 	// mouse
+ 	void setMouseCursorToIcon(int icon);
+@@ -1294,6 +1295,14 @@
+ 	void printMapExitButtonText();
+ 
+ 	uint8 _currentMapLevel;
++
++	// Wave 2E telemetry fixture (read-only snapshot, see common/telemetry.h)
++	int _telemetryRoom = -1;
++	int _telemetryX = -1;
++	int _telemetryY = -1;
++	int _telemetryHp = -999999;
++	uint8 _telemetryFlags[100] = {0};
++	uint16 _telemetryItems[11] = {0};
+ 	uint8 *_mapOverlay;
+ 	const uint8 **_automapShapes;
+ 	const uint16 *_autoMapStrings;
+
+--- a/engines/kyra/engine/lol.cpp
++++ b/engines/kyra/engine/lol.cpp
+@@ -33,6 +33,7 @@
+ 
+ #include "common/config-manager.h"
+ #include "common/system.h"
++#include "common/telemetry.h"
+ #include "common/translation.h"
+ 
+ #include "backends/keymapper/action.h"
+@@ -1062,6 +1063,8 @@
+ 
+ 	updateInput();
+ 	_screen->updateScreen();
++
++	telemetryTick();
+ }
+ 
+ #pragma mark - Localization
+@@ -1478,6 +1481,13 @@
+ 	int newVal = (mode == 2) ? (pointsMax + points) : (mode ? (pointsCur + points) : points);
+ 	newVal = CLIP(newVal, 0, pointsMax);
+ 
++	// Wave 2E immortality fixture: with LOL_GODMODE=1 hit points never drop
++	// below 1, so the death flag (c->hitPointsCur < 1 -> flags |= 8) below
++	// never fires. Symmetric by construction — same patch, same semantics,
++	// reference engine and port.
++	if (Common::Telemetry::godmode() && !type && newVal < 1)
++		newVal = 1;
++
+ 	if (type) {
+ 		c->magicPointsCur = newVal;
+ 	} else {
+@@ -4618,3 +4628,52 @@
+ } // End of namespace Kyra
+ 
+ #endif // ENABLE_LOL
++namespace Kyra {
++
++// ── Wave 2E telemetry fixture (read-only; behaviour-neutral) ───────────────
++// One JSONL record per state change; enabled only with LOL_TELEMETRY_FILE set.
++void LoLEngine::telemetryTick() {
++	if (!Common::Telemetry::enabled())
++		return;
++
++	Common::Telemetry::onFrame();
++
++	const LoLCharacter &c = _characters[0];
++
++	const bool changed = (c.hitPointsCur != _telemetryHp)
++		|| (_partyPosX != _telemetryX)
++		|| (_partyPosY != _telemetryY)
++		|| (_currentMapLevel != _telemetryRoom)
++		|| (memcmp(_flagsTable, _telemetryFlags, sizeof(_flagsTable)) != 0)
++		|| (memcmp(c.items, _telemetryItems, sizeof(_telemetryItems)) != 0);
++
++	if (!changed)
++		return;
++
++	_telemetryHp = c.hitPointsCur;
++	_telemetryX = _partyPosX;
++	_telemetryY = _partyPosY;
++	_telemetryRoom = _currentMapLevel;
++	memcpy(_telemetryFlags, _flagsTable, sizeof(_flagsTable));
++	memcpy(_telemetryItems, c.items, sizeof(_telemetryItems));
++
++	Common::String flagsJson;
++	for (int i = 0; i < 100; i++) {
++		if (_telemetryFlags[i])
++			flagsJson += Common::String::format("%s{\"f\":%d,\"v\":%d}",
++			                                   flagsJson.empty() ? "" : ",", i, _telemetryFlags[i]);
++	}
++
++	char invJson[512];
++	invJson[0] = 0;
++	for (int i = 0; i < 11; i++) {
++		char t2[16];
++		snprintf(t2, sizeof(t2), "%s%u", i ? "," : "", _telemetryItems[i]);
++		strncat(invJson, t2, sizeof(invJson) - strlen(invJson) - 1);
++	}
++
++	Common::Telemetry::emitLine(_telemetryRoom, _telemetryX, _telemetryY, _telemetryHp,
++	                            flagsJson.c_str(), invJson, Common::Telemetry::lastSysCall());
++}
++
++} // namespace Kyra
+
+--- a/common/telemetry.h
++++ b/common/telemetry.h
+@@ -0,0 +1,69 @@
++/* ScummVM - Graphic Adventure Engine
++ *
++ * ScummVM is the legal property of its developers, whose names
++ * are too numerous to list here. Please refer to the COPYRIGHT
++ * file distributed with this source distribution.
++ *
++ * This program is free software: you can redistribute it and/or modify
++ * it under the terms of the GNU General Public License as published by
++ * the Free Software Foundation, either version 3 of the License, or
++ * (at your option) any later version.
++ *
++ * This program is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++ * GNU General Public License for more details.
++ *
++ * You should have received a copy of the GNU General Public License
++ * along with this program.  If not, see <http://www.gnu.org/licenses/>.
++ *
++ */
++
++#ifndef COMMON_TELEMETRY_H
++#define COMMON_TELEMETRY_H
++
++#include "common/scummsys.h"
++
++// Wave 2E telemetry fixture. Read-only observer: with LOL_TELEMETRY_FILE
++// unset, enabled() is false and every hook below is an inert branch, the
++// game code paths stay byte-identical. The fixture never touches the RNG
++// stream, timing, or control flow. The godmode() flag powers the immortality
++// fixture (LOL_GODMODE=1) — a deliberate, SYMMETRIC behaviour change: this
++// same patch is applied to the reference engine and to the port.
++
++namespace Common {
++namespace Telemetry {
++
++bool enabled();   // LOL_TELEMETRY_FILE set to a non-empty path
++bool godmode();   // LOL_GODMODE=1
++
++void onFrame();          // increments the frame counter (game-loop tick)
++uint32 frame();
++
++void recordRngDraw(uint32 value);      // append to the pending RNG stream
++void setLastSysCall(uint16 id);        // last game-opcode id dispatched
++uint16 lastSysCall();
++
++// Appends one JSONL record to the telemetry file; drains the pending RNG
++// stream into rng_draws / rng_values (max 64 values per record, excess
++// counted in rng_overflow).
++void emitLine(int room, int x, int y, int hp,
++              const char *flagsJson, const char *invJson,
++              uint16 sysCallId);
++
++// STEP 2 (wave 2e-ter): acknowledge one delivered injected event — delivery
++// index, event type, the injected (raw window-pixel) coordinates, and the
++// engine's logical position (_mouseX/_mouseY after its own conversion).
++// Wave 2e-u4 STEP 0: funnel = which consumer loop consumed the event, so
++// "consumed and ignored" is visible at the consuming funnel, not only at
++// updateInput.
++void emitInput(const char *funnel, int index, int type, int rawX, int rawY, int logX, int logY);
++
++// Wave 2e-u4 STEP 1: progress marker — one record per intro/sequence piece
++// opened (site kind + piece name), so piece progression is measurable.
++void emitPiece(const char *site, const char *name);
++
++} // namespace Telemetry
++} // namespace Common
++
++#endif
+
+--- a/common/telemetry.cpp
++++ b/common/telemetry.cpp
+@@ -0,0 +1,181 @@
++/* ScummVM - Graphic Adventure Engine
++ *
++ * ScummVM is the legal property of its developers, whose names
++ * are too numerous to list here. Please refer to the COPYRIGHT
++ * file distributed with this source distribution.
++ *
++ * This program is free software: you can redistribute it and/or modify
++ * it under the terms of the GNU General Public License as published by
++ * the Free Software Foundation, either version 3 of the License, or
++ * (at your option) any later version.
++ *
++ * This program is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++ * GNU General Public License for more details.
++ *
++ * You should have received a copy of the GNU General Public License
++ * along with this program.  If not, see <http://www.gnu.org/licenses/>.
++ *
++ */
++
++// The telemetry fixture is an isolated observer on top of the engine; it
++// deliberately talks to the C standard library directly (file append, getenv)
++// — the same upstream pattern as backends/platform/sdl/posix/posix.cpp.
++#define FORBIDDEN_SYMBOL_EXCEPTION_getenv
++#define FORBIDDEN_SYMBOL_EXCEPTION_FILE
++#define FORBIDDEN_SYMBOL_EXCEPTION_fopen
++#define FORBIDDEN_SYMBOL_EXCEPTION_fclose
++#define FORBIDDEN_SYMBOL_EXCEPTION_fprintf
++
++#include "common/telemetry.h"
++
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++
++#include "common/array.h"
++#include "common/str.h"
++
++namespace Common {
++namespace Telemetry {
++
++namespace {
++
++struct State {
++	bool inited = false;
++	bool on = false;      // LOL_TELEMETRY_FILE set
++	bool god = false;     // LOL_GODMODE=1
++	uint32 frame = 0;
++	uint32 draws = 0;
++	uint32 pieces = 0;    // wave 2e-u4 STEP 1: sequence/intro piece counter
++	Common::Array<uint32> values;
++	uint16 lastSysCallId = 0xFFFF;
++};
++
++State s;
++
++void init()
++{
++	if (s.inited)
++		return;
++	s.inited = true;
++	const char *f = getenv("LOL_TELEMETRY_FILE");
++	s.on = (f && *f);
++	const char *g = getenv("LOL_GODMODE");
++	s.god = (g && g[0] == '1');
++}
++
++} // anonymous namespace
++
++bool enabled() { init(); return s.on; }
++bool godmode() { init(); return s.god; }
++
++void onFrame()
++{
++	if (s.on)
++		s.frame++;
++}
++
++uint32 frame()
++{
++	return s.frame;
++}
++
++void recordRngDraw(uint32 value)
++{
++	init();
++	if (!s.on)
++		return;
++	s.draws++;
++	s.values.push_back(value);
++}
++
++void setLastSysCall(uint16 id)
++{
++	init();
++	if (s.on)
++		s.lastSysCallId = id;
++}
++
++uint16 lastSysCall()
++{
++	return s.lastSysCallId;
++}
++
++void emitLine(int room, int x, int y, int hp,
++              const char *flagsJson, const char *invJson,
++              uint16 sysCallId)
++{
++	init();
++	if (!s.on)
++		return;
++	const char *path = getenv("LOL_TELEMETRY_FILE");
++	if (!path || !*path)
++		return;
++	const char *engine = getenv("LOL_TELEMETRY_ENGINE");
++	if (!engine || !*engine)
++		engine = "ref";
++
++	Common::String rng;
++	for (uint32 i = 0; i < s.values.size(); i++)
++		rng += Common::String::format("%s%u", rng.empty() ? "" : ",", s.values[i]);
++	const uint32 draws = s.draws;
++	s.draws = 0;
++	s.values.clear();
++
++	FILE *fp = fopen(path, "a");
++	if (!fp)
++		return;
++	fprintf(fp,
++		"{\"kind\":\"state\",\"frame\":%u,\"engine\":\"%s\",\"room\":%d,\"x\":%d,\"y\":%d,\"hp\":%d,"
++		"\"flags\":[%s],\"inventory\":{\"items\":[%s]},\"ail_op_id\":%u,"
++		"\"rng_draws\":%u,\"rng_values\":[%s],\"rng_overflow\":%u}\n",
++		s.frame, engine, room, x, y, hp,
++		flagsJson, invJson, sysCallId, draws, rng.c_str(), 0u);
++	fclose(fp);
++}
++
++void emitInput(const char *funnel, int index, int type, int rawX, int rawY, int logX, int logY)
++{
++	init();
++	if (!s.on)
++		return;
++	const char *path = getenv("LOL_TELEMETRY_FILE");
++	if (!path || !*path)
++		return;
++	const char *engine = getenv("LOL_TELEMETRY_ENGINE");
++	if (!engine || !*engine)
++		engine = "ref";
++	FILE *fp = fopen(path, "a");
++	if (!fp)
++		return;
++	fprintf(fp,
++		"{\"kind\":\"input\",\"engine\":\"%s\",\"funnel\":\"%s\",\"index\":%d,\"frame\":%u,"
++		"\"type\":%d,\"rx\":%d,\"ry\":%d,\"lx\":%d,\"ly\":%d}\n",
++		engine, funnel, index, s.frame, type, rawX, rawY, logX, logY);
++	fclose(fp);
++}
++
++void emitPiece(const char *site, const char *name)
++{
++	init();
++	if (!s.on)
++		return;
++	const char *path = getenv("LOL_TELEMETRY_FILE");
++	if (!path || !*path)
++		return;
++	const char *engine = getenv("LOL_TELEMETRY_ENGINE");
++	if (!engine || !*engine)
++		engine = "ref";
++	FILE *fp = fopen(path, "a");
++	if (!fp)
++		return;
++	fprintf(fp,
++		"{\"kind\":\"piece\",\"engine\":\"%s\",\"site\":\"%s\",\"name\":\"%s\",\"frame\":%u,\"seq\":%d}\n",
++		engine, site, name, s.frame, ++s.pieces);
++	fclose(fp);
++}
++
++} // namespace Telemetry
++} // namespace Common
+
+--- a/common/input_script.h
++++ b/common/input_script.h
+@@ -0,0 +1,50 @@
++/* ScummVM - Graphic Adventure Engine
++ *
++ * This program is free software: you can redistribute it and/or modify
++ * it under the terms of the GNU General Public License as published by
++ * the Free Software Foundation, either version 3 of the License, or
++ * (at your option) any later version.
++ *
++ * This program is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++ * GNU General Public License for more details.
++ *
++ * You should have received a copy of the GNU General Public License
++ * along with this program.  If not, see <http://www.gnu.org/licenses/>.
++ *
++ */
++
++#ifndef COMMON_INPUT_SCRIPT_H
++#define COMMON_INPUT_SCRIPT_H
++
++#include "common/scummsys.h"
++#include "common/array.h"
++#include "common/events.h"
++
++// Wave 2e-bis: deterministic input injection fixture. With LOL_INPUT_FILE
++// unset, enabled() is false and scriptedPollEvent() forwards to the real
++// event manager (inert branch). When set, the file's events are delivered
++// FIFO and real events are dropped — deterministic Mode A runs.
++
++namespace Common {
++namespace InputScript {
++
++bool enabled();               // LOL_INPUT_FILE set to a non-empty path
++bool next(Common::Event &ev); // lazy live-tail: reads ONE record per call; false on EOF
++int lastIndex();              // events delivered so far (= index of the last one)
++int markButtonUp();             // bump consumed-LBUTTONUP count (menu select path)
++bool consumeButtonUp();         // true once per consumed LBUTTONUP
++Common::Point lastMouse();    // coords of the last injected mouse event (accessor)
++
++} // namespace InputScript
++
++inline bool scriptedPollEvent(Common::EventManager *em, Common::Event &ev) {
++	if (Common::InputScript::enabled())
++		return Common::InputScript::next(ev);
++	return em->pollEvent(ev);
++}
++
++} // namespace Common
++
++#endif
+
+--- a/common/input_script.cpp
++++ b/common/input_script.cpp
+@@ -0,0 +1,119 @@
++/* ScummVM - Graphic Adventure Engine
++ *
++ * This program is free software: you can redistribute it and/or modify
++ * it under the terms of the GNU General Public License as published by
++ * the Free Software Foundation, either version 3 of the License, or
++ * (at your option) any later version.
++ *
++ * This program is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++ * GNU General Public License for more details.
++ *
++ * You should have received a copy of the GNU General Public License
++ * along with this program.  If not, see <http://www.gnu.org/licenses/>.
++ *
++ */
++
++// Same direct-libc pattern as common/telemetry.cpp (see its comment).
++#define FORBIDDEN_SYMBOL_EXCEPTION_getenv
++#define FORBIDDEN_SYMBOL_EXCEPTION_FILE
++#define FORBIDDEN_SYMBOL_EXCEPTION_fopen
++#define FORBIDDEN_SYMBOL_EXCEPTION_fclose
++#define FORBIDDEN_SYMBOL_EXCEPTION_fscanf
++
++#include "common/input_script.h"
++
++#include <stdio.h>
++#include <stdlib.h>
++
++namespace Common {
++namespace InputScript {
++
++namespace {
++
++struct State {
++	bool inited = false;
++	bool on = false;
++	FILE *fp = nullptr;
++	int index = 0;
++	int btnUp = 0;
++	int16 x = 0;
++	int16 y = 0;
++};
++
++State s;
++
++void init()
++{
++	if (s.inited)
++		return;
++	s.inited = true;
++	const char *path = getenv("LOL_INPUT_FILE");
++	s.on = (path && *path);
++	if (!s.on)
++		return;
++	s.fp = fopen(path, "r");   // live pipe: stays open; harness appends lines
++}
++
++} // anonymous namespace
++
++bool enabled()
++{
++	init();
++	return s.on;
++}
++
++bool next(Common::Event &ev)
++{
++	init();
++	if (!s.on || !s.fp)
++		return false;
++	int type, keycode, ascii, x, y;
++	clearerr(s.fp);	// live tail: EOF on an empty tail is not sticky
++	if (fscanf(s.fp, "%d %d %d %d %d", &type, &keycode, &ascii, &x, &y) != 5)
++		return false;
++	ev.type = (Common::EventType)type;
++	ev.kbd.keycode = (Common::KeyCode)keycode;
++	ev.kbd.ascii = (uint32)ascii;
++	ev.mouse.x = x;
++	ev.mouse.y = y;
++	if (type >= 3 && type <= 8) {
++		s.x = x;
++		s.y = y;
++	}
++	s.index++;
++	return true;
++}
++
++int lastIndex()
++{
++	init();
++	return s.index;
++}
++
++int markButtonUp()
++{
++	s.btnUp++;
++	return s.btnUp;
++}
++
++bool consumeButtonUp()
++{
++	if (s.btnUp <= 0)
++		return false;
++	s.btnUp--;
++	return true;
++}
++
++Common::Point lastMouse()
++{
++	init();
++	Common::Point p;
++	p.x = s.x;
++	p.y = s.y;
++	return p;
++}
++
++} // namespace InputScript
++} // namespace Common

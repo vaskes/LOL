@@ -1,0 +1,38 @@
+The wave W8 is green and accepted.  Mavis checked the extraction from the
+outside of the tree: 7972 rows of the manifest, 89 SHP members / 3492 frames,
+241 WSA members / 4480 frames, 60 random PNG are RGBA8 and their sizes and
+sha256 match the manifest, 20 frames are identical to the pixels of the
+port, and there are no hardcoded paths in tools/graphics/.
+
+Now the integration.  This is W9-1 of docs/port/TASK-W9-graphics.md: the
+runtime must take the sprite frames from the PNG pack and not from the bytes
+of the SHP.
+
+What to do:
+
+1. A reader of the pack: it reads game/graphics/png/manifest.tsv and gives
+   the path of the PNG by the game name (the member) and the number of the
+   frame.  The path is not written by hand anywhere.
+2. The runtime of the sprites takes the PNG instead of decoding the SHP.
+   The pixels of the frames must not change.
+3. The root of the pack is a setting of the port, not a path in the source.
+4. The runtime must not open the .SHP files any more.
+
+The acceptance:
+
+(1) The frames are identical to the pixels of the port, one by one: the 20
+    frames of the acceptance of W8 and at least 50 more frames chosen from
+    the manifest at random.
+(2) A trace of the files that are opened during the rendering of a sprite
+    shows no .SHP.
+(3) The path of the PNG is built out of the manifest (the member and the
+    number of the frame), and no table of the paths is written by hand.
+(4) The root of the pack is a setting.
+(5) The port builds, the regression of the tables of KYRA.DAT is green, and
+    the game starts and shows the same screens.
+
+What is not to be touched: the music, the dialogue, the text, the content of
+the pack (the PNG are not in the tree of git), the licence of the content.
+
+One task at a time: W9-2 (the animations and their palettes) is the next
+task and is not a part of this one.

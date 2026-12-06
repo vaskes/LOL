@@ -1,0 +1,786 @@
+/*
+ * lolcore — the X11 window of the Linux host.
+ *
+ * The window is opened only when the host is asked for it (--interactive).
+ * The frame of the game is copied into the window as it is presented,
+ * nearest neighbour, without any smoothing, and the events of the window
+ * become the events of the game.
+ *
+ * This file is part of lolcore, our own project on the LoL-specific code.
+ * It contains no ScummVM code.
+ */
+
+#include "lol_x11_linux.h"
+#include "lol_host_linux.h"
+
+#include <cstdio>
+#include <cstring>
+#include <vector>
+
+#if LOLCORE_HAVE_X11
+#include <X11/Xlib.h>
+#include <X11/Xutil.h>
+#include <X11/keysym.h>
+#endif
+
+namespace lol {
+
+#if LOLCORE_HAVE_X11
+
+struct X11Window::State {
+	Display *display = nullptr;
+	int screen = 0;
+	Window window = 0;
+	GC gc = nullptr;
+	XImage *image = nullptr;
+	std::vector<uint32_t> pixels;
+
+	/** The cursor of the game: the shape it handed over last. */
+	Cursor cursor = 0;
+	Pixmap cursorPixmap = 0;
+	Pixmap cursorMask = 0;
+
+	/** The picture of that cursor, kept: the scale of the cursor follows
+	 *  the scale of the frame, and the frame changes its scale when the
+	 *  window is resized — so the cursor has to be made again. */
+	std::vector<uint8_t> cursorImage;
+	int cursorWidth = 0;
+	int cursorHeight = 0;
+	int cursorHotX = 0;
+	int cursorHotY = 0;
+	uint8_t cursorKey = 0;
+	/** The scale the cursor was made for. */
+	int cursorScale = 0;
+
+	/** The size of the frame of the game. */
+	int gameWidth = 0;
+	int gameHeight = 0;
+
+	/** The size of the window on the screen. */
+	int windowWidth = 0;
+	int windowHeight = 0;
+
+	/** The size of the frame of the game in the window, in game pixels. */
+
+	/** The place of the window on the root window. */
+	int rootX = 0;
+	int rootY = 0;
+
+	/** The masks of the visual: where the channels are in a pixel. */
+	uint32_t redMask = 0;
+	uint32_t greenMask = 0;
+	uint32_t blueMask = 0;
+	int redShift = 0;
+	int greenShift = 0;
+	int blueShift = 0;
+	int redBits = 0;
+	int greenBits = 0;
+	int blueBits = 0;
+
+	/** True when the window was closed by the window manager. */
+	bool quit = false;
+
+	/** The visual of the screen and its depth: the image of the window is
+	 *  made for them, and it is made again when the window changes size. */
+	Visual *visual = nullptr;
+	int depth = 0;
+};
+
+/** The number of bits a mask holds, and where its lowest bit stands. */
+static void maskInfo(uint32_t mask, int &bits, int &shift) {
+	bits = 0;
+	shift = 0;
+	if (!mask)
+		return;
+	while (!(mask & 1)) {
+		mask >>= 1;
+		++shift;
+	}
+	while (mask & 1) {
+		mask >>= 1;
+		++bits;
+	}
+}
+
+/** The colour of one pixel of the window, in the layout of the visual. */
+static inline uint32_t packPixel(const X11Window::State &st, uint8_t r, uint8_t g, uint8_t b) {
+	const uint32_t rr = (uint32_t)((r * ((1u << st.redBits) - 1u)) / 255u) << st.redShift;
+	const uint32_t gg = (uint32_t)((g * ((1u << st.greenBits) - 1u)) / 255u) << st.greenShift;
+	const uint32_t bb = (uint32_t)((b * ((1u << st.blueBits) - 1u)) / 255u) << st.blueShift;
+	return rr | gg | bb;
+}
+
+/**
+ * The key of the game behind a key of X11.
+ *
+ * The game binds its keys by the code of the character: the letters and
+ * the digits keep their code whatever the shift does, and the characters
+ * that only the shift can make ('+' and ':') have their own code.
+ */
+static KeyCode mapXKey(unsigned int sym, bool shift) {
+	switch (sym) {
+	case XK_BackSpace: return kKeyBackspace;
+	case XK_Tab: return kKeyTab;
+	case XK_Return: return kKeyReturn;
+	case XK_Escape: return kKeyEscape;
+	case XK_space: return kKeySpace;
+	case XK_period: return shift ? kKeyGreater : kKeyPeriod;
+	case XK_comma: return shift ? kKeyLess : kKeyComma;
+	case XK_slash: return kKeySlash;
+	case XK_minus: return kKeyMinus;
+	// The game binds '+' and not '='.
+	case XK_equal: return kKeyPlus;
+	case XK_semicolon: return shift ? kKeyColon : kKeySemicolon;
+	case XK_0: case XK_1: case XK_2: case XK_3: case XK_4:
+	case XK_5: case XK_6: case XK_7: case XK_8: case XK_9:
+		return (KeyCode)(kKey0 + (sym - XK_0));
+	case XK_a: case XK_b: case XK_c: case XK_d: case XK_e:
+	case XK_f: case XK_g: case XK_h: case XK_i: case XK_j:
+	case XK_k: case XK_l: case XK_m: case XK_n: case XK_o:
+	case XK_p: case XK_q: case XK_r: case XK_s: case XK_t:
+	case XK_u: case XK_v: case XK_w: case XK_x: case XK_y:
+	case XK_z:
+		return (KeyCode)(kKeyA + (sym - XK_a));
+	case XK_Left: return kKeyLeft;
+	case XK_Up: return kKeyUp;
+	case XK_Right: return kKeyRight;
+	case XK_Down: return kKeyDown;
+	case XK_Home: return kKeyHome;
+	case XK_End: return kKeyEnd;
+	case XK_Page_Up: return kKeyPageUp;
+	case XK_Page_Down: return kKeyPageDown;
+	case XK_F1: case XK_F2: case XK_F3: case XK_F4: case XK_F5: case XK_F6:
+	case XK_F7: case XK_F8: case XK_F9: case XK_F10: case XK_F11: case XK_F12:
+		return (KeyCode)(kKeyF1 + (sym - XK_F1));
+	case XK_KP_0: case XK_KP_1: case XK_KP_2: case XK_KP_3: case XK_KP_4:
+	case XK_KP_5: case XK_KP_6: case XK_KP_7: case XK_KP_8: case XK_KP_9:
+		return (KeyCode)(kKeyKp0 + (sym - XK_KP_0));
+	case XK_KP_Subtract: return kKeyKpMinus;
+	case XK_KP_Add: return kKeyKpPlus;
+	// The numeric pad in the navigation mode (Num Lock is off): the X server
+	// gives the cursor keys of the pad, and not the digits. The game knows
+	// both forms — the key table of the game has kKeyKp4, kKeyKp8, kKeyKp7
+	// and kKeyKp9 — so the pad is translated here. Without it the arrows,
+	// Home and Page Up of the pad do nothing at all.
+	case XK_KP_Left: return kKeyKp4;
+	case XK_KP_Right: return kKeyKp6;
+	case XK_KP_Up: return kKeyKp8;
+	case XK_KP_Down: return kKeyKp2;
+	case XK_KP_Home: return kKeyKp7;
+	case XK_KP_Prior: return kKeyKp9;
+	case XK_KP_Next: return kKeyKp3;
+	case XK_KP_End: return kKeyKp1;
+	case XK_KP_Begin: return kKeyKp5;
+	case XK_KP_Decimal: return kKeyPeriod;
+	case XK_KP_Separator: return kKeyComma;
+	default:
+		return kKeyNone;
+	}
+}
+
+/** The modifiers that were held down with the key. */
+static uint32_t mapModifiers(unsigned int state) {
+	uint32_t flags = 0;
+	if (state & ShiftMask)
+		flags |= kKeyShift;
+	if (state & ControlMask)
+		flags |= kKeyCtrl;
+	if (state & Mod1Mask)
+		flags |= kKeyAlt;
+	if (state & Mod4Mask)
+		flags |= kKeyMeta;
+	return flags;
+}
+
+/**
+ * The X server error that the host lets pass.
+ *
+ * The host asks the X server for the focus of the window, and the
+ * server may answer that it cannot: on a rootless server (Xwayland
+ * inside a Wayland session) the window is not viewable right after
+ * XMapWindow, and the ask of the focus answers BadMatch there.
+ */
+static int ignoreXError(Display *, XErrorEvent *) {
+	return 0;
+}
+
+/**
+ * Ask the X server for the focus of the window.
+ *
+ * The focus is a convenience and not a requirement: the first click of
+ * the player gives it anyway. The ask must not end the game, so the
+ * error of the server is caught by the handler of the host.
+ *
+ * The handler has to stand until the error comes: Xlib delivers the
+ * error of a request asynchronously, so the ask is followed by XSync
+ * (a round trip to the server, the error is delivered by then) and
+ * only after that is the old handler put back. Otherwise the error
+ * finds the default handler of Xlib, which ends the process.
+ *
+ * The focus can only go to a window that is on the screen, so the ask
+ * is made only when the window is viewable. On a rootless server the
+ * window becomes viewable later, and the host asks again when the
+ * window is mapped.
+ */
+static void requestFocus(Display *display, Window window) {
+	XErrorHandler previous = XSetErrorHandler(ignoreXError);
+
+	// The state of the window is asked inside the handler as well: the
+	// answer of the server may be an error too.
+	XWindowAttributes attributes;
+	if (XGetWindowAttributes(display, window, &attributes) &&
+	    attributes.map_state == IsViewable) {
+		XSetInputFocus(display, window, RevertToParent, CurrentTime);
+	}
+
+	// The round trip to the server: the error of the ask is delivered
+	// by then, and the old handler may go back.
+	XSync(display, False);
+	XSetErrorHandler(previous);
+	XFlush(display);
+}
+
+#endif // LOLCORE_HAVE_X11
+
+X11Window::X11Window() : _state(nullptr) {
+#if LOLCORE_HAVE_X11
+	_state = new State();
+#endif
+}
+
+X11Window::~X11Window() {
+	close();
+#if LOLCORE_HAVE_X11
+	delete _state;
+#endif
+}
+
+bool X11Window::open(int width, int height, const std::string &title, std::string &error) {
+#if LOLCORE_HAVE_X11
+	if (!width || !height) {
+		error = "the window has no size";
+		return false;
+	}
+
+	State *st = _state;
+	Display *display = XOpenDisplay(nullptr);
+	if (!display) {
+		error = "no X display (is DISPLAY set?)";
+		return false;
+	}
+	st->display = display;
+	st->screen = DefaultScreen(display);
+
+	Window root = RootWindow(display, st->screen);
+	XVisualInfo visualTemplate;
+	visualTemplate.screen = st->screen;
+	int visualCount = 0;
+	XVisualInfo *visualInfo = XGetVisualInfo(display, VisualScreenMask, &visualTemplate, &visualCount);
+	if (!visualInfo || visualCount < 1) {
+		error = "the X server has no visual";
+		if (visualInfo)
+			XFree(visualInfo);
+		XCloseDisplay(display);
+		st->display = nullptr;
+		return false;
+	}
+	Visual *visual = visualInfo->visual;
+	st->visual = visual;
+	st->depth = visualInfo->depth;
+
+	st->redMask = visualInfo->red_mask;
+	st->greenMask = visualInfo->green_mask;
+	st->blueMask = visualInfo->blue_mask;
+	maskInfo(st->redMask, st->redBits, st->redShift);
+	maskInfo(st->greenMask, st->greenBits, st->greenShift);
+	maskInfo(st->blueMask, st->blueBits, st->blueShift);
+
+	// The size of the window on the screen. The size of the frame of the
+	// game is not known yet: the host learns it from the first frame the
+	// game presents (the game is 320x200, the window can be of any size).
+	st->windowWidth = width;
+	st->windowHeight = height;
+	st->gameWidth = 0;
+	st->gameHeight = 0;
+
+	st->window = XCreateSimpleWindow(display, root, 0, 0,
+	                                  (unsigned)st->windowWidth, (unsigned)st->windowHeight,
+	                                  0, BlackPixel(display, st->screen),
+	                                  BlackPixel(display, st->screen));
+	if (!st->window) {
+		error = "the X server gave no window";
+		XCloseDisplay(display);
+		st->display = nullptr;
+		return false;
+	}
+
+	XStoreName(display, st->window, title.c_str());
+	if (title.empty()) {
+		XClassHint hint;
+		char cls[] = "lolcore";
+		char name[] = "Lands of Lore";
+		hint.res_name = name;
+		hint.res_class = cls;
+		XSetClassHint(display, st->window, &hint);
+	}
+
+	XSelectInput(display, st->window,
+	             ExposureMask | KeyPressMask | KeyReleaseMask |
+	             ButtonPressMask | ButtonReleaseMask | PointerMotionMask |
+	             StructureNotifyMask);
+
+	// The window manager has to ask before it closes the window.
+	Atom wmProtocols = XInternAtom(display, "WM_PROTOCOLS", False);
+	Atom wmDeleteWindow = XInternAtom(display, "WM_DELETE_WINDOW", False);
+	XSetWMProtocols(display, st->window, &wmDeleteWindow, 1);
+	(void)wmProtocols;
+
+	st->gc = XCreateGC(display, st->window, 0, nullptr);
+
+	st->pixels.assign((size_t)st->windowWidth * st->windowHeight, 0);
+	st->image = XCreateImage(display, visual, (unsigned)visualInfo->depth, ZPixmap, 0,
+	                          (char *)st->pixels.data(), (unsigned)st->windowWidth,
+	                          (unsigned)st->windowHeight, 32, 0);
+	if (!st->image) {
+		error = "the X server gave no image";
+		XFree(visualInfo);
+		XDestroyWindow(display, st->window);
+		XCloseDisplay(display);
+		st->display = nullptr;
+		st->window = 0;
+		return false;
+	}
+
+	XFree(visualInfo);
+
+	XMapWindow(display, st->window);
+
+	// The keyboard goes to this window: without a window manager there
+	// is nobody who would give it the focus, and the first click would
+	// only give it. The ask of the focus must not end the game: on a
+	// rootless server the window is not viewable yet, and the server
+	// answers BadMatch.
+	requestFocus(display, st->window);
+
+	// Where the window stands on the root window: the screenshot of the
+	// display has to be cut at this place.
+	Window rootReturn = 0;
+	int x = 0, y = 0;
+	unsigned int w = 0, h = 0, border = 0, depth = 0;
+	if (XGetGeometry(display, st->window, &rootReturn, &x, &y, &w, &h, &border, &depth)) {
+		int rx = 0, ry = 0;
+		Window child = 0;
+		XTranslateCoordinates(display, st->window, root, 0, 0, &rx, &ry, &child);
+		st->rootX = rx;
+		st->rootY = ry;
+	}
+	return true;
+#else
+	(void)width;
+	(void)height;
+	(void)title;
+	error = "this build has no X11 (pkg-config x11 found nothing)";
+	return false;
+#endif
+}
+
+bool X11Window::isOpen() const {
+#if LOLCORE_HAVE_X11
+	return _state && _state->display && _state->window;
+#else
+	return false;
+#endif
+}
+
+int X11Window::windowWidth() const {
+#if LOLCORE_HAVE_X11
+	return _state ? _state->windowWidth : 0;
+#else
+	return 0;
+#endif
+}
+
+int X11Window::windowHeight() const {
+#if LOLCORE_HAVE_X11
+	return _state ? _state->windowHeight : 0;
+#else
+	return 0;
+#endif
+}
+
+int X11Window::windowX() const {
+#if LOLCORE_HAVE_X11
+	return _state ? _state->rootX : 0;
+#else
+	return 0;
+#endif
+}
+
+int X11Window::windowY() const {
+#if LOLCORE_HAVE_X11
+	return _state ? _state->rootY : 0;
+#else
+	return 0;
+#endif
+}
+
+int X11Window::scale() const {
+#if LOLCORE_HAVE_X11
+	if (!_state || !_state->gameWidth || !_state->gameHeight)
+		return 1;
+	const int x = _state->windowWidth / _state->gameWidth;
+	const int y = _state->windowHeight / _state->gameHeight;
+	return (x < y ? x : y) ? (x < y ? x : y) : 1;
+#else
+	return 1;
+#endif
+}
+
+void X11Window::present(const Surface &screen, const Palette &palette) {
+#if LOLCORE_HAVE_X11
+	State *st = _state;
+	if (!st->display || !st->window || !st->image)
+		return;
+
+	// The frame of the game is the surface the game hands over; the window
+	// can be of any size, and the frame is scaled into it.
+	if (st->gameWidth != screen.width || st->gameHeight != screen.height) {
+		st->gameWidth = screen.width;
+		st->gameHeight = screen.height;
+	}
+
+	// The scale of the frame is known now, so the cursor can be made at the
+	// size it has on the screen.
+	applyCursor();
+
+	const int gw = st->gameWidth;
+	const int gh = st->gameHeight;
+	const int ww = st->windowWidth;
+	const int wh = st->windowHeight;
+
+	// The colours of the frame, resolved through the palette of the
+	// game. The game hands them over in the 8 bit form the window
+	// wants: they are used as they are.
+	uint32_t colours[256];
+	for (int i = 0; i < 256; ++i) {
+		const uint8_t r = palette.rgb[i * 3 + 0];
+		const uint8_t g = palette.rgb[i * 3 + 1];
+		const uint8_t b = palette.rgb[i * 3 + 2];
+		colours[i] = packPixel(*st, r, g, b);
+	}
+
+	// Nearest neighbour: every pixel of the game takes its own rectangle
+	// of the window, without any smoothing.
+	for (int y = 0; y < gh; ++y) {
+		const uint8_t *row = screen.row(y);
+		const int y0 = (int)((int64_t)y * wh / gh);
+		const int y1 = (int)((int64_t)(y + 1) * wh / gh);
+		for (int x = 0; x < gw; ++x) {
+			// A true colour frame carries its colours already: the
+			// palette is not used for it.
+			const uint32_t colour = screen.isTrueColour()
+				? packPixel(*st, row[x * 4 + 0], row[x * 4 + 1], row[x * 4 + 2])
+				: colours[row[x]];
+			const int x0 = (int)((int64_t)x * ww / gw);
+			const int x1 = (int)((int64_t)(x + 1) * ww / gw);
+			for (int sy = y0; sy < y1; ++sy) {
+				// The pixels of the window are written at the place of the
+				// window they belong to. The pointer is not moved by x0:
+				// the index of the pixel is the place in the window.
+				uint32_t *dst = &st->pixels[(size_t)sy * ww];
+				for (int sx = x0; sx < x1; ++sx)
+					dst[sx] = colour;
+			}
+		}
+	}
+
+	// The trace of the palette: the colours the window shows.
+	{
+		static int traced = 0;
+		if (traced < 4) {
+			traced++;
+			fprintf(stderr, "PAL: the window shows %02X %02X %02X %02X %02X %02X\n",
+			        colours[0], colours[1], colours[2], colours[3], colours[4], colours[5]);
+		}
+	}
+
+	XPutImage(st->display, st->window, st->gc, st->image, 0, 0, 0, 0,
+	          (unsigned)st->windowWidth, (unsigned)st->windowHeight);
+	XFlush(st->display);
+#else
+	(void)screen;
+	(void)palette;
+#endif
+}
+
+void X11Window::setCursor(const uint8_t *image, int width, int height, int hotX, int hotY,
+                           uint8_t keyColor, const Palette &palette) {
+#if LOLCORE_HAVE_X11
+	State *st = _state;
+	if (!st->display || !st->window || !image || width <= 0 || height <= 0)
+		return;
+
+	// The picture of the cursor is kept: the cursor follows the scale of
+	// the frame, and the frame changes its scale when the window is
+	// resized — so the cursor has to be made again.
+	st->cursorImage.assign(image, image + (size_t)width * height);
+	st->cursorWidth = width;
+	st->cursorHeight = height;
+	st->cursorHotX = hotX;
+	st->cursorHotY = hotY;
+	st->cursorKey = keyColor;
+	st->cursorScale = 0;
+
+	applyCursor();
+#else
+	(void)image;
+	(void)width;
+	(void)height;
+	(void)hotX;
+	(void)hotY;
+	(void)keyColor;
+	(void)palette;
+#endif
+}
+
+void X11Window::applyCursor() {
+#if LOLCORE_HAVE_X11
+	State *st = _state;
+	if (!st->display || !st->window || st->cursorImage.empty())
+		return;
+
+	const int scale = this->scale();
+	if (scale == st->cursorScale && st->cursor)
+		return;
+
+	// The cursor of X is made of two colours, and the server takes only a
+	// one-bit picture for it: XCreateCursor answers BadMatch on a picture
+	// of 24 bits (measured on this display, with and without a mask), and a
+	// picture of 32 bits needs a visual of 32 bits, which the screen does
+	// not have. So the shape of the cursor is kept — it is the silhouette of
+	// the item — but the colours of the sprite are not: X11 on this display
+	// cannot show them.
+	//
+	// The picture is packed with the rows one after another, each of them
+	// as many bytes as its pixels take: the rows are NOT padded to four
+	// bytes. Measured on this display with four packings of the same
+	// picture — only this one gives the silhouette of the game back pixel
+	// by pixel, a row padded to four bytes smears the picture into
+	// diagonal stripes.
+	const int w = st->cursorWidth * scale;
+	const int h = st->cursorHeight * scale;
+	const int mbpl = (w + 7) / 8;
+	char *shape = (char *)calloc((size_t)mbpl * h, 1);
+	if (!shape)
+		return;
+	for (int y = 0; y < h; ++y) {
+		unsigned char *row = (unsigned char *)shape + (size_t)y * mbpl;
+		const uint8_t *src = st->cursorImage.data() + (size_t)(y / scale) * st->cursorWidth;
+		for (int x = 0; x < w; ++x) {
+			if (src[x / scale] != st->cursorKey)
+				row[x / 8] |= (unsigned char)(1 << (x % 8));
+		}
+	}
+
+	// The picture of the cursor and its mask are the same shape. The bits
+	// of a bitmap of X go from the least significant one, and the server
+	// copies the bits into the pixmap — so the buffer is ours to free.
+	Pixmap pixmap = XCreateBitmapFromData(st->display, st->window, shape,
+	                                       (unsigned)w, (unsigned)h);
+	Pixmap maskPixmap = XCreateBitmapFromData(st->display, st->window, shape,
+	                                          (unsigned)w, (unsigned)h);
+	free(shape);
+	if (!pixmap || !maskPixmap) {
+		if (pixmap)
+			XFreePixmap(st->display, pixmap);
+		if (maskPixmap)
+			XFreePixmap(st->display, maskPixmap);
+		return;
+	}
+
+	// The colours of the cursor: the shape is white, the rest is black —
+	// the two colours a cursor of X is made of.
+	XColor fore, back;
+	memset(&fore, 0, sizeof(fore));
+	memset(&back, 0, sizeof(back));
+	fore.red = fore.green = fore.blue = 0xffff;
+	back.red = back.green = back.blue = 0;
+
+	// A refusal of the server must not take the game down: the old handler
+	// is put back right after the round trip, as it is done for the focus.
+	XErrorHandler previous = XSetErrorHandler(ignoreXError);
+	// The hot spot is in the pixels of the game; on the screen it is as big
+	// as the frame, so it grows with the scale.
+	Cursor cursor = XCreatePixmapCursor(st->display, pixmap, maskPixmap, &fore, &back,
+	                                    (unsigned)(st->cursorHotX * scale),
+	                                    (unsigned)(st->cursorHotY * scale));
+	XSync(st->display, False);
+	XSetErrorHandler(previous);
+
+	if (cursor) {
+		XDefineCursor(st->display, st->window, cursor);
+		XFlush(st->display);
+	}
+
+	// The old cursor is not needed any more.
+	if (st->cursor)
+		XFreeCursor(st->display, st->cursor);
+	if (st->cursorPixmap)
+		XFreePixmap(st->display, st->cursorPixmap);
+	if (st->cursorMask)
+		XFreePixmap(st->display, st->cursorMask);
+	st->cursor = cursor;
+	st->cursorPixmap = cursor ? pixmap : None;
+	st->cursorMask = cursor ? maskPixmap : None;
+	st->cursorScale = scale;
+	if (!cursor) {
+		XFreePixmap(st->display, pixmap);
+		XFreePixmap(st->display, maskPixmap);
+	}
+#else
+	(void)image;
+	(void)width;
+	(void)height;
+	(void)hotX;
+	(void)hotY;
+	(void)keyColor;
+	(void)palette;
+#endif
+}
+
+void X11Window::pump(LinuxHost &host) {
+#if LOLCORE_HAVE_X11
+	State *st = _state;
+	if (!st->display)
+		return;
+
+	while (XPending(st->display)) {
+		XEvent xevent;
+		XNextEvent(st->display, &xevent);
+		if (host.traceInputEnabled())
+			fprintf(stderr, "x11: t=%ums event=%d\n",
+			        LinuxHost::monotonicMillis(), (int)xevent.type);
+
+		switch (xevent.type) {
+		case Expose: {
+			// The window was uncovered: show the frame again.
+			host.presentToWindow(true);
+		} break;
+
+		case ConfigureNotify: {
+			// The window manager resized the window. The game keeps its
+			// own size, the frame is scaled into the window, and the
+			// events of the window are scaled back into the game.
+			const int w = xevent.xconfigure.width;
+			const int h = xevent.xconfigure.height;
+			if (w > 0 && h > 0 && (w != st->windowWidth || h != st->windowHeight)) {
+				st->windowWidth = w;
+				st->windowHeight = h;
+				if (st->image) {
+					st->image->data = nullptr;
+					XDestroyImage(st->image);
+					st->image = nullptr;
+				}
+				st->pixels.assign((size_t)w * h, 0);
+				st->image = XCreateImage(st->display, st->visual, (unsigned)st->depth,
+				                          ZPixmap, 0, (char *)st->pixels.data(),
+				                          (unsigned)w, (unsigned)h, 32, 0);
+				host.presentToWindow(true);
+			}
+		} break;
+
+		case MapNotify: {
+			// The window is on the screen now: it can take the keyboard.
+			requestFocus(st->display, st->window);
+		} break;
+
+		case KeyPress:
+		case KeyRelease: {
+			const bool shift = (xevent.xkey.state & ShiftMask) != 0;
+			const KeyCode code = mapXKey((unsigned int)XLookupKeysym(&xevent.xkey, shift ? 1 : 0), shift);
+			if (code == kKeyNone)
+				break;
+			Event evt;
+			evt.type = (xevent.type == KeyPress) ? kEventKeyDown : kEventKeyUp;
+			evt.kbd.keycode = code;
+			evt.kbd.ascii = (code < 128) ? (uint16_t)code : 0;
+			evt.kbd.flags = mapModifiers(xevent.xkey.state);
+			if (evt.type == kEventKeyDown)
+				host.pushKeyEvent(evt);
+			else
+				host.pushEvent(evt);
+		} break;
+
+		case ButtonPress:
+		case ButtonRelease: {
+			Event evt;
+			const bool down = (xevent.type == ButtonPress);
+			switch (xevent.xbutton.button) {
+			case Button1:
+				evt.type = down ? kEventMouseDown : kEventMouseUp;
+				break;
+			case Button2:
+				evt.type = down ? kEventMiddleMouseDown : kEventMiddleMouseUp;
+				break;
+			case Button3:
+				evt.type = down ? kEventRightMouseDown : kEventRightMouseUp;
+				break;
+			default:
+				continue;
+			}
+			evt.mouse.x = (int)((int64_t)xevent.xbutton.x * st->gameWidth / st->windowWidth);
+			evt.mouse.y = (int)((int64_t)xevent.xbutton.y * st->gameHeight / st->windowHeight);
+			host.warpMouse(evt.mouse.x, evt.mouse.y);
+			host.pushEvent(evt);
+		} break;
+
+		case MotionNotify: {
+			Event evt;
+			evt.type = kEventMouseMove;
+			evt.mouse.x = (int)((int64_t)xevent.xmotion.x * st->gameWidth / st->windowWidth);
+			evt.mouse.y = (int)((int64_t)xevent.xmotion.y * st->gameHeight / st->windowHeight);
+			host.warpMouse(evt.mouse.x, evt.mouse.y);
+			host.pushEvent(evt);
+		} break;
+
+		case ClientMessage: {
+			// The window manager asks the window to close.
+			Event evt;
+			evt.type = kEventQuit;
+			host.pushEvent(evt);
+			host.eventManager()->quitGame();
+		} break;
+
+		default:
+			break;
+		}
+	}
+#else
+	(void)host;
+#endif
+}
+
+void X11Window::close() {
+#if LOLCORE_HAVE_X11
+	State *st = _state;
+	if (!st || !st->display)
+		return;
+	if (st->image) {
+		st->image->data = nullptr;
+		XDestroyImage(st->image);
+		st->image = nullptr;
+	}
+	if (st->gc) {
+		XFreeGC(st->display, st->gc);
+		st->gc = nullptr;
+	}
+	if (st->window) {
+		XDestroyWindow(st->display, st->window);
+		st->window = 0;
+	}
+	XCloseDisplay(st->display);
+	st->display = nullptr;
+#endif
+}
+
+} // namespace lol

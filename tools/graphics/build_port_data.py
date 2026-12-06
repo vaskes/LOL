@@ -1,0 +1,214 @@
+#!/usr/bin/env python3
+"""Build the data of the port for the graphics: the tables of the shapes and
+the tables of the frames of the animations.
+
+The pack of the PNGs carries the pictures of the game (the true colour, the
+alpha of the transparency).  It does not carry the geometry: the size of a
+figure, the flags of its shape and the number of the frames of an animation
+are the numbers that the runtime of the port needs to serve a member of the
+game out of the pack, without reading the file of the original game.
+
+This tool writes those numbers into one file of the port data:
+
+    port/data/graphics-index.json
+
+    {
+      "version": 1,
+      "shapes":     {"GUARD.SHP": [[flags, width, height, size, frame], ...], ...},
+      "animations": {"GUARD.WSA": {"frames": 62, "width": 176, "height": 120,
+                                   "x_add": 0, "y_add": 0, "flags": 1,
+                                   "delta": 4096}, ...},
+      "palettes":   {"WESTWOOD.WSA": "<base64 of the 768 bytes of the file>"}
+    }
+
+The shapes are read with the reader of the tools (the same reader that the
+extraction of the pack uses), so the numbers of the port data are the
+numbers of the game.  A member that carries a palette of its own (a WSA with
+the flag 1) gives it here as well: the runtime loads that palette when the
+animation is opened, exactly as it did when it read the file of the member.
+
+The usage:
+    python3 tools/graphics/build_port_data.py --pak-dir game/_iso/DATA \
+        --layer-dir game/_iso/DATA/ENG --out port/data/graphics-index.json
+"""
+
+import argparse
+import base64
+import json
+import os
+import struct
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+
+from pak_indexer import build_index, merge_layer, ordered_paks  # noqa: E402
+from shp_renderer import parse_shp, strip_cps_container  # noqa: E402
+from wsa_all_frames_extract import parse_wsa_header  # noqa: E402
+
+
+def shapes_of(raw):
+    """The table of the shapes of a member: the flags, the width, the height,
+    the size of the shape and the size of its frame.  None when the member is
+    not a container of shapes."""
+    container, _is_cps = strip_cps_container(raw)
+    if container is None:
+        return None
+
+    frames = parse_shp(container)
+    if not frames:
+        return None
+
+    table = []
+    for frame in frames:
+        if frame is None:
+            return None
+        table.append([int(frame["flags"]) & 0xFFFF,
+                      int(frame["width"]) & 0xFFFF,
+                      int(frame["height"]) & 0xFFFF,
+                      int(frame["shape_size"]) & 0xFFFF,
+                      int(frame["frame_size"]) & 0xFFFF])
+    return table
+
+
+def animation_of(raw):
+    """The table of the frames of an animation: the number of the frames, the
+    size of the frame, the offset of the origin of the frame and the flags
+    of the member."""
+    header = parse_wsa_header(raw)
+    if header is None:
+        return None
+
+    return {"frames": int(header["num_frames"]),
+            "width": int(header["width"]),
+            "height": int(header["height"]),
+            "x_add": int(header["x_add"]),
+            "y_add": int(header["y_add"]),
+            "flags": int(header["flags"]),
+            "delta": int(header["delta_buf_size"])}
+
+
+def palette_of(raw):
+    """The palette of a member that carries one, in the bytes of the file."""
+    header = parse_wsa_header(raw)
+    if header is None or header["palette_size"] != 0x300:
+        return None
+
+    offset = header["palette_offset"]
+    pal = raw[offset:offset + 0x300]
+    if len(pal) != 0x300:
+        return None
+
+    return base64.b64encode(pal).decode("ascii")
+
+
+def bitmap_palette_of(raw):
+    """The palette of a bitmap of the game (a CPS), in the bytes of the file.
+
+    The head of the file carries the size of the palette: the palette of a
+    bitmap is the palette of the screen at the moment the bitmap is drawn,
+    and the runtime loads it into the palette of the screen, exactly as it
+    did when it read the file of the original game.
+    """
+    if len(raw) < 10:
+        return None
+
+    pal_size = struct.unpack_from("<H", raw, 8)[0]
+    if pal_size != 0x300:
+        return None
+
+    pal = raw[10:10 + 0x300]
+    if len(pal) != 0x300:
+        return None
+
+    return base64.b64encode(pal).decode("ascii")
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    parser.add_argument("--pak-dir", required=True, help="the directory of the PAK files")
+    parser.add_argument("--layer-dir", default=None,
+                        help="the layer of the language (the PAK files of it)")
+    parser.add_argument("--out", required=True, help="the file of the data of the port")
+    args = parser.parse_args(argv)
+
+    index = build_index(args.pak_dir)
+    layer_prefixes = []
+    if args.layer_dir:
+        merge_layer(index, args.layer_dir)
+        layer_prefixes.append(os.path.basename(os.path.normpath(args.layer_dir)).upper() + "/")
+
+    shapes = {}
+    animations = {}
+    palettes = {}
+    errors = []
+
+    # The containers are read in the order the engine opens them: a
+    # member that is in two containers is the member of the container that
+    # is opened first, because the port reads it there.  The corpus of the
+    # game does not come before the layer of the language: the containers
+    # of the prologue of the layer are opened first, and the containers of
+    # the common layer are opened after them.
+    for pak in ordered_paks(index, layer_prefixes):
+        info = index["pak_files"][pak]
+        path = info.get("path") or os.path.join(args.pak_dir, pak)
+        if not os.path.exists(path):
+            continue
+        with open(path, "rb") as handle:
+            for entry in info["entries"]:
+                name = entry["name"].upper()
+                if not (name.endswith(".SHP") or name.endswith(".WSA")
+                        or name.endswith(".CPS")):
+                    continue
+                handle.seek(entry["offset"])
+                raw = handle.read(entry["size"])
+
+                if name.endswith(".CPS"):
+                    if name in palettes:
+                        continue
+                    pal = bitmap_palette_of(raw)
+                    if pal is not None:
+                        palettes[name] = pal
+                    continue
+
+                if name.endswith(".SHP"):
+                    if name in shapes:
+                        continue
+                    table = shapes_of(raw)
+                    if table is None:
+                        errors.append(name)
+                        continue
+                    shapes[name] = table
+                else:
+                    if name in animations:
+                        continue
+                    table = animation_of(raw)
+                    if table is None:
+                        errors.append(name)
+                        continue
+                    animations[name] = table
+                    pal = palette_of(raw)
+                    if pal is not None:
+                        palettes[name] = pal
+
+    document = {"version": 1, "shapes": shapes, "animations": animations,
+                "palettes": palettes}
+
+    directory = os.path.dirname(os.path.abspath(args.out))
+    if directory and not os.path.isdir(directory):
+        os.makedirs(directory)
+    with open(args.out, "w") as handle:
+        json.dump(document, handle, separators=(",", ":"), sort_keys=True)
+
+    total_shapes = sum(len(v) for v in shapes.values())
+    print("the shapes: %d members, %d shapes" % (len(shapes), total_shapes))
+    print("the animations: %d members, %d frames" %
+          (len(animations), sum(v["frames"] for v in animations.values())))
+    print("the palettes of the members: %d" % len(palettes))
+    print("the members that are not read: %d %s" % (len(errors), sorted(errors)[:8]))
+    print("the file of the port data: %s" % args.out)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

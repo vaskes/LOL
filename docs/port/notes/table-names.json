@@ -1,0 +1,823 @@
+{
+ "k2FontData": {
+  "__table__": {
+   "doc": "the font of the engine for the screens of the DOS: the upstream reads the bytes and gives them to the screen, and the layout of the font is not established",
+   "note": "the font of the engine for the screens of the DOS: the upstream reads the bytes and gives them to the screen, and the layout of the font is not established (the engine reads it at upstream: engines/kyra/graphics/screen.cpp:1480, engines/kyra/graphics/screen.cpp:1481; port: the port does not read this table (the port draws the text with its own font))",
+   "source": "upstream: engines/kyra/graphics/screen.cpp:1480, engines/kyra/graphics/screen.cpp:1481; port: the port does not read this table (the port draws the text with its own font)"
+  }
+ },
+ "kLoLBaseDscY": {
+  "y": {
+   "doc": "the place of the shape of the scene of the dungeon, down",
+   "name": "y",
+   "source": "upstream: engines/kyra/resource/staticres_lol.cpp:295; port: lolcore/game/engine/lol.h:1077, lolcore/game/engine/scene_lol.cpp:1536"
+  }
+ },
+ "kLoLButtonDefs": {
+  "buttonflags": {
+   "doc": "the flags of the button of the interface",
+   "name": "buttonflags",
+   "source": "upstream: engines/kyra/resource/staticres_lol.cpp:165, engines/kyra/gui/gui_lol.cpp:922; port: lolcore/game/engine/lol.h:186, lolcore/game/gui/gui_lol.cpp:939"
+  },
+  "h": {
+   "doc": "the height of the button",
+   "name": "h",
+   "source": "upstream: engines/kyra/resource/staticres_lol.cpp:171, engines/kyra/gui/gui_lol.cpp:932; port: lolcore/game/engine/lol.h:192, lolcore/game/gui/gui_lol.cpp:949"
+  },
+  "index": {
+   "doc": "the argument that the button gives to its callback",
+   "name": "arg",
+   "source": "upstream: engines/kyra/resource/staticres_lol.cpp:172, engines/kyra/gui/gui_lol.cpp:924; port: lolcore/game/engine/lol.h:193, lolcore/game/gui/gui_lol.cpp:941"
+  },
+  "keyCode": {
+   "doc": "the code of the key of the button",
+   "name": "keyCode",
+   "source": "upstream: engines/kyra/resource/staticres_lol.cpp:166, engines/kyra/gui/gui_lol.cpp:919; port: lolcore/game/engine/lol.h:187, lolcore/game/gui/gui_lol.cpp:936"
+  },
+  "keyCode2": {
+   "doc": "the second code of the key of the button",
+   "name": "keyCode2",
+   "source": "upstream: engines/kyra/resource/staticres_lol.cpp:167, engines/kyra/gui/gui_lol.cpp:920; port: lolcore/game/engine/lol.h:188, lolcore/game/gui/gui_lol.cpp:937"
+  },
+  "screenDim": {
+   "doc": "the number of the line of the table of the places of the buttons on the screen",
+   "name": "screenDim",
+   "source": "upstream: engines/kyra/resource/staticres_lol.cpp:173, engines/kyra/gui/gui_lol.cpp:921; port: lolcore/game/engine/lol.h:194, lolcore/game/gui/gui_lol.cpp:938"
+  },
+  "w": {
+   "doc": "the width of the button",
+   "name": "w",
+   "source": "upstream: engines/kyra/resource/staticres_lol.cpp:170, engines/kyra/gui/gui_lol.cpp:931; port: lolcore/game/engine/lol.h:191, lolcore/game/gui/gui_lol.cpp:948"
+  },
+  "x": {
+   "doc": "the place of the button on the screen, to the right",
+   "name": "x",
+   "source": "upstream: engines/kyra/resource/staticres_lol.cpp:168, engines/kyra/gui/gui_lol.cpp:940; port: lolcore/game/engine/lol.h:189, lolcore/game/gui/gui_lol.cpp:957"
+  },
+  "y": {
+   "doc": "the place of the button on the screen, down",
+   "name": "y",
+   "source": "upstream: engines/kyra/resource/staticres_lol.cpp:169, engines/kyra/gui/gui_lol.cpp:941; port: lolcore/game/engine/lol.h:190, lolcore/game/gui/gui_lol.cpp:958"
+  }
+ },
+ "kLoLButtonList1": {
+  "button": {
+   "doc": "the number of the button of the definitions of the buttons; the byte 0xFF ends the list",
+   "name": "buttonNumber",
+   "source": "upstream: engines/kyra/gui/gui_lol.cpp:821, engines/kyra/gui/gui_rpg.cpp:80; port: lolcore/game/gui/gui_lol.cpp:838, lolcore/game/gui/gui_rpg.cpp:95"
+  }
+ },
+ "kLoLButtonList2": {
+  "button": {
+   "doc": "the number of the button of the definitions of the buttons; the byte 0xFF ends the list",
+   "name": "buttonNumber",
+   "source": "upstream: engines/kyra/gui/gui_lol.cpp:859, engines/kyra/gui/gui_rpg.cpp:80; port: lolcore/game/gui/gui_lol.cpp:876, lolcore/game/gui/gui_rpg.cpp:95"
+  }
+ },
+ "kLoLButtonList3": {
+  "button": {
+   "doc": "the number of the button of the definitions of the buttons; the byte 0xFF ends the list",
+   "name": "buttonNumber",
+   "source": "upstream: engines/kyra/gui/gui_lol.cpp:840, engines/kyra/gui/gui_rpg.cpp:80; port: lolcore/game/gui/gui_lol.cpp:857, lolcore/game/gui/gui_rpg.cpp:95"
+  }
+ },
+ "kLoLButtonList4": {
+  "button": {
+   "doc": "the number of the button of the definitions of the buttons; the byte 0xFF ends the list",
+   "name": "buttonNumber",
+   "source": "upstream: engines/kyra/gui/gui_lol.cpp:843, engines/kyra/gui/gui_rpg.cpp:80; port: lolcore/game/gui/gui_lol.cpp:860, lolcore/game/gui/gui_rpg.cpp:95"
+  }
+ },
+ "kLoLButtonList5": {
+  "button": {
+   "doc": "the number of the button of the definitions of the buttons; the byte 0xFF ends the list",
+   "name": "buttonNumber",
+   "source": "upstream: engines/kyra/gui/gui_lol.cpp:846, engines/kyra/gui/gui_rpg.cpp:80; port: lolcore/game/gui/gui_lol.cpp:863, lolcore/game/gui/gui_rpg.cpp:95"
+  }
+ },
+ "kLoLButtonList6": {
+  "button": {
+   "doc": "the number of the button of the definitions of the buttons; the byte 0xFF ends the list",
+   "name": "buttonNumber",
+   "source": "upstream: engines/kyra/gui/gui_rpg.cpp:80; port: lolcore/game/gui/gui_rpg.cpp:95"
+  }
+ },
+ "kLoLButtonList7": {
+  "button": {
+   "doc": "the number of the button of the definitions of the buttons; the byte 0xFF ends the list",
+   "name": "buttonNumber",
+   "source": "upstream: engines/kyra/gui/gui_lol.cpp:891, engines/kyra/gui/gui_rpg.cpp:80; port: lolcore/game/gui/gui_lol.cpp:908, lolcore/game/gui/gui_rpg.cpp:95"
+  }
+ },
+ "kLoLButtonList8": {
+  "button": {
+   "doc": "the number of the button of the definitions of the buttons; the byte 0xFF ends the list",
+   "name": "buttonNumber",
+   "source": "upstream: engines/kyra/engine/lol.cpp:2267, engines/kyra/gui/gui_rpg.cpp:80; port: lolcore/game/engine/lol.cpp:2284, lolcore/game/gui/gui_rpg.cpp:95"
+  }
+ },
+ "kLoLCharDefsAkshel": {
+  "item": {
+   "doc": "the default modifiers of the character of this race",
+   "name": "defaultModifier",
+   "source": "upstream: engines/kyra/engine/lol.cpp:1184, engines/kyra/gui/saveload_lol.cpp:36; port: lolcore/game/engine/lol.cpp:1201, lolcore/game/gui/saveload_lol.cpp:51"
+  }
+ },
+ "kLoLCharDefsKieran": {
+  "item": {
+   "doc": "the default modifiers of the character of this race",
+   "name": "defaultModifier",
+   "source": "upstream: engines/kyra/engine/lol.cpp:1184, engines/kyra/gui/saveload_lol.cpp:36; port: lolcore/game/engine/lol.cpp:1201, lolcore/game/gui/saveload_lol.cpp:51"
+  }
+ },
+ "kLoLCharDefsMan": {
+  "item": {
+   "doc": "the default modifiers of the character of this race: the engine takes the table as the modifiers of the character (the might, the protection and the skills)",
+   "name": "defaultModifier",
+   "source": "upstream: engines/kyra/engine/lol.cpp:1183, engines/kyra/gui/saveload_lol.cpp:36; port: lolcore/game/engine/lol.cpp:1200, lolcore/game/gui/saveload_lol.cpp:51"
+  }
+ },
+ "kLoLCharDefsWoman": {
+  "item": {
+   "doc": "the default modifiers of the character of this race",
+   "name": "defaultModifier",
+   "source": "upstream: engines/kyra/engine/lol.cpp:1183, engines/kyra/gui/saveload_lol.cpp:36; port: lolcore/game/engine/lol.cpp:1201, lolcore/game/gui/saveload_lol.cpp:51"
+  }
+ },
+ "kLoLCharInvDefs": {
+  "item": {
+   "doc": "the places of the eleven slots of the inventory of a hero: the table holds four inventories of twenty-two bytes, and every slot is a pair of bytes (the place to the right, the place down); the byte 0xFF says that the slot is not there",
+   "name": "x, y",
+   "source": "upstream: engines/kyra/gui/gui_lol.cpp:323, engines/kyra/gui/gui_lol.cpp:871; port: lolcore/game/gui/gui_lol.cpp:340, lolcore/game/gui/gui_lol.cpp:891"
+  }
+ },
+ "kLoLCharInvIndex": {
+  "offset": {
+   "doc": "the number of the inventory of the character of this race in the table of the inventories: the engine takes the places of the slots from it",
+   "name": "inventoryIndex",
+   "source": "upstream: engines/kyra/gui/gui_lol.cpp:323; port: lolcore/game/gui/gui_lol.cpp:340"
+  }
+ },
+ "kLoLCharacterDefs": {
+  "characterUpdateDelay": {
+   "doc": "the five delays of the update of the character",
+   "name": "characterUpdateDelay",
+   "source": "upstream: engines/kyra/resource/staticres_lol.cpp:95, engines/kyra/engine/lol.cpp:1258; port: lolcore/game/engine/lol.h:87, lolcore/game/engine/lol.cpp:1275"
+  },
+  "characterUpdateEvents": {
+   "doc": "the five events of the update of the character",
+   "name": "characterUpdateEvents",
+   "source": "upstream: engines/kyra/resource/staticres_lol.cpp:93, engines/kyra/engine/lol.cpp:1257; port: lolcore/game/engine/lol.h:86, lolcore/game/engine/lol.cpp:1274"
+  },
+  "curFaceFrame": {
+   "doc": "the frame of the face of the character that is shown now",
+   "name": "curFaceFrame",
+   "source": "upstream: engines/kyra/resource/staticres_lol.cpp:63; port: lolcore/game/engine/lol.h:63"
+  },
+  "damageSuffered": {
+   "doc": "the damage the character has suffered",
+   "name": "damageSuffered",
+   "source": "upstream: engines/kyra/resource/staticres_lol.cpp:77; port: lolcore/game/engine/lol.h:75"
+  },
+  "defaultModifiers": {
+   "doc": "four bytes that are a pointer in the engine and that the file of the tables keeps as they are; the engine sets the pointer itself when it makes a character",
+   "name": "defaultModifiers",
+   "source": "upstream: engines/kyra/resource/staticres_lol.cpp:66, engines/kyra/engine/lol.cpp:1211; port: lolcore/game/engine/lol.h:66, lolcore/game/engine/lol.cpp:1228"
+  },
+  "experiencePts": {
+   "doc": "the experience of the three skills of the character",
+   "name": "experiencePts",
+   "source": "upstream: engines/kyra/resource/staticres_lol.cpp:91; port: lolcore/game/engine/lol.h:85"
+  },
+  "field_41": {
+   "doc": "the meaning is not established: the byte is read and kept, and nothing reads it in the engine",
+   "name": "field_41",
+   "source": "upstream: engines/kyra/resource/staticres_lol.cpp:76, engines/kyra/engine/lol.h:65; port: lolcore/game/engine/lol.h:74"
+  },
+  "flags": {
+   "doc": "the state of the character: the bit 1 says that the character is alive and is in the party, the bit 8 says that the character is dead, the bits 0x40 and 0x80 are the immunity of the poison, and the bit 0x200 of the skill says that the skill is off",
+   "name": "stateFlags",
+   "source": "upstream: engines/kyra/resource/staticres_lol.cpp:59, engines/kyra/engine/lol.cpp:1268, engines/kyra/engine/lol.cpp:1497; port: lolcore/game/engine/lol.h:59, lolcore/game/engine/lol.cpp:1285, lolcore/game/engine/lol.cpp:1501"
+  },
+  "hitPointsCur": {
+   "doc": "the health of the character now",
+   "name": "hitPointsCur",
+   "source": "upstream: engines/kyra/resource/staticres_lol.cpp:72; port: lolcore/game/engine/lol.h:70"
+  },
+  "hitPointsMax": {
+   "doc": "the health of the character at the start",
+   "name": "hitPointsMax",
+   "source": "upstream: engines/kyra/resource/staticres_lol.cpp:73; port: lolcore/game/engine/lol.h:71"
+  },
+  "id": {
+   "doc": "the id of the character: the defaults are looked up by it, and the scripts speak of the character by it",
+   "name": "characterId",
+   "source": "upstream: engines/kyra/resource/staticres_lol.cpp:62, engines/kyra/engine/lol.cpp:1209; port: lolcore/game/engine/lol.h:62, lolcore/game/engine/lol.cpp:1226"
+  },
+  "itemProtection": {
+   "doc": "the protection of the things of the character",
+   "name": "itemProtection",
+   "source": "upstream: engines/kyra/resource/staticres_lol.cpp:71; port: lolcore/game/engine/lol.h:69"
+  },
+  "items": {
+   "doc": "the eleven things of the character",
+   "name": "items",
+   "source": "upstream: engines/kyra/resource/staticres_lol.cpp:85; port: lolcore/game/engine/lol.h:82"
+  },
+  "itemsMight": {
+   "doc": "the might of the eight things of the character",
+   "name": "itemsMight",
+   "source": "upstream: engines/kyra/resource/staticres_lol.cpp:68; port: lolcore/game/engine/lol.h:67"
+  },
+  "magicPointsCur": {
+   "doc": "the magic of the character now",
+   "name": "magicPointsCur",
+   "source": "upstream: engines/kyra/resource/staticres_lol.cpp:74; port: lolcore/game/engine/lol.h:72"
+  },
+  "magicPointsMax": {
+   "doc": "the magic of the character at the start",
+   "name": "magicPointsMax",
+   "source": "upstream: engines/kyra/resource/staticres_lol.cpp:75; port: lolcore/game/engine/lol.h:73"
+  },
+  "might": {
+   "doc": "the might of the character",
+   "name": "might",
+   "source": "upstream: engines/kyra/resource/staticres_lol.cpp:81; port: lolcore/game/engine/lol.h:79"
+  },
+  "name": {
+   "doc": "the name of the character, eleven bytes",
+   "name": "name",
+   "source": "upstream: engines/kyra/resource/staticres_lol.cpp:60, engines/kyra/engine/lol.cpp:1555; port: lolcore/game/engine/lol.h:60, lolcore/game/engine/lol.cpp:3409"
+  },
+  "nextAnimUpdateCountdown": {
+   "doc": "the number of the ticks before the next update of the animation of the character",
+   "name": "nextAnimUpdateCountdown",
+   "source": "upstream: engines/kyra/resource/staticres_lol.cpp:83, engines/kyra/engine/lol.cpp:1220; port: lolcore/game/engine/lol.h:81, lolcore/game/engine/lol.cpp:1237"
+  },
+  "protection": {
+   "doc": "the protection of the character",
+   "name": "protection",
+   "source": "upstream: engines/kyra/resource/staticres_lol.cpp:82; port: lolcore/game/engine/lol.h:80"
+  },
+  "protectionAgainstItems": {
+   "doc": "the protection of the eight things of the character",
+   "name": "protectionAgainstItems",
+   "source": "upstream: engines/kyra/resource/staticres_lol.cpp:70; port: lolcore/game/engine/lol.h:68"
+  },
+  "raceClassSex": {
+   "doc": "the race, the class and the sex of the character: the byte is the number of the line of the table of the defaults of the race",
+   "name": "raceClassSex",
+   "source": "upstream: engines/kyra/resource/staticres_lol.cpp:61, engines/kyra/gui/saveload_lol.cpp:100; port: lolcore/game/engine/lol.h:61, lolcore/game/gui/saveload_lol.cpp:115"
+  },
+  "screamSfx": {
+   "doc": "the number of the sound of the scream of the character",
+   "name": "screamSfx",
+   "source": "upstream: engines/kyra/resource/staticres_lol.cpp:65; port: lolcore/game/engine/lol.h:65"
+  },
+  "skillLevels": {
+   "doc": "the levels of the three skills of the character",
+   "name": "skillLevels",
+   "source": "upstream: engines/kyra/resource/staticres_lol.cpp:87; port: lolcore/game/engine/lol.h:83"
+  },
+  "skillModifiers": {
+   "doc": "the modifiers of the three skills of the character",
+   "name": "skillModifiers",
+   "source": "upstream: engines/kyra/resource/staticres_lol.cpp:89; port: lolcore/game/engine/lol.h:84"
+  },
+  "tempFaceFrame": {
+   "doc": "the frame of the face of the character of the talk",
+   "name": "tempFaceFrame",
+   "source": "upstream: engines/kyra/resource/staticres_lol.cpp:64; port: lolcore/game/engine/lol.h:64"
+  },
+  "totalMightModifier": {
+   "doc": "the total modifier of the might of the character",
+   "name": "totalMightModifier",
+   "source": "upstream: engines/kyra/resource/staticres_lol.cpp:79; port: lolcore/game/engine/lol.h:77"
+  },
+  "totalProtectionModifier": {
+   "doc": "the total modifier of the protection of the character",
+   "name": "totalProtectionModifier",
+   "source": "upstream: engines/kyra/resource/staticres_lol.cpp:80; port: lolcore/game/engine/lol.h:78"
+  },
+  "weaponHit": {
+   "doc": "the hit of the weapon of the character",
+   "name": "weaponHit",
+   "source": "upstream: engines/kyra/resource/staticres_lol.cpp:78; port: lolcore/game/engine/lol.h:76"
+  }
+ },
+ "kLoLCompassDefs": {
+  "flags": {
+   "doc": "the flags of the drawing of the shape of the pointer of the compass (the name is the one of the upstream for the flags of the drawing of a shape)",
+   "name": "drawFlags",
+   "source": "upstream: engines/kyra/resource/staticres_lol.cpp:134, engines/kyra/gui/gui_lol.cpp:604; port: lolcore/game/engine/lol.h:182, lolcore/game/gui/gui_lol.cpp:621"
+  },
+  "shapeIndex": {
+   "doc": "the number of the shape of the pointer of the compass",
+   "name": "shapeIndex",
+   "source": "upstream: engines/kyra/resource/staticres_lol.cpp:131, engines/kyra/gui/gui_lol.cpp:594; port: lolcore/game/engine/lol.h:179, lolcore/game/gui/gui_lol.cpp:611"
+  },
+  "x": {
+   "doc": "the place of the pointer of the compass on the screen, to the right",
+   "name": "x",
+   "source": "upstream: engines/kyra/resource/staticres_lol.cpp:132, engines/kyra/gui/gui_lol.cpp:604; port: lolcore/game/engine/lol.h:180, lolcore/game/gui/gui_lol.cpp:621"
+  },
+  "y": {
+   "doc": "the place of the pointer of the compass on the screen, down",
+   "name": "y",
+   "source": "upstream: engines/kyra/resource/staticres_lol.cpp:133, engines/kyra/gui/gui_lol.cpp:604; port: lolcore/game/engine/lol.h:181, lolcore/game/gui/gui_lol.cpp:621"
+  }
+ },
+ "kLoLDscDoor4": {
+  "door": {
+   "doc": "the shift of the monster of the door of this dimension of the scene: the engine subtracts it from the place of the monster",
+   "name": "monsterShift",
+   "source": "upstream: engines/kyra/engine/sprites_lol.cpp:855; port: lolcore/game/engine/sprites_lol.cpp:870"
+  }
+ },
+ "kLoLDscDoorScale": {
+  "scale": {
+   "doc": "the scale of the width and of the height of the monster of the door of this dimension of the scene",
+   "name": "doorSizeScale",
+   "source": "upstream: engines/kyra/engine/sprites_lol.cpp:853, engines/kyra/engine/sprites_lol.cpp:854; port: lolcore/game/engine/sprites_lol.cpp:868, lolcore/game/engine/sprites_lol.cpp:869"
+  }
+ },
+ "kLoLDscDoorX": {
+  "door": {
+   "doc": "the place of the monster of the door of this kind, to the right (the table says which coordinate it is)",
+   "name": "x",
+   "source": "upstream: engines/kyra/engine/sprites_lol.cpp:871; port: lolcore/game/engine/sprites_lol.cpp:886"
+  }
+ },
+ "kLoLDscDoorY": {
+  "door": {
+   "doc": "the place of the monster of the door of this kind, down (the table says which coordinate it is)",
+   "name": "y",
+   "source": "upstream: engines/kyra/engine/sprites_lol.cpp:842; port: lolcore/game/engine/sprites_lol.cpp:857"
+  }
+ },
+ "kLoLDscOvlIndex": {
+  "overlayIndex": {
+   "doc": "the number of the overlay of the shape of the scene of the dungeon",
+   "name": "overlayIndex",
+   "source": "upstream: engines/kyra/resource/staticres_lol.cpp:292; port: lolcore/game/engine/lol.h:1074, lolcore/game/engine/scene_lol.cpp:1466"
+  }
+ },
+ "kLoLDscOvlMap": {
+  "overlay": {
+   "doc": "the number of the overlay of this shape of the scene: the engine draws the shape of the overlay instead of the shape",
+   "name": "overlayNumber",
+   "source": "upstream: engines/kyra/engine/scene_lol.cpp:1472, engines/kyra/engine/scene_lol.cpp:1482; port: lolcore/game/engine/scene_lol.cpp:1488, lolcore/game/engine/scene_lol.cpp:1498"
+  }
+ },
+ "kLoLDscScaleHeightData": {
+  "height": {
+   "doc": "the scale of the height of this shape of the scene",
+   "name": "heightScale",
+   "source": "upstream: engines/kyra/engine/scene_lol.cpp:1447; port: lolcore/game/engine/scene_lol.cpp:1463"
+  }
+ },
+ "kLoLDscScaleWidthData": {
+  "width": {
+   "doc": "the scale of the width of this shape of the scene",
+   "name": "widthScale",
+   "source": "upstream: engines/kyra/engine/scene_lol.cpp:1446; port: lolcore/game/engine/scene_lol.cpp:1462"
+  }
+ },
+ "kLoLDscWalls": {
+  "wall": {
+   "doc": "the direction of the wall of this shape of the scene: the engine turns the direction of the player with it",
+   "name": "wallDirection",
+   "source": "upstream: engines/kyra/engine/scene_lol.cpp:1457; port: lolcore/game/engine/scene_lol.cpp:1473"
+  }
+ },
+ "kLoLExpRequirements": {
+  "experience": {
+   "doc": "the experience that a level of a skill costs",
+   "name": "experience",
+   "source": "upstream: engines/kyra/resource/staticres_lol.cpp:271; port: lolcore/game/engine/lol.h:946, lolcore/game/script/script_lol.cpp:2141"
+  }
+ },
+ "kLoLFireballCoords": {
+  "coord": {
+   "doc": "the number of the hundredth of the way of the fireball of this table of the flight: the engine takes the place to the right from the first half of the table and the place down from the second half",
+   "name": "flightProgress",
+   "source": "upstream: engines/kyra/engine/lol.cpp:2637, engines/kyra/engine/lol.cpp:2638; port: lolcore/game/engine/lol.cpp:2654, lolcore/game/engine/lol.cpp:2655"
+  }
+ },
+ "kLoLFlyingObjectShp": {
+  "drawFlags": {
+   "doc": "the flags of the drawing of the shape of the thing",
+   "name": "drawFlags",
+   "source": "upstream: engines/kyra/resource/staticres_lol.cpp:151, engines/kyra/engine/sprites_lol.cpp:552; port: lolcore/game/engine/lol.h:225, lolcore/game/engine/sprites_lol.cpp:567"
+  },
+  "flipFlags": {
+   "doc": "the flags of the turning of the shape of the thing",
+   "name": "flipFlags",
+   "source": "upstream: engines/kyra/resource/staticres_lol.cpp:152, engines/kyra/engine/sprites_lol.cpp:549; port: lolcore/game/engine/lol.h:226, lolcore/game/engine/sprites_lol.cpp:564"
+  },
+  "shapeBack": {
+   "doc": "the number of the shape of the thing that is seen from the back",
+   "name": "shapeBack",
+   "source": "upstream: engines/kyra/resource/staticres_lol.cpp:149, engines/kyra/engine/sprites_lol.cpp:561; port: lolcore/game/engine/lol.h:223, lolcore/game/engine/sprites_lol.cpp:576"
+  },
+  "shapeFront": {
+   "doc": "the number of the shape of the thing that is seen from the front",
+   "name": "shapeFront",
+   "source": "upstream: engines/kyra/resource/staticres_lol.cpp:148, engines/kyra/engine/sprites_lol.cpp:558; port: lolcore/game/engine/lol.h:222, lolcore/game/engine/sprites_lol.cpp:573"
+  },
+  "shapeLeft": {
+   "doc": "the number of the shape of the thing that is seen from the left",
+   "name": "shapeLeft",
+   "source": "upstream: engines/kyra/resource/staticres_lol.cpp:150, engines/kyra/engine/sprites_lol.cpp:569; port: lolcore/game/engine/lol.h:224, lolcore/game/engine/sprites_lol.cpp:584"
+  }
+ },
+ "kLoLGameShapeMap": {
+  "shapeIndex": {
+   "doc": "the number of the shape of the thing of the game",
+   "name": "shapeIndex",
+   "source": "upstream: engines/kyra/resource/staticres_lol.cpp:263; port: lolcore/game/engine/lol.h:899, lolcore/game/engine/sprites_lol.cpp:598"
+  }
+ },
+ "kLoLHealShapeFrames": {
+  "frame": {
+   "doc": "the number of the frame of the shape of the healing of this frame: the table holds five groups of sixteen frames",
+   "name": "shapeFrame",
+   "source": "upstream: engines/kyra/engine/lol.cpp:2298, engines/kyra/engine/lol.cpp:2299; port: lolcore/game/engine/lol.cpp:2315, lolcore/game/engine/lol.cpp:2316"
+  }
+ },
+ "kLoLIngameGMSfxIndex": {
+  "soundIndex": {
+   "doc": "the number of the sound of the game for the General MIDI",
+   "name": "soundIndex",
+   "source": "upstream: engines/kyra/resource/staticres_lol.cpp:259; port: lolcore/game/engine/lol.h:518, lolcore/game/sound/sound_lol.cpp:210"
+  }
+ },
+ "kLoLIngameMT32SfxIndex": {
+  "soundIndex": {
+   "doc": "the number of the sound of the game for the MT32",
+   "name": "soundIndex",
+   "source": "upstream: engines/kyra/resource/staticres_lol.cpp:260; port: lolcore/game/engine/lol.h:520, lolcore/game/sound/sound_lol.cpp:208"
+  }
+ },
+ "kLoLIngamePakFiles": {
+  "__table__": {
+   "doc": "the names of the files of the packs of the engine of the game",
+   "note": "the names of the files of the packs of the engine of the game (the engine reads it at upstream: engines/kyra/resource/staticres_lol.cpp:255; port: lolcore/game/engine/lol.h:355)",
+   "source": "upstream: engines/kyra/resource/staticres_lol.cpp:255; port: lolcore/game/engine/lol.h:355"
+  }
+ },
+ "kLoLIngamePcSpkSfxIndex": {
+  "soundIndex": {
+   "doc": "the number of the sound of the game for the speaker of the PC",
+   "name": "soundIndex",
+   "source": "upstream: engines/kyra/resource/staticres_lol.cpp:261; port: lolcore/game/engine/lol.h:522, lolcore/game/sound/sound_lol.cpp:212"
+  }
+ },
+ "kLoLIngameSfxFiles": {
+  "__table__": {
+   "doc": "the names of the files of the sounds of the game",
+   "note": "the names of the files of the sounds of the game (the engine reads it at upstream: engines/kyra/resource/staticres_lol.cpp:307; port: lolcore/game/script/script_lol.cpp:1864)",
+   "source": "upstream: engines/kyra/resource/staticres_lol.cpp:307; port: lolcore/game/script/script_lol.cpp:1864"
+  }
+ },
+ "kLoLIngameSfxIndex": {
+  "soundIndex": {
+   "doc": "the number of the sound of the game for every event of the game",
+   "name": "soundIndex",
+   "source": "upstream: engines/kyra/resource/staticres_lol.cpp:257; port: lolcore/game/engine/lol.h:516, lolcore/game/script/script_lol.cpp:1859"
+  }
+ },
+ "kLoLInventoryDesc": {
+  "description": {
+   "doc": "the number of the string of the description of the slot of the inventory of the character",
+   "name": "stringId",
+   "source": "upstream: engines/kyra/gui/gui_lol.cpp:1208; port: lolcore/game/gui/gui_lol.cpp:1225"
+  }
+ },
+ "kLoLLegendData": {
+  "shapeIndex": {
+   "doc": "the shape of the mark of the legend of the map",
+   "name": "shapeIndex",
+   "source": "upstream: engines/kyra/resource/staticres_lol.cpp:333; port: lolcore/game/resource/staticres_lol.cpp:497"
+  },
+  "enable": {
+   "doc": "the flag of the mark of the legend of the map: the mark is shown when the flag is not zero",
+   "name": "enable",
+   "source": "upstream: engines/kyra/resource/staticres_lol.cpp:334; port: lolcore/game/resource/staticres_lol.cpp:505"
+  },
+  "y": {
+   "doc": "the place of the legend of the map on the screen: the entry of the edition on the CD has it, the entry of the edition on the floppy does not",
+   "name": "y",
+   "source": "upstream: engines/kyra/resource/staticres_lol.cpp:335; port: lolcore/game/resource/staticres_lol.cpp:515"
+  },
+  "stringId": {
+   "doc": "the number of the string of the name of the mark",
+   "name": "stringId",
+   "source": "upstream: engines/kyra/resource/staticres_lol.cpp:336; port: lolcore/game/resource/staticres_lol.cpp:520"
+  }
+ },
+ "kLoLLevelDatList": {
+  "__table__": {
+   "doc": "the names of the files of the data of the levels",
+   "note": "the names of the files of the data of the levels (the engine reads it at upstream: engines/kyra/resource/staticres_lol.cpp:283; port: lolcore/game/engine/lol.h:1068, lolcore/game/engine/scene_lol.cpp:165)",
+   "source": "upstream: engines/kyra/resource/staticres_lol.cpp:283; port: lolcore/game/engine/lol.h:1068, lolcore/game/engine/scene_lol.cpp:165"
+  }
+ },
+ "kLoLLevelShpList": {
+  "__table__": {
+   "doc": "the names of the files of the shapes of the levels",
+   "note": "the names of the files of the shapes of the levels (the engine reads it at upstream: engines/kyra/resource/staticres_lol.cpp:282; port: lolcore/game/engine/lol.h:1069, lolcore/game/engine/scene_lol.cpp:165)",
+   "source": "upstream: engines/kyra/resource/staticres_lol.cpp:282; port: lolcore/game/engine/lol.h:1069, lolcore/game/engine/scene_lol.cpp:165"
+  }
+ },
+ "kLoLLightningDefs": {
+  "lastFrame": {
+   "doc": "the animation of the lightning of the five levels of the spell: the first frame, the number of the frames and the sound",
+   "name": "lastFrame, frameDiv, sfxId",
+   "source": "upstream: engines/kyra/resource/staticres_lol.cpp:353, engines/kyra/engine/lol.cpp:2836; port: lolcore/game/engine/lol.cpp:2853"
+  }
+ },
+ "kLoLMapCursorOvl": {
+  "__table__": {
+   "doc": "the picture of the cursor of the map: the upstream copies the bytes into the overlay of the cursor; the layout of the picture is not established",
+   "note": "the picture of the cursor of the map: the upstream copies the bytes into the overlay of the cursor; the layout of the picture is not established (the engine reads it at upstream: engines/kyra/resource/staticres_lol.cpp:342; port: lolcore/game/engine/lol.cpp:4518)",
+   "source": "upstream: engines/kyra/resource/staticres_lol.cpp:342; port: lolcore/game/engine/lol.cpp:4518"
+  }
+ },
+ "kLoLMapStringId": {
+  "stringId": {
+   "doc": "the number of the string of the name of the level on the map",
+   "name": "stringId",
+   "source": "upstream: engines/kyra/resource/staticres_lol.cpp:325; port: lolcore/game/engine/lol.h:1345, lolcore/game/engine/lol.cpp:4317"
+  }
+ },
+ "kLoLMonsterDirFlags": {
+  "flags": {
+   "doc": "the flags of the drawing of the monster in this direction and in this facing (the name is the one of the upstream for the flags of the drawing of a shape)",
+   "name": "drawFlags",
+   "source": "upstream: engines/kyra/engine/sprites_lol.cpp:595; port: lolcore/game/engine/sprites_lol.cpp:610"
+  }
+ },
+ "kLoLMonsterModifiers1": {
+  "modifier": {
+   "doc": "the modifier of the hit points of the monsters of this difficulty (a number of 256 is the same)",
+   "name": "hitPointsModifier",
+   "source": "upstream: engines/kyra/script/script_lol.cpp:825, engines/kyra/engine/sprites_lol.cpp:699; port: lolcore/game/script/script_lol.cpp:841, lolcore/game/engine/sprites_lol.cpp:714"
+  }
+ },
+ "kLoLMonsterModifiers2": {
+  "modifier": {
+   "doc": "the modifier of the skill level of the monsters of this difficulty",
+   "name": "skillLevelModifier",
+   "source": "upstream: engines/kyra/engine/sprites_lol.cpp:483; port: lolcore/game/engine/sprites_lol.cpp:498"
+  }
+ },
+ "kLoLMonsterModifiers3": {
+  "modifier": {
+   "doc": "the modifier of the tick of the recovery of the monsters of this difficulty after the attack",
+   "name": "recoveryTickModifier",
+   "source": "upstream: engines/kyra/engine/sprites_lol.cpp:1118; port: lolcore/game/engine/sprites_lol.cpp:1133"
+  }
+ },
+ "kLoLMonsterModifiers4": {
+  "modifier": {
+   "doc": "the modifier of the chance of the monsters of this difficulty to evade the attack (a number of 256 is the same)",
+   "name": "evadeChanceModifier",
+   "source": "upstream: engines/kyra/engine/lol.cpp:3472; port: lolcore/game/engine/lol.cpp:3576"
+  }
+ },
+ "kLoLMonsterScaleWH": {
+  "scale": {
+   "doc": "the scale of the width and of the height of the monster of this row of the door",
+   "name": "sizeScale",
+   "source": "upstream: engines/kyra/engine/sprites_lol.cpp:1005; port: lolcore/game/engine/sprites_lol.cpp:1020"
+  }
+ },
+ "kLoLMonsterScaleX": {
+  "scale": {
+   "doc": "the scale of the width of the monster of this shape",
+   "name": "widthScale",
+   "source": "upstream: engines/kyra/engine/sprites_lol.cpp:1004; port: lolcore/game/engine/sprites_lol.cpp:1019"
+  }
+ },
+ "kLoLMonsterScaleY": {
+  "scale": {
+   "doc": "the scale of the height of the monster of this shape",
+   "name": "heightScale",
+   "source": "upstream: engines/kyra/engine/sprites_lol.cpp:1003; port: lolcore/game/engine/sprites_lol.cpp:1018"
+  }
+ },
+ "kLoLMonsterShiftOffsets": {
+  "offset": {
+   "doc": "the shift of the drawing of the monster of this step of the shift",
+   "name": "shiftOffset",
+   "source": "upstream: engines/kyra/engine/sprites_lol.cpp:601; port: lolcore/game/engine/sprites_lol.cpp:616"
+  }
+ },
+ "kLoLMusicTrackMap": {
+  "fileIndex": {
+   "doc": "the number of the file of the music (LORE%02d) of every sound of the game",
+   "name": "fileIndex",
+   "source": "upstream: engines/kyra/resource/staticres_lol.cpp:258; port: lolcore/game/engine/lol.h:515, lolcore/game/sound/sound_lol.cpp:267"
+  },
+  "fileLetter": {
+   "doc": "the letter of the music: a, b or c",
+   "name": "fileLetter",
+   "source": "upstream: engines/kyra/resource/staticres_lol.cpp:258; port: lolcore/game/engine/lol.h:515, lolcore/game/sound/sound_lol.cpp:267"
+  },
+  "trackNo": {
+   "doc": "the number of the track inside the file of the music",
+   "name": "trackNo",
+   "source": "upstream: engines/kyra/resource/staticres_lol.cpp:258; port: lolcore/game/engine/lol.h:515, lolcore/game/sound/sound_lol.cpp:267"
+  }
+ },
+ "kLoLSceneItemOffs": {
+  "offset": {
+   "doc": "the shift of the drawing of the thing of the scene: the engine reads the first eight bytes for the place to the right and the next eight for the place down",
+   "name": "itemOffset",
+   "source": "upstream: engines/kyra/engine/sprites_lol.cpp:524, engines/kyra/engine/sprites_lol.cpp:525; port: lolcore/game/engine/sprites_lol.cpp:539, lolcore/game/engine/sprites_lol.cpp:540"
+  }
+ },
+ "kLoLScrollXBottom": {
+  "x": {
+   "doc": "the place of the right edge of the screen of the scrolling, at the bottom",
+   "name": "x",
+   "source": "upstream: engines/kyra/resource/staticres_lol.cpp:304; port: lolcore/game/engine/lol.h:1030, lolcore/game/engine/scene_lol.cpp:833"
+  }
+ },
+ "kLoLScrollXTop": {
+  "x": {
+   "doc": "the place of the right edge of the screen of the scrolling, at the top",
+   "name": "x",
+   "source": "upstream: engines/kyra/resource/staticres_lol.cpp:302; port: lolcore/game/engine/lol.h:1028, lolcore/game/engine/scene_lol.cpp:832"
+  }
+ },
+ "kLoLScrollYBottom": {
+  "y": {
+   "doc": "the place of the bottom edge of the screen of the scrolling",
+   "name": "y",
+   "source": "upstream: engines/kyra/resource/staticres_lol.cpp:305; port: lolcore/game/engine/lol.h:1031, lolcore/game/engine/scene_lol.cpp:833"
+  }
+ },
+ "kLoLScrollYTop": {
+  "y": {
+   "doc": "the place of the top edge of the screen of the scrolling",
+   "name": "y",
+   "source": "upstream: engines/kyra/resource/staticres_lol.cpp:303; port: lolcore/game/engine/lol.h:1029, lolcore/game/engine/scene_lol.cpp:832"
+  }
+ },
+ "kLoLSpellProperties": {
+  "field_16": {
+   "doc": "the meaning is not established: the word is read and kept, and nothing reads it in the engine",
+   "name": "field_16",
+   "source": "upstream: engines/kyra/resource/staticres_lol.cpp:116, engines/kyra/engine/lol.h:87; port: lolcore/game/engine/lol.h:96"
+  },
+  "field_18": {
+   "doc": "the meaning is not established: the word is read and kept, and nothing reads it in the engine",
+   "name": "field_18",
+   "source": "upstream: engines/kyra/resource/staticres_lol.cpp:117, engines/kyra/engine/lol.h:88; port: lolcore/game/engine/lol.h:97"
+  },
+  "field_a": {
+   "doc": "the meaning is not established: the word is read and kept, and nothing reads it in the engine",
+   "name": "field_a",
+   "source": "upstream: engines/kyra/resource/staticres_lol.cpp:112, engines/kyra/engine/lol.h:84; port: lolcore/game/engine/lol.h:93"
+  },
+  "field_c": {
+   "doc": "the meaning is not established: the word is read and kept, and nothing reads it in the engine",
+   "name": "field_c",
+   "source": "upstream: engines/kyra/resource/staticres_lol.cpp:113, engines/kyra/engine/lol.h:85; port: lolcore/game/engine/lol.h:94"
+  },
+  "flags": {
+   "doc": "the flags of the spell: the bit 0x100 says that a wall stops the spell, and the low byte says what the spell does (1: the spell heals one character); the meaning of the other values of the low byte is not established",
+   "name": "spellFlags",
+   "source": "upstream: engines/kyra/resource/staticres_lol.cpp:118, engines/kyra/engine/lol.cpp:2101, engines/kyra/gui/gui_lol.cpp:1473; port: lolcore/game/engine/lol.h:98, lolcore/game/engine/lol.cpp:2118, lolcore/game/gui/gui_lol.cpp:1490"
+  },
+  "hpRequired": {
+   "doc": "the health that every level of the spell costs",
+   "name": "hpRequired",
+   "source": "upstream: engines/kyra/resource/staticres_lol.cpp:115, engines/kyra/engine/lol.cpp:3394; port: lolcore/game/engine/lol.h:95, lolcore/game/engine/lol.cpp:3411"
+  },
+  "mpRequired": {
+   "doc": "the magic that every level of the spell costs",
+   "name": "mpRequired",
+   "source": "upstream: engines/kyra/resource/staticres_lol.cpp:111, engines/kyra/engine/lol.cpp:3390; port: lolcore/game/engine/lol.h:92, lolcore/game/engine/lol.cpp:3407"
+  },
+  "spellNameCode": {
+   "doc": "the number of the string of the name of the spell",
+   "name": "spellNameCode",
+   "source": "upstream: engines/kyra/resource/staticres_lol.cpp:109, engines/kyra/engine/lol.cpp:3226; port: lolcore/game/engine/lol.h:91, lolcore/game/engine/lol.cpp:3243"
+  }
+ },
+ "kLoLSpellbookAnim": {
+  "animation": {
+   "doc": "the animation of the spell in the book of the spells: every spell has four bytes (the time between the frames, the first frame, the last frame and the sound)",
+   "name": "frameDelay, firstFrame, lastFrame, soundId",
+   "source": "upstream: engines/kyra/engine/lol.h:1215, engines/kyra/engine/lol.cpp:3296, engines/kyra/engine/lol.cpp:3249; port: lolcore/game/engine/lol.h:1261, lolcore/game/engine/lol.cpp:3313, lolcore/game/engine/lol.cpp:3266"
+  }
+ },
+ "kLoLSpellbookCoords": {
+  "coord": {
+   "doc": "the place of the spell in the book of the spells: the table holds six pairs of bytes (the place to the right, the place down)",
+   "name": "x, y",
+   "source": "upstream: engines/kyra/engine/lol.cpp:3242, engines/kyra/engine/lol.cpp:3289; port: lolcore/game/engine/lol.cpp:3259, lolcore/game/engine/lol.cpp:3306"
+  }
+ },
+ "kLoLStashSetup": {
+  "slot": {
+   "doc": "the column of the money box where the money of this group of twelve coins is put",
+   "name": "moneyColumn",
+   "source": "upstream: engines/kyra/engine/items_lol.cpp:110; port: lolcore/game/engine/items_lol.cpp:125"
+  }
+ },
+ "kRpgCommonDscBlockIndex": {
+  "blockIndex": {
+   "doc": "the number of the block of the scene of the dungeon of this block of the direction",
+   "name": "blockIndex",
+   "source": "upstream: engines/kyra/resource/staticres_rpg.cpp:70; port: lolcore/game/engine/kyra_rpg.h:448, lolcore/game/engine/scene_rpg.cpp:308"
+  }
+ },
+ "kRpgCommonDscBlockMap": {
+  "block": {
+   "doc": "the number of the block of the scene of the dungeon in this direction",
+   "name": "blockNumber",
+   "source": "upstream: engines/kyra/engine/scene_rpg.cpp:129, engines/kyra/engine/scene_rpg.cpp:130; port: lolcore/game/engine/scene_rpg.cpp:122, lolcore/game/engine/scene_rpg.cpp:123"
+  }
+ },
+ "kRpgCommonDscDimData1": {
+  "dimData": {
+   "doc": "the shift of the shape of the scene of the dungeon in this dimension",
+   "name": "dimensionOffset",
+   "source": "upstream: engines/kyra/engine/scene_rpg.cpp:64; port: lolcore/game/engine/scene_rpg.cpp:57"
+  }
+ },
+ "kRpgCommonDscDimData2": {
+  "dimData": {
+   "doc": "the shift of the shape of the scene of the dungeon in this dimension: the table holds a pair of bytes for every shape",
+   "name": "dimensionOffset",
+   "source": "upstream: engines/kyra/engine/scene_rpg.cpp:48, engines/kyra/engine/scene_rpg.cpp:56; port: lolcore/game/engine/scene_rpg.cpp:41, lolcore/game/engine/scene_rpg.cpp:49"
+  }
+ },
+ "kRpgCommonDscDimMap": {
+  "dim": {
+   "doc": "the number of the dimension of the scene of the dungeon of this block",
+   "name": "dimensionNumber",
+   "source": "upstream: engines/kyra/engine/scene_rpg.cpp:102, engines/kyra/engine/sprites_lol.cpp:852; port: lolcore/game/engine/scene_rpg.cpp:95, lolcore/game/engine/sprites_lol.cpp:867"
+  }
+ },
+ "kRpgCommonDscDoorFrameY1": {
+  "y": {
+   "doc": "the place of the first frame of the door of the dungeon, down",
+   "name": "y",
+   "source": "upstream: engines/kyra/resource/staticres_rpg.cpp:74; port: lolcore/game/engine/kyra_rpg.h:454, lolcore/game/engine/scene_rpg.cpp:106"
+  }
+ },
+ "kRpgCommonDscDoorFrameY2": {
+  "y": {
+   "doc": "the place of the second frame of the door of the dungeon, down",
+   "name": "y",
+   "source": "upstream: engines/kyra/resource/staticres_rpg.cpp:75; port: lolcore/game/engine/kyra_rpg.h:455, lolcore/game/engine/scene_rpg.cpp:107"
+  }
+ },
+ "kRpgCommonDscDoorScaleOffs": {
+  "offset": {
+   "doc": "the shift of the scaling of the door of this wall",
+   "name": "doorScaleOffset",
+   "source": "upstream: engines/kyra/engine/scene_lol.cpp:1433, engines/kyra/engine/eob.cpp:820; port: lolcore/game/engine/scene_lol.cpp:1449"
+  }
+ },
+ "kRpgCommonDscDoorShapeIndex": {
+  "shapeIndex": {
+   "doc": "the number of the shape of the door of the dungeon",
+   "name": "shapeIndex",
+   "source": "upstream: engines/kyra/resource/staticres_rpg.cpp:72; port: lolcore/game/engine/kyra_rpg.h:451, lolcore/game/engine/scene_lol.cpp:1454"
+  }
+ },
+ "kRpgCommonDscDoorY2": {
+  "y": {
+   "doc": "the place of the door of the dungeon, down",
+   "name": "y",
+   "source": "upstream: engines/kyra/resource/staticres_rpg.cpp:73; port: lolcore/game/engine/kyra_rpg.h:453, lolcore/game/engine/sprites_lol.cpp:852"
+  }
+ },
+ "kRpgCommonDscShapeIndex": {
+  "shapeIndex": {
+   "doc": "the number of the shape of the scene of the dungeon",
+   "name": "shapeIndex",
+   "source": "upstream: engines/kyra/resource/staticres_rpg.cpp:64; port: lolcore/game/engine/kyra_rpg.h:441, lolcore/game/engine/scene_lol.cpp:1464"
+  }
+ },
+ "kRpgCommonDscTileIndex": {
+  "tileIndex": {
+   "doc": "the number of the tile of the scene of the dungeon",
+   "name": "tileIndex",
+   "source": "upstream: engines/kyra/resource/staticres_rpg.cpp:65; port: lolcore/game/engine/kyra_rpg.h:449, lolcore/game/engine/scene_lol.cpp:1418"
+  }
+ },
+ "kRpgCommonDscX": {
+  "x": {
+   "doc": "the place of the shape of the scene of the dungeon, to the right",
+   "name": "x",
+   "source": "upstream: engines/kyra/resource/staticres_rpg.cpp:63; port: lolcore/game/engine/kyra_rpg.h:445, lolcore/game/engine/scene_lol.cpp:1525"
+  }
+ }
+}

@@ -1,0 +1,228 @@
+# The playthrough to the first level and a walk through it (wall clock).
+#
+# The same script as level1-walk.txt, but for a run on the wall clock: the
+# speech of the game lasts as long as it lasts, so the walk of the party
+# starts much later in the count of the iterations.
+#
+#   wait N   pause for N iterations of the engine
+#
+# The clicks are the same as in level1.txt:
+#   (170,31)  the title screen (it skips the intro)
+#   (170,147) the first item of the title menu
+#   (287,142) Conrad, the fourth preview of the hero
+#   (100,187) the left button of the info of the hero
+#
+# The level is loaded at the iteration 25004 (the wall clock, the journal of
+# the playthrough of docs/port/PLAYTHROUGH.md), and the party is free to walk
+# at the iteration 6164700: the speech of the dialogue of the level has to
+# run out before the party may move.
+
+mouse move 170 31
+mouse down
+mouse up
+
+wait 12000
+mouse move 170 147
+mouse down
+mouse up
+
+wait 6000
+mouse move 287 142
+mouse down
+mouse up
+
+wait 6000
+mouse move 100 187
+mouse down
+mouse up
+
+# The dialogue of the level: the space stops the speech.
+wait 900
+key 32
+
+# The speech runs out on the wall clock on its own.  The party is free to
+# walk at the iteration 6164700 (the journal of PLAYTHROUGH.md).
+wait 6164700
+
+# The walk through the level: the party moves, so the game draws the
+# decorations of the rooms it comes into, the doors and the monsters.
+key 257
+wait 3000
+key 257
+wait 3000
+key 257
+wait 3000
+key 256
+wait 3000
+key 256
+wait 3000
+key 258
+wait 3000
+key 258
+wait 3000
+key 259
+wait 3000
+key 259
+wait 3000
+key 257
+wait 3000
+key 257
+wait 3000
+key 258
+wait 3000
+key 258
+wait 3000
+key 259
+wait 3000
+key 259
+wait 3000
+key 256
+wait 3000
+key 256
+wait 3000
+
+key 32
+wait 3000
+key 32
+wait 3000
+key 32
+wait 3000
+key 32
+wait 3000
+key 32
+wait 3000
+
+key 257
+wait 3000
+key 257
+wait 3000
+key 257
+wait 3000
+key 257
+wait 3000
+key 257
+wait 3000
+key 259
+wait 3000
+key 259
+wait 3000
+key 259
+wait 3000
+key 259
+wait 3000
+key 256
+wait 3000
+key 258
+wait 3000
+key 256
+wait 3000
+key 258
+wait 3000
+key 257
+wait 3000
+key 257
+wait 3000
+key 257
+wait 3000
+key 257
+wait 3000
+key 257
+wait 3000
+key 257
+wait 3000
+
+key 32
+wait 3000
+key 32
+wait 3000
+key 32
+wait 3000
+key 32
+wait 3000
+key 32
+wait 3000
+
+key 257
+wait 3000
+key 257
+wait 3000
+key 257
+wait 3000
+key 257
+wait 3000
+key 257
+wait 3000
+key 257
+wait 3000
+key 257
+wait 3000
+key 257
+wait 3000
+key 257
+wait 3000
+key 259
+wait 3000
+key 259
+wait 3000
+key 259
+wait 3000
+key 259
+wait 3000
+key 259
+wait 3000
+key 259
+wait 3000
+key 259
+wait 3000
+key 259
+wait 3000
+key 259
+wait 3000
+key 256
+wait 3000
+key 258
+wait 3000
+key 256
+wait 3000
+key 258
+wait 3000
+key 257
+wait 3000
+key 257
+wait 3000
+key 257
+wait 3000
+key 257
+wait 3000
+key 257
+wait 3000
+key 257
+wait 3000
+key 257
+wait 3000
+key 257
+wait 3000
+key 257
+wait 3000
+key 257
+wait 3000
+key 259
+wait 3000
+key 259
+wait 3000
+key 259
+wait 3000
+key 259
+wait 3000
+key 259
+wait 3000
+key 259
+wait 3000
+key 259
+wait 3000
+key 259
+wait 3000
+key 259
+wait 3000
+key 259
+wait 3000

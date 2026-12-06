@@ -1,0 +1,249 @@
+# The playthrough to the first level, and a walk through it.
+#
+# The format: one event per line, '#' starts a comment.
+#
+#   mouse move X Y   the mouse goes to this place of the window (320x200)
+#   mouse down       the left button goes down
+#   mouse up         the left button comes up
+#   key CODE         the key goes down and up (the code of the game)
+#   wait N           pause for N iterations of the engine
+#
+# The pause is measured in ITERATIONS of the engine, not in frames and not
+# in seconds: one iteration is one turn of the engine that asks the host
+# for input and gets nothing.  While the game waits for the player it
+# draws nothing, so the counter of the frames stands still and the counter
+# of the iterations goes on.  A script tied to the frames stands still in
+# that place; a script tied to the iterations goes on.
+#
+# The run is played on the virtual clock, so every run is the same: the
+# same script gives the same picture at the same iteration.
+#
+# The codes of the keys are the codes of the game (lol::KeyCode):
+#
+#   32   the space: it stops the speech and it continues the dialogue
+#   13   the return
+#   256  the left, 257 the up, 258 the right, 259 the down
+
+# The intro with the logos of the studios is played at the start of the
+# game (the flag of the save game does not hide it any more).  The key of
+# the period skips it, so the scripted runs go on to the title screen the
+# way they went before the intro was played every time.
+key 46
+
+# The title of the game is skipped with a click, the way a player does it.
+mouse move 170 31
+mouse down
+mouse up
+
+# The title menu. The first item of the menu is the text at
+# x=152..195, y=144..151, so the click that picks it is (170,147).
+wait 12000
+mouse move 170 147
+mouse down
+mouse up
+
+# The choice of the hero: Conrad is the fourth preview, x=271..302,
+# y=127..158, so the click that picks him is (287,142).
+wait 6000
+mouse move 287 142
+mouse down
+mouse up
+
+# The info of the hero: the left button accepts, x=88..128, y=180..194,
+# so the click that accepts is (100,187).
+wait 6000
+mouse move 100 187
+mouse down
+mouse up
+
+# The dialogue of the level: the space stops the speech and it continues
+# the dialogue, so the scene of the dialogue is drawn and the figures of
+# it are on the screen.
+wait 900
+key 32
+wait 200
+key 32
+wait 200
+key 32
+wait 200
+key 32
+wait 200
+key 32
+wait 200
+key 32
+wait 200
+key 32
+wait 200
+key 32
+wait 200
+key 32
+wait 200
+key 32
+wait 200
+key 32
+wait 200
+key 32
+wait 200
+key 32
+wait 200
+key 32
+wait 200
+key 32
+wait 200
+key 32
+wait 200
+key 32
+wait 200
+key 32
+wait 200
+key 32
+wait 200
+key 32
+wait 200
+
+# The walk through the level: the party moves, so the game draws the
+# decorations of the rooms it comes into, the doors and the monsters.
+key 257
+wait 150
+key 257
+wait 150
+key 257
+wait 150
+key 256
+wait 150
+key 256
+wait 150
+key 258
+wait 150
+key 258
+wait 150
+key 259
+wait 150
+key 259
+wait 150
+key 257
+wait 150
+key 257
+wait 150
+key 258
+wait 150
+key 258
+wait 150
+key 259
+wait 150
+key 259
+wait 150
+key 256
+wait 150
+key 256
+wait 150
+
+# The dialogue that the walk started is continued.
+key 32
+wait 200
+key 32
+wait 200
+key 32
+wait 200
+key 32
+wait 200
+key 32
+wait 200
+key 32
+wait 200
+key 32
+wait 200
+key 32
+wait 200
+key 32
+wait 200
+key 32
+wait 200
+
+# The walk goes on.
+key 257
+wait 150
+key 257
+wait 150
+key 257
+wait 150
+key 257
+wait 150
+key 257
+wait 150
+key 257
+wait 150
+key 259
+wait 150
+key 259
+wait 150
+key 259
+wait 150
+key 259
+wait 150
+key 256
+wait 150
+key 258
+wait 150
+key 256
+wait 150
+key 258
+wait 150
+key 257
+wait 150
+key 257
+wait 150
+key 257
+wait 150
+key 257
+wait 150
+key 257
+wait 150
+key 257
+wait 150
+
+key 32
+wait 200
+key 32
+wait 200
+key 32
+wait 200
+key 32
+wait 200
+key 32
+wait 200
+key 32
+wait 200
+key 32
+wait 200
+key 32
+wait 200
+key 32
+wait 200
+key 32
+wait 200
+
+key 257
+wait 150
+key 257
+wait 150
+key 257
+wait 150
+key 257
+wait 150
+key 257
+wait 150
+key 257
+wait 150
+key 257
+wait 150
+key 257
+wait 150
+key 257
+wait 150
+key 257
+wait 150
+key 257
+wait 150
+key 257
+wait 150

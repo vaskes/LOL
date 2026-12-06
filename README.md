@@ -1,0 +1,185 @@
+# kyra-port-kit
+
+**A research and development kit: the source of an independent engine for the
+systems of a 1994 role-playing game, and the pipeline that turns the game of
+your own copy of the CD into the assets that the engine reads.**
+
+> **No game content is in this repository.**  Not a picture, not a sound, not
+> a word of the dialogue, not a byte of the original files.  Everything the
+> engine needs is made by the pipeline, from the copy of the game that you
+> own.  The name of the project is not settled yet: the repository carries a
+> working name, and the code keeps the code names of the game, because the
+> engine is the engine of that game.
+
+## WHAT IS HERE
+
+| the directory | what is in it |
+|---|---|
+| `lolcore/` | the engine core: the game logic, the resource layer, the runtimes of the scripts, the renderers, the sound |
+| `host/linux/` | the Linux host: the framebuffer, the mixer of the sound, the clock of the game, the command line |
+| `port/` | the same engine under ScummVM 2026.4.0 (the shim of the port is in `port/src/port/`) |
+| `tools/` | **the pipeline**: the tools that read the files of the CD and write the assets of the port |
+| `docs/` | the diary of the work (the waves) and the instruments of the gates |
+
+Two front ends over the same engine:
+
+* `lolcore` — the headless Linux host.  It is the binary that the gates of
+  the work drive, and it is the one to read when you want to know what the
+  engine does with the game.
+* `lolport` — the port under ScummVM.  This is the one that draws a window
+  and plays the game with the mouse and the keyboard.
+
+## WHY
+
+The port is a research project: the point of it is to know *how* the game is
+made — how its files are laid out, how its scripts drive the engine, how its
+pictures and its sound are put together — and to have that knowledge in
+code that can be read, run and checked.
+
+The kit is published for the people who want to work on it: to fix a bug, to
+add a platform, to change the way a screen is drawn, to read the engine of
+the game in the open.
+
+**If you only want to play the game, you do not need this repository.**  The
+game runs under [ScummVM](https://www.scummvm.org/) today: install it, put
+your copy of the CD in the right place, and play.  The work of this project
+is not a better way to play the game — it is the understanding of it.
+
+## HOW TO MAKE THE ASSETS FROM YOUR OWN COPY OF THE GAME
+
+Everything below needs **your own copy of the CD**.  The kit has no game
+content, and the pipeline reads the files of the CD only.
+
+### 0. What you need
+
+* Linux, Python 3.8 or newer, a C++17 compiler, GNU make;
+* the libraries of the build of `lolcore`: `libz` and `libX11`;
+* for the port under ScummVM: the libraries of ScummVM (see
+  `port/Makefile`);
+* for the sound: `fluidsynth` with the bank **FluidR3_GM**, and
+  `xmi2mid` from libADLMIDI (`tools/audio/prepare_audio.py` says where
+  every one of them goes);
+* the files of your copy of the CD.
+
+### 1. Unpack the CD
+
+The tools read the files of the CD from one place.  Unpack the data of the
+image of the disc into
+
+    game/_iso/DATA/
+
+so that the tree looks like the one of the disc: `game/_iso/DATA/ENG` for
+the English layer, `game/_iso/DATA/GENERAL.PAK` for the common layer, and
+so on.  The tools walk that tree, so nothing else has to be arranged.
+
+### 2. The census of the draws (once)
+
+The pack of the pictures is baked in true colour, and a figure that does not
+carry a palette of its own is baked with the palette of the scene in which
+the game drew it.  Which palette that is, is measured by running the game:
+the run of the path of 1994 (the path that reads the original files and
+draws with the palette of the game) writes the log and the palettes, and
+the census reads them.
+
+    build100/bin/lolcore --path=. --lang=en --no-pack \
+        --input=docs/port/playthrough/level1.txt --dump-progress=census.log \
+        --dump-palette=census-palettes --trace-input
+
+    python3 tools/graphics/analyze_draw_census.py \
+        --log census.log --palette-dir census-palettes \
+        --pak-dir game/_iso/DATA --out docs/port/census
+
+The census gives the file of the keys (`docs/port/census/palette-keys.tsv`)
+and the palettes of the host.
+
+### 3. The assets of the port (one command)
+
+    python3 tools/build_port_assets.py --iso-dir game/_iso/DATA
+
+Twelve steps: the pack of the colours, the index of the graphics, the fonts,
+the cinematics, the text, the blocks, the walls, the maps, the transparency,
+the decorations, the text of the cinematics and the list of the files of the
+game.  The result is the pack of the PNGs (`game/graphics/png/`) and the
+tables of the game as JSON (`port/data/`).
+
+The manifest of the assets (`port/data/assets.json`) carries the digest of
+every file it built and the tool that built it.  The pipeline can check the
+tree against the manifest (`--check`) and can rebuild everything into a
+clean tree and compare it with the tree of the port (`--verify --work DIR`).
+
+### 4. The scripts of the game
+
+The scripts of the game (the members `.INF` of the packs of the CD) hold
+the logic of the game in the pseudo assembly of Westwood.  The port runs
+them in Lua: the tool translates them, function by function, keeping the
+state of the pseudo assembly (the stack, the frame, the registers).
+
+    python3 tools/script_lua.py --repo . --out docs/port/scripts
+
+### 5. The sound of the game
+
+The runtime of the port decodes nothing of 1994: every sound of the game is
+converted once, offline, into WAV PCM 44100 Hz / 16 bit.
+
+    python3 tools/audio/prepare_audio.py --work /tmp/audio --tools tools/audio \
+        --manifest game/audio/wav/index.tsv
+
+The voices are decoded out of the talk files of the CD, the music is
+converted from the MIDI of the CD and rendered by `fluidsynth`.  The
+manifest carries the provenance of every file (the member of the CD it came
+from, the tool that made it and the digest of the result).
+
+### 6. The build
+
+The headless host:
+
+    make -f lolcore/Makefile BUILD=build100
+
+The port under ScummVM:
+
+    make -C port
+
+And then, with the assets of the steps 3 to 5 in place:
+
+    build100/bin/lolcore --path=. --lang=en --virtual-clock \
+        --input=docs/port/playthrough/level1.txt
+
+## THE GATES OF THE WORK
+
+The work is checked by itself, and the instruments are in the kit:
+
+| the instrument | what it proves |
+|---|---|
+| `docs/port/acceptance/check_script_runtime.py` | the two paths of the scripts of the game (the code of 1994 and the Lua of the port) give the same game: the same frames, the same sound, the same journal |
+| `docs/port/acceptance/check_mixer_determinism.py` | the sound of a run does not depend on the speed of the machine: two runs of the same scenario are the same sound, byte for byte |
+| `docs/port/acceptance/accept_wave.sh` | the new path and the path of 1994 show the same picture, pixel by pixel, outside the fades |
+| `tools/check_no_original.sh` | the runtime of the port opens no file of the original delivery |
+| `tools/check_port_assets.sh` | every asset of the tree is the one the manifest names |
+
+## THE LEGAL NOTICE
+
+**This project contains no original file, asset, code or bytecode of the
+original game.**  The game was developed by **Westwood Studios** and
+published by **Virgin Interactive** in 1994; the rights to it are held by
+**Electronic Arts** today.  Everything in this repository is our own code:
+it was written from the observation of the behaviour of the game, and it is
+distributed under the GNU General Public License version 3 (see `COPYING`).
+
+The project is nevertheless a derivative work of the original game in the
+sense of the copyright law: it implements the systems of that game.  The
+rights to the game, to its ideas, to its assets, to its story and to its
+characters remain with their owners.  Nothing here claims any right over
+the original work, and no content of the original game is redistributed by
+this repository.
+
+The **content** that the pipeline makes (the pictures, the sound, the text)
+is a derivative work of the assets of the game and is meant to be used by
+the person who owns the copy of the game it was made from, under the terms
+of the licence of the game (**CC BY-NC 4.0**).  It is not published here.
+
+This project is not affiliated with, endorsed by or sponsored by Westwood
+Studios, Virgin Interactive or Electronic Arts.
+
+## THE CREDITS
+
+See `NOTICE.md`.

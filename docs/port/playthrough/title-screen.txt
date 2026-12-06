@@ -1,0 +1,25 @@
+# The title screen of Lands of Lore, played by the port itself.
+#
+# The format: one event per line, '#' starts a comment.
+#
+#   mouse move X Y   the mouse goes to this place of the window
+#   mouse down       the left button goes down
+#   mouse up         the left button comes up
+#   key CODE         the key goes down and up (the code of the game)
+#   wait N           pause for N frames of the game
+#
+# The pause is in frames: the game runs on its own clock, and only the
+# frames make the playthrough reproducible. With --virtual-clock the
+# frames are the same in every run.
+
+# The title screen of the game: the logo and the first pictures of the
+# intro. The wait is long enough for them.
+wait 100
+
+# The mouse goes to the first item of the title menu: "Start" at (170,31)
+# of the window.
+mouse move 170 31
+wait 50
+
+# The game waits for the click.
+wait 300
