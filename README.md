@@ -72,7 +72,19 @@ so that the tree looks like the one of the disc: `game/_iso/DATA/ENG` for
 the English layer, `game/_iso/DATA/GENERAL.PAK` for the common layer, and
 so on.  The tools walk that tree, so nothing else has to be arranged.
 
-### 2. The census of the draws (once)
+### 2. The build
+
+The headless host:
+
+    make -f lolcore/Makefile BUILD=build100
+
+The port under ScummVM:
+
+    make -C port
+
+Both take a while, and both need the libraries of the step 0.
+
+### 3. The census of the draws (once)
 
 The pack of the pictures is baked in true colour, and a figure that does not
 carry a palette of its own is baked with the palette of the scene in which
@@ -81,18 +93,36 @@ the run of the path of 1994 (the path that reads the original files and
 draws with the palette of the game) writes the log and the palettes, and
 the census reads them.
 
-    build100/bin/lolcore --path=. --lang=en --no-pack \
-        --input=docs/port/playthrough/level1.txt --dump-progress=census.log \
-        --dump-palette=census-palettes --trace-input
+    mkdir -p census-palettes
+
+    LOL_CENSUS=1 build100/bin/lolcore --path=. --lang=en --no-pack \
+        --input=docs/port/playthrough/level1.txt \
+        --dump-palette=census-palettes/pal \
+        --dump-progress=census-journal.txt \
+        --trace-input > census.log 2>&1
 
     python3 tools/graphics/analyze_draw_census.py \
         --log census.log --palette-dir census-palettes \
-        --pak-dir game/_iso/DATA --out docs/port/census
+        --pak-dir game/_iso/DATA --journal census-journal.txt \
+        --out docs/port/census
+
+Three things in that recipe are not obvious:
+
+* **`LOL_CENSUS=1`** — without it the log of the run does not talk about
+  the palettes (the lines `CENSUS:` are written only when the variable is
+  set), and the census has no palette keys to read.
+* **the log is the output of the run** (`> census.log 2>&1`): the lines
+  `DRAW:`, `CENSUS:`, `PALPUB:` and `PAL:` are written to the error
+  stream of the port.  The file of `--dump-progress` is the *journal* of the
+  playthrough, and it goes to `--journal`.
+* **the prefix of the palette dumps is `census-palettes/pal`**: the host
+  writes every publication of the palette as `<prefix>.NNN`, and the census
+  looks for the dumps named `pal.NNN` in the directory of `--palette-dir`.
 
 The census gives the file of the keys (`docs/port/census/palette-keys.tsv`)
 and the palettes of the host.
 
-### 3. The assets of the port (one command)
+### 4. The assets of the port (one command)
 
     python3 tools/build_port_assets.py --iso-dir game/_iso/DATA
 
@@ -107,7 +137,7 @@ every file it built and the tool that built it.  The pipeline can check the
 tree against the manifest (`--check`) and can rebuild everything into a
 clean tree and compare it with the tree of the port (`--verify --work DIR`).
 
-### 4. The scripts of the game
+### 5. The scripts of the game
 
 The scripts of the game (the members `.INF` of the packs of the CD) hold
 the logic of the game in the pseudo assembly of Westwood.  The port runs
@@ -116,7 +146,7 @@ state of the pseudo assembly (the stack, the frame, the registers).
 
     python3 tools/script_lua.py --repo . --out docs/port/scripts
 
-### 5. The sound of the game
+### 6. The sound of the game
 
 The runtime of the port decodes nothing of 1994: every sound of the game is
 converted once, offline, into WAV PCM 44100 Hz / 16 bit.
@@ -129,17 +159,9 @@ converted from the MIDI of the CD and rendered by `fluidsynth`.  The
 manifest carries the provenance of every file (the member of the CD it came
 from, the tool that made it and the digest of the result).
 
-### 6. The build
+### 7. The run
 
-The headless host:
-
-    make -f lolcore/Makefile BUILD=build100
-
-The port under ScummVM:
-
-    make -C port
-
-And then, with the assets of the steps 3 to 5 in place:
+With the assets of the steps 3 to 6 in place, the game runs:
 
     build100/bin/lolcore --path=. --lang=en --virtual-clock \
         --input=docs/port/playthrough/level1.txt
