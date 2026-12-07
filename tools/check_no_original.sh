@@ -28,6 +28,17 @@ BUILD="${BUILD:-build}"
 ITERATIONS="${ITERATIONS:-80000}"
 SCENARIO="${SCENARIO:-docs/port/playthrough/level1_click.txt}"
 HIDE="${HIDE:-/opt/hidden_original}"
+# The interactive path: the window of the operator.  The instrument of the
+# wave (tools/check_original_reads.py) traces any run of the port, the
+# window included, and the criterion of the wave holds for that run as
+# well.  The window needs the display of the operator:
+#
+#     INTERACTIVE=auto   the window is checked when it is there (the default)
+#     INTERACTIVE=1      the window must be there, or the criterion is red
+INTERACTIVE="${INTERACTIVE:-auto}"
+INTERACTIVE_FRAMES="${INTERACTIVE_FRAMES:-600}"
+INTERACTIVE_DISPLAY="${INTERACTIVE_DISPLAY:-:0}"
+INTERACTIVE_USER="${INTERACTIVE_USER:-1000}"
 
 cd "$ROOT" || {
 	echo "the tree of the game is not there: $ROOT" >&2
@@ -66,6 +77,30 @@ if [ "$MODE" = "--without-original" ]; then
 fi
 
 echo "=== the run (rc=$rc)"
+
+# The interactive path: the window of the operator, the mouse and the
+# keyboard of that window.  The gate of the wave knew the scenario of the
+# operator alone (the run without a window); the window is a path of the
+# port of its own, and the criterion of the wave holds for it as well.
+echo "=== the interactive path (the window of the operator)"
+interactive_rc=0
+authority=$(ls /run/user/$INTERACTIVE_USER/.mutter-Xwaylandauth.* 2>/dev/null | head -1)
+if [ -n "$authority" ]; then
+	DISPLAY="$INTERACTIVE_DISPLAY" XAUTHORITY="$authority" \
+	XDG_RUNTIME_DIR="/run/user/$INTERACTIVE_USER" \
+		python3 tools/check_original_reads.py --root "$ROOT" -- \
+		"$BUILD/bin/lolcore" --path="$ROOT" --lang=en --interactive \
+		--window=640x400 --quit-frames="$INTERACTIVE_FRAMES"
+	interactive_rc=$?
+	echo "=== the interactive path (rc=$interactive_rc)"
+else
+	echo "the window of the operator is not there: the interactive path is not checked"
+	if [ "$INTERACTIVE" = "1" ]; then
+		echo "the interactive path was asked for and there is no window: the criterion is red"
+		interactive_rc=1
+	fi
+fi
+
 echo "=== the trace of the run"
 python3 tools/check_no_original.py "$TRACE"
 trace_rc=$?
@@ -102,7 +137,7 @@ if [ "$MODE" = "--without-original" ] && [ "$attempts" -ne 0 ]; then
 	trace_rc=1
 fi
 
-if [ "$trace_rc" -eq 0 ] && [ "$census_rc" -eq 0 ] && [ "$run_rc" -eq 0 ]; then
+if [ "$trace_rc" -eq 0 ] && [ "$census_rc" -eq 0 ] && [ "$run_rc" -eq 0 ] && [ "$interactive_rc" -eq 0 ]; then
 	echo "the criterion of the wave W24: ok"
 	exit 0
 fi

@@ -1243,6 +1243,14 @@ protected:
 	int _yTransOffs;
 
 	Palette *_screenPalette;
+
+	// The census of the text (the wave W33): the colour of the text is an
+	// index of the palette of the screen, and the two paths of the port
+	// read the colour of that index from two palettes: the path of 1994
+	// from the palette of 6 bits that the host is given, and the true
+	// colour path from the palette of 8 bits that the frame of the pack
+	// is composed with.
+	static bool censusText();
 	lol::Array<Palette *> _palettes;
 	Palette *_internFadePalette;
 

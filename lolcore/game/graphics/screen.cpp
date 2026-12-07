@@ -3430,7 +3430,37 @@ int Screen::getNumberOfCharacters(const char *str) {
 	return res;
 }
 
+// The census of the text (the wave W33): the colour of the text is an
+// index of the palette of the screen, and the two paths of the port read
+// the colour of that index from two palettes: the path of 1994 from the
+// palette of 6 bits that the host is given, and the true colour path from
+// the palette of 8 bits that the frame of the pack is composed with.
+//
+// A colour that the game copies (Screen_LoL::copyColor) changes the
+// palette of 6 bits and the palette of the host, and the palette of 8
+// bits follows it only when the whole palette is published again.  The
+// census writes the colour of the text and the colour that each of the
+// two palettes holds for it, so that a text that the two paths colour
+// differently is seen.
+bool Screen::censusText() {
+	static int census = -1;
+	if (census < 0) {
+		const char *env = getenv("LOL_TEXT_CENSUS");
+		census = (env && *env && strcmp(env, "0") != 0) ? 1 : 0;
+	}
+	return census == 1;
+}
+
 void Screen::printText(const char *str, int x, int y, uint8 color1, uint8 color2, int pitch) {
+	if (censusText()) {
+		const uint8 *p8 = _screenPalette8 + color1 * 3;
+		const uint8 *p6 = _screenPalette ? _screenPalette->getData() + color1 * 3 : nullptr;
+		lol::logInfo("TEXTCOLOR: dim %d colour %d palette8 %d %d %d palette6 %d %d %d\n",
+		        curDimIndex(), color1,
+		        p8[0], p8[1], p8[2],
+		        p6 ? (p6[0] * 0xFF) / 0x3F : -1, p6 ? (p6[1] * 0xFF) / 0x3F : -1, p6 ? (p6[2] * 0xFF) / 0x3F : -1);
+	}
+
 	uint32 cmapHiCol[2];
 	if (_hiColorNativePalettes) {
 		if (_internalBytesPerPixel == 4) {

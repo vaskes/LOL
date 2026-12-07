@@ -36,6 +36,8 @@
 
 #ifdef ENABLE_LOL
 
+#include <cstdio>
+
 #include "game/graphics/screen_lol.h"
 #include "game/engine/lol.h"
 
@@ -873,6 +875,31 @@ void Screen_LoL::copyColor(int dstColorIndex, int srcColorIndex) {
 	ci[0] = (d[0] << 2) | (d[0] & 3);
 	ci[1] = (d[1] << 2) | (d[1] & 3);
 	ci[2] = (d[2] << 2) | (d[2] & 3);
+
+	// The census of the text (the wave W33): the copy of a colour is the
+	// way the game gives the colour of the text to the special entry 192,
+	// and the palette of 8 bits that the frame of the pack is composed
+	// with must follow the copy.
+	if (censusText()) {
+		lol::logInfo("COPYCOLOR: colour %d <- %d palette8 %d %d %d\n",
+		        dstColorIndex, srcColorIndex,
+		        _screenPalette8[dstColorIndex * 3 + 0], _screenPalette8[dstColorIndex * 3 + 1],
+		        _screenPalette8[dstColorIndex * 3 + 2]);
+	}
+
+	// The true colour path (the wave W33): the frame of the pack is
+	// composed with the palette of 8 bits, and the copy of a colour is a
+	// change of the palette of the screen.  The copy is how the game gives
+	// the colour of the text to the special entry 192, so that the text of
+	// the dialogue and of the messages fades out without the rest of the
+	// screen.  Without this the palette of 8 bits keeps the colour of the
+	// entry 192 of the scene (black), and the text is black on the box of
+	// the dialogue: it is not seen.
+	//
+	// The palette of the scene is not touched: the colours of the scene
+	// are the colours of the figures of the pack, and the copy of the
+	// colour of the text is not a colour of the scene.
+	memcpy(_screenPalette8 + dstColorIndex * 3, ci, 3);
 
 	publishPalette(ci, dstColorIndex, 1);
 }
