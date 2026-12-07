@@ -62,6 +62,7 @@ int main(int argc, char *argv[]) {
 	std::string savesDir;
 	uint32_t frameLimit = 0;
 	uint32_t iterationLimit = 0;
+	uint32_t saveRoundtripIteration = 0;
 	uint32_t screenshotIteration = 0;
 	bool virtualClock = false;
 	bool noPack = false;
@@ -82,6 +83,8 @@ int main(int argc, char *argv[]) {
 			frameLimit = (uint32_t)strtoul(argv[i] + 14, nullptr, 10);
 		else if (!strncmp(argv[i], "--quit-iterations=", 18))
 			iterationLimit = (uint32_t)strtoul(argv[i] + 18, nullptr, 10);
+		else if (!strncmp(argv[i], "--save-roundtrip=", 17))
+			saveRoundtripIteration = (uint32_t)strtoul(argv[i] + 17, nullptr, 10);
 		else if (!strncmp(argv[i], "--screenshot-iteration=", 23))
 			screenshotIteration = (uint32_t)strtoul(argv[i] + 23, nullptr, 10);
 		else if (!strncmp(argv[i], "--key=", 6))
@@ -129,7 +132,8 @@ int main(int argc, char *argv[]) {
 			       "[--window=WxH] [--trace-input] [--verify-text] "
 			       "[--dump-palette=PATH] "
 			       "[--input=FILE] [--dump-progress=FILE] "
-			       "[--scripts=DIR] [--script-runtime=lua|emc] [--saves=DIR]\n");
+			       "[--scripts=DIR] [--script-runtime=lua|emc] [--saves=DIR]\n"
+			       "[--save-roundtrip=N: the round trip of the savegame after N iterations of the field]\n");
 			return 2;
 		}
 	}
@@ -160,6 +164,9 @@ int main(int argc, char *argv[]) {
 	host.setFrameLimit(frameLimit);
 	// A second way to end a run: by the iterations of the engine.
 	host.setIterationLimit(iterationLimit);
+	// The instrument of the wave W29: the round trip of the savegame at
+	// this iteration of the run (0: never).
+	host.setSaveRoundtripIteration(saveRoundtripIteration);
 	if (!screenshot.empty())
 		host.setScreenshotPath(screenshot);
 	// The key picture of a playthrough is taken by the iteration: while

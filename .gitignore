@@ -15,5 +15,5 @@ build/
 /lolport
 
 # the saves of the player
-saves*/
+/saves*/
 *.sav

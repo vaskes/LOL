@@ -62,6 +62,13 @@ lol::Error LoLEngine::loadGameState(int slot) {
 		return lol::Error(lol::kFileNotFound, "the save game cannot be read");
 	}
 
+	// The savegame of the port is a JSON document.
+	if (header.jsonSave) {
+		lol::Error err = loadGameStateJson(saveFile);
+		delete saveFile;
+		return err;
+	}
+
 	if (header.originalSave)
 		warning("Trying to load savegame from original interpreter, while this is possible, it is not officially supported");
 
@@ -359,182 +366,11 @@ lol::Error LoLEngine::loadGameState(int slot) {
 }
 
 lol::Error LoLEngine::saveGameStateIntern(int slot, const char *saveName, const lol::Surface *thumbnail) {
-	const char *fileName = getSavegameFilename(slot);
-
-	lol::OutSaveFile *out = openSaveForWriting(fileName, saveName, thumbnail);
-	if (!out)
-		// The file of the save cannot be written.  The error of the file
-		// manager says nothing about it, so the error of the game is
-		// made here: a save that is not written must not look like a save
-		// that is written.
-		return lol::Error(lol::kWriteError, "the save game cannot be written");
-
-	completeDoorOperations();
-	generateTempData();
-
-	for (int i = 0; i < 4; i++) {
-		LoLCharacter *c = &_characters[i];
-		out->writeUint16BE(c->flags);
-		out->write(c->name, 11);
-		out->writeByte(c->raceClassSex);
-		out->writeSint16BE(c->id);
-		out->writeByte(c->curFaceFrame);
-		out->writeByte(c->tempFaceFrame);
-		out->writeByte(c->screamSfx);
-		for (int ii = 0; ii < 8; ii++)
-			out->writeUint16BE(c->itemsMight[ii]);
-		for (int ii = 0; ii < 8; ii++)
-			out->writeUint16BE(c->protectionAgainstItems[ii]);
-		out->writeUint16BE(c->itemProtection);
-		out->writeSint16BE(c->hitPointsCur);
-		out->writeUint16BE(c->hitPointsMax);
-		out->writeSint16BE(c->magicPointsCur);
-		out->writeUint16BE(c->magicPointsMax);
-		out->writeByte(c->field_41);
-		out->writeUint16BE(c->damageSuffered);
-		out->writeUint16BE(c->weaponHit);
-		out->writeUint16BE(c->totalMightModifier);
-		out->writeUint16BE(c->totalProtectionModifier);
-		out->writeUint16BE(c->might);
-		out->writeUint16BE(c->protection);
-		out->writeSint16BE(c->nextAnimUpdateCountdown);
-		for (int ii = 0; ii < 11; ii++)
-			out->writeUint16BE(c->items[ii]);
-		for (int ii = 0; ii < 3; ii++)
-			out->writeByte(c->skillLevels[ii]);
-		for (int ii = 0; ii < 3; ii++)
-			out->writeSByte(c->skillModifiers[ii]);
-		for (int ii = 0; ii < 3; ii++)
-			out->writeUint32BE(c->experiencePts[ii]);
-		for (int ii = 0; ii < 5; ii++)
-			out->writeByte(c->characterUpdateEvents[ii]);
-		for (int ii = 0; ii < 5; ii++)
-			out->writeByte(c->characterUpdateDelay[ii]);
-	}
-
-	out->writeUint16BE(_currentBlock);
-	out->writeUint16BE(_partyPosX);
-	out->writeUint16BE(_partyPosY);
-	out->writeUint16BE(_updateFlags);
-	out->writeByte(_scriptDirection);
-	out->writeByte(_selectedSpell);
-	out->writeByte(_sceneDefaultUpdate);
-	out->writeByte(_compassBroken);
-	out->writeByte(_drainMagic);
-	out->writeUint16BE(_currentDirection);
-	out->writeUint16BE(_compassDirection);
-	out->writeSByte(_selectedCharacter);
-	out->writeByte(_currentLevel);
-	for (int i = 0; i < 48; i++)
-		out->writeSint16BE(_inventory[i]);
-	out->writeSint16BE(_inventoryCurItem);
-	out->writeSint16BE(_itemInHand);
-	out->writeSint16BE(_lastMouseRegion);
-	out->writeUint32BE(ARRAYSIZE(_flagsTable));
-	out->write(_flagsTable, ARRAYSIZE(_flagsTable));
-	for (int i = 0; i < 24; i++)
-		out->writeUint16BE(_globalScriptVars[i]);
-	out->writeByte(_brightness);
-	out->writeByte(_lampOilStatus);
-	out->writeSByte(_lampEffect);
-	out->writeUint16BE(_credits);
-	for (int i = 0; i < 8; i++)
-		out->writeUint16BE(_globalScriptVars2[i]);
-	out->write(_availableSpells, 7);
-	out->writeUint32BE(_hasTempDataFlags);
-
-	resetItems(0);
-
-	for (int i = 0; i < 400; i++) {
-		LoLItem *t = &_itemsInPlay[i];
-		out->writeUint16BE(t->nextAssignedObject);
-		out->writeUint16BE(t->nextDrawObject);
-		out->writeByte(t->flyingHeight);
-		out->writeUint16BE(t->block);
-		out->writeUint16BE(t->x);
-		out->writeUint16BE(t->y);
-		out->writeSByte(t->level);
-		out->writeUint16BE(t->itemPropertyIndex);
-		out->writeUint16BE(t->shpCurFrame_flg);
-	}
-
-	addLevelItems();
-
-	for (int i = 0; i < 29; i++) {
-		LevelTempData *l = _lvlTempData[i];
-		if (!l || !(_hasTempDataFlags & (1 << i)))
-			continue;
-
-		out->write(l->wallsXorData, 4096);
-		for (int ii = 0; ii < 1024; ii++)
-			out->writeByte(l->flags[ii] & 0xFF);
-
-		const LoLMonster *lm = reinterpret_cast<const LoLMonster*>(_lvlTempData[i]->monsters);
-		const FlyingObject *lf = reinterpret_cast<const FlyingObject*>(_lvlTempData[i]->flyingObjects);
-
-		for (int ii = 0; ii < 30; ii++) {
-			const LoLMonster *m = &lm[ii];
-			out->writeUint16BE(m->nextAssignedObject);
-			out->writeUint16BE(m->nextDrawObject);
-			out->writeByte(m->flyingHeight);
-			out->writeUint16BE(m->block);
-			out->writeUint16BE(m->x);
-			out->writeUint16BE(m->y);
-			out->writeSByte(m->shiftStep);
-			out->writeUint16BE(m->destX);
-			out->writeUint16BE(m->destY);
-			out->writeByte(m->destDirection);
-			out->writeSByte(m->hitOffsX);
-			out->writeSByte(m->hitOffsY);
-			out->writeByte(m->currentSubFrame);
-			out->writeByte(m->mode);
-			out->writeSByte(m->fightCurTick);
-			out->writeByte(m->id);
-			out->writeByte(m->direction);
-			out->writeByte(m->facing);
-			out->writeUint16BE(m->flags);
-			out->writeUint16BE(m->damageReceived);
-			out->writeSint16BE(m->hitPoints);
-			out->writeByte(m->speedTick);
-			out->writeByte(m->type);
-			out->writeByte(m->numDistAttacks);
-			out->writeByte(m->curDistWeapon);
-			out->writeSByte(m->distAttackTick);
-			out->writeUint16BE(m->assignedItems);
-			out->write(m->equipmentShapes, 4);
-		}
-
-		for (int ii = 0; ii < _numFlyingObjects; ii++) {
-			const FlyingObject *m = &lf[ii];
-			out->writeByte(m->enable);
-			out->writeByte(m->objectType);
-			out->writeUint16BE(m->attackerId);
-			out->writeSint16BE(m->item);
-			out->writeUint16BE(m->x);
-			out->writeUint16BE(m->y);
-			out->writeByte(m->flyingHeight);
-			out->writeByte(m->direction);
-			out->writeByte(m->distance);
-			out->writeSByte(m->field_D);
-			out->writeByte(m->c);
-			out->writeByte(m->flags);
-			out->writeByte(m->wallFlags);
-		}
-		out->writeByte(l->monsterDifficulty);
-	}
-
-	out->finalize();
-
-	// check for errors
-	if (out->err()) {
-		warning("Can't write file '%s'. (Disk full?)", fileName);
-		return lol::kUnknownError;
-	} else {
-		debugC(1, kDebugLevelMain, "Saved game '%s.'", saveName);
-	}
-
-	delete out;
-	return lol::kNoError;
+	// The savegame of the port is a JSON document: the binary savegame of
+	// the engine of ScummVM is gone.  The savegame of the original game is
+	// still read as it is, the way the oracle reads it.
+	(void)thumbnail;
+	return saveGameStateJson(slot, saveName);
 }
 
 lol::Surface *LoLEngine::generateSaveThumbnail() const {

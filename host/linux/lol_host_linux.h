@@ -433,6 +433,16 @@ public:
 	bool iterationLimitReached() const { return _iterationLimit != 0 && _iterations >= _iterationLimit; }
 
 	/**
+	 * The iteration of the playfield at which the instrument of the
+	 * savegame runs (0: never).  The instrument writes the savegame, reads
+	 * it back and writes it again.
+	 */
+	void setSaveRoundtripIteration(uint32_t iteration) { _saveRoundtripIteration = iteration; }
+
+	/** The iteration of the playfield the instrument of the savegame waits for. */
+	uint32_t saveRoundtripIteration() const override { return _saveRoundtripIteration; }
+
+	/**
 	 * Take the screenshot at this iteration of the engine, once.
 	 *
 	 * The picture of a run that waits for the player does not change, so
@@ -454,7 +464,7 @@ public:
 	 * The counter of the frames is a different thing and is not touched
 	 * here: on it rests the parity with the oracle.
 	 */
-	uint32_t iterations() const { return _iterations; }
+	uint32_t iterations() const override { return _iterations; }
 
 	/**
 	 * The tick of the game, in milliseconds.
@@ -498,6 +508,8 @@ private:
 	uint32_t _iterations = 0;
 	uint32_t _frameLimit = 0;
 	uint32_t _iterationLimit = 0;
+	/** The iteration of the instrument of the savegame (0: never). */
+	uint32_t _saveRoundtripIteration = 0;
 	bool _quitSent = false;
 	bool _virtualClock = false;
 	/** The ticks of the game: the clock of the game is their number. */

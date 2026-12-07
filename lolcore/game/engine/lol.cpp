@@ -1423,6 +1423,7 @@ void LoLEngine::runLoop() {
 	_flagsTable[73] |= 0x08;
 
 	while (!shouldQuit()) {
+
 		if (_gameToLoad != -1) {
 			// FIXME: Instead of throwing away the error returned by
 			// loadGameState, we should use it / augment it.
@@ -1614,6 +1615,37 @@ int LoLEngine::autosaveSlot() {
 	}
 
 	return -1;
+}
+
+/**
+ * The input of the game: the engine asks the host for the events of the
+ * player.
+ *
+ * The instrument of the wave W29 runs here.  The engine asks the host for
+ * its events on every turn of the game, and the counter of the turns is
+ * the counter of the iterations of the host: the instrument waits for the
+ * turn it was told about and runs once.
+ */
+void LoLEngine::updateInput() {
+	const uint32_t wait = _host->saveRoundtripIteration();
+
+	if (wait != 0 && !_saveRoundtripDone && _currentLevel != 0) {
+		if (!_saveRoundtripStarted) {
+			// The playfield of the game begins here.  The counter of the
+			// run starts now: the iteration of the instrument counts the
+			// iterations of the field and not the ones of the
+			// introduction of the game.
+			_saveRoundtripStarted = true;
+			_saveRoundtripBase = _host->iterations();
+		} else if (_host->iterations() - _saveRoundtripBase >= wait) {
+			_saveRoundtripDone = true;
+			fprintf(stderr, "lolcore: the instrument of the savegame: %u iterations of the playfield\n",
+			        _host->iterations() - _saveRoundtripBase);
+			doSaveGameStateRoundtrip();
+		}
+	}
+
+	KyraEngine_v1::updateInput();
 }
 
 void LoLEngine::update() {

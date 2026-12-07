@@ -36,6 +36,7 @@
 
 #include "game/engine/kyra_v1.h"
 #include "game/engine/util.h"
+#include "game/resource/lol_json.h"
 
 #include "data/lol_settings.h"
 #include "data/lol_thumbnail.h"
@@ -166,10 +167,66 @@ WARN_UNUSED_RESULT KyraEngine_v1::ReadSaveHeaderError KyraEngine_v1::readSaveHea
 	return ((in->err() || in->eos()) ? kRSHEIoError : kRSHENoError);
 }
 
+/**
+ * The savegame of the port is a JSON document: the first byte says so.
+ */
+static bool isJsonSavegame(lol::ReadStream *in) {
+	if (!in || in->size() < 2)
+		return false;
+
+	const uint32 pos = in->pos();
+	const uint8 first = in->readByte();
+	in->seek(pos, SEEK_SET);
+	return first == '{';
+}
+
+/**
+ * The description of the savegame of the port, out of its JSON document.
+ */
+static std::string descriptionOfJsonSavegame(lol::ReadStream *in) {
+	std::string text;
+	uint8 buffer[8192];
+	while (!in->eos()) {
+		const uint32 got = in->read(buffer, sizeof(buffer));
+		if (got == 0)
+			break;
+		text.append((const char *)buffer, got);
+	}
+	in->seek(0, SEEK_SET);
+
+	std::string error;
+	std::unique_ptr<lol::JSONValue> root = lol::JSONValue::parse(text.data(), text.size(), error);
+	if (!root || !root->isObject())
+		return "";
+
+	const lol::JSONValue *description = root->member("description");
+	if (!description || !description->isString())
+		return "";
+
+	return description->asString();
+}
+
 lol::ReadStream *KyraEngine_v1::openSaveForReading(const char *filename, SaveHeader &header, bool checkID) {
 	lol::ReadStream *in = nullptr;
 	if (!(in = _saveFileMan->openForLoading(filename)))
 		return nullptr;
+
+	// The savegame of the port is a JSON document: it is not the savegame
+	// of the engine of ScummVM, and the header of that one is not read.
+	if (isJsonSavegame(in)) {
+		header.jsonSave = true;
+		header.originalSave = false;
+		header.oldHeader = false;
+		header.gameID = _flags.gameID;
+		header.version = 1;
+		header.flags = 0;
+		header.thumbnail = nullptr;
+		memset(&header.timeDate, 0, sizeof(TimeDate));
+		header.totalPlaySecs = 0;
+		header.description = descriptionOfJsonSavegame(in);
+		in->seek(0, SEEK_SET);
+		return in;
+	}
 
 	ReadSaveHeaderError errorCode = KyraEngine_v1::readSaveHeader(in, header);
 	if (errorCode != kRSHENoError) {

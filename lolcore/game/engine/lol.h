@@ -1494,6 +1494,20 @@ private:
 	// save
 	lol::Error loadGameState(int slot) override;
 	lol::Error saveGameStateIntern(int slot, const char *saveName, const lol::Surface *thumbnail) override;
+	/** The savegame of the port is a JSON document. */
+	lol::Error saveGameStateJson(int slot, const char *saveName);
+	/** The savegame of the port, read out of a JSON document. */
+	lol::Error loadGameStateJson(lol::ReadStream *in);
+	/** The instrument of the wave W29: the round trip of the savegame. */
+	void doSaveGameStateRoundtrip();
+	/** True when the instrument of the savegame has run. */
+	bool _saveRoundtripDone = false;
+	/** The iteration of the run at which the playfield of the game began. */
+	uint32_t _saveRoundtripBase = 0;
+	/** True when the playfield of the game has begun. */
+	bool _saveRoundtripStarted = false;
+	/** The input of the game: the place the instrument of the savegame runs. */
+	void updateInput() override;
 
 	const void *generateMonsterTempData(uint8 &monsterDifficulty) const override;
 	void restoreBlockTempData(int levelIndex) override;

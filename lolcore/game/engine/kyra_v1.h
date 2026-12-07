@@ -240,7 +240,7 @@ protected:
 
 	// input
 	void setupKeyMap();
-	void updateInput();
+	virtual void updateInput();
 	int checkInput(Button *buttonList, bool mainLoop = false, int eventFlag = 0x8000);
 	void removeInputTop();
 
@@ -396,6 +396,7 @@ protected:
 
 		bool originalSave;  // savegame from original interpreter
 		bool oldHeader;     // old scummvm save header
+		bool jsonSave;      // savegame of the port: a JSON document
 
 		lol::Surface *thumbnail;
 

@@ -1004,6 +1004,30 @@ public:
 	 */
 	virtual bool writeFile(const std::string &path, const uint8_t *data, uint32_t size) = 0;
 
+	// -- the instrument of the savegame ---------------------------------------
+
+	/**
+	 * The number of the iterations of the run.
+	 *
+	 * One iteration is one turn of the engine that asks the host for
+	 * input and gets nothing: the engine runs on, the game does not wait
+	 * for the player.  The counter of the iterations is the timeline of a
+	 * script of input.
+	 */
+	virtual uint32_t iterations() const { return 0; }
+
+	/**
+	 * The iteration of the playfield at which the instrument of the
+	 * savegame has to run (0: never).
+	 *
+	 * The instrument writes the savegame, reads it back and writes it
+	 * again.  The engine asks the host for the counter of the iterations
+	 * and counts them from the beginning of the playfield: the
+	 * introduction of the game is not the field, and the field is the
+	 * state the savegame is about.
+	 */
+	virtual uint32_t saveRoundtripIteration() const { return 0; }
+
 	// -- text --------------------------------------------------------------
 
 	/**
