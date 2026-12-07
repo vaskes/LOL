@@ -1,4 +1,4 @@
-# kyra-port-kit
+# LOL — the kit of the port
 
 **A research and development kit: the source of an independent engine for the
 systems of a 1994 role-playing game, and the pipeline that turns the game of
@@ -7,9 +7,8 @@ your own copy of the CD into the assets that the engine reads.**
 > **No game content is in this repository.**  Not a picture, not a sound, not
 > a word of the dialogue, not a byte of the original files.  Everything the
 > engine needs is made by the pipeline, from the copy of the game that you
-> own.  The name of the project is not settled yet: the repository carries a
-> working name, and the code keeps the code names of the game, because the
-> engine is the engine of that game.
+> own.  The code keeps the code names of the game, because the engine is
+> the engine of that game.
 
 ## WHAT IS HERE
 
