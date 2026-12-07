@@ -23,6 +23,14 @@ the pictures of the animations empty:
   c) the base picture is applied before the first delta when the member
      carries it (the flag WF_NO_FIRST_FRAME says that it does not).
 
+The buffer of the deltas is the buffer of the port: the port decodes a
+frame over the bytes of the frame before (Screen::decodeFrame4 writes
+into the buffer and keeps its tail), and the applier of the delta reads
+the whole buffer.  The decoder of this file writes into that buffer too:
+a back reference of the LCW stream of a frame may point into the bytes
+of the frame before, and a decoder that starts from a clean buffer sees
+a zero there and the picture of the frame comes out wrong.
+
 The picture of the frame 0 of the port is the base picture of the member,
 and the empty picture when the member carries none: the port draws the
 frame 0 of a member that carries no base picture with the picture that the
@@ -103,44 +111,153 @@ class WsaMember(object):
     def has_own_palette(self):
         return bool(self.flags & WF_HAS_PALETTE)
 
+    def frame_program(self, index):
+        """The bytes of the frame of the table (the program of the delta)."""
+        start = self.frame_offsets[index]
+        if start < 0 or start >= len(self.frame_data):
+            return b""
+        return self.frame_data[start:]
+
     def decode(self):
         """Return the list of the pictures: the index is the frame number.
 
         The picture of the frame 0 is the base picture of the member (or
-        the empty picture when the member carries none), the picture of
-        the frame n is the picture of the frame n-1 with the delta of the
+        the empty picture when the member carries none), the picture of the
+        frame n is the picture of the frame n-1 with the delta of the
         frame n applied to it.
+
+        The port draws the frames 0..num_frames-1, and the list holds
+        exactly those.
         """
         size = self.width * self.height
         picture = bytearray(size)
         frames = []
 
+        # The buffer of the deltas is the buffer of the port: the port
+        # decodes the frame into it and keeps the bytes of the frame before
+        # when the decoder stops early, and the applier of the delta reads
+        # the whole buffer.  The pictures of the pack are the pictures of
+        # the port only when the buffer is kept from one frame to the next.
+        delta = bytearray(self.delta_buffer_size)
+
         if self.first_frame:
-            delta = decode_frame4(self.frame_data, self.delta_buffer_size)
+            decode_frame4_into(self.frame_data, delta)
             apply_delta(picture, delta, no_xor=False)
         frames.append(bytes(picture))
 
-        for frame in range(1, self.num_frames + 1):
-            start = self.frame_offsets[frame]
-            delta = decode_frame4(self.frame_data[start:], self.delta_buffer_size)
+        for frame in range(1, self.num_frames):
+            decode_frame4_into(self.frame_program(frame), delta)
             apply_delta(picture, delta, no_xor=False)
             frames.append(bytes(picture))
 
         return frames
 
 
+def decode_frame4_into(src, dst):
+    """Screen::decodeFrame4: decode a frame over the buffer of the deltas.
+
+    The buffer is not cleared: the port decodes the frame into the buffer
+    of the deltas and keeps the bytes of the frame before when the decoder
+    stops early.  The back references of the stream read the buffer, so
+    they read the bytes of the frame before where the frame has not been
+    written yet.
+
+    Returns the number of the bytes written.
+    """
+    sp = 0
+    src_len = len(src)
+    dst_len = len(dst)
+    pos = 0
+
+    while True:
+        count = dst_len - pos
+        if count == 0:
+            break
+        if sp >= src_len:
+            break
+        code = src[sp]
+        sp += 1
+
+        if not (code & 0x80):
+            # short back reference: the offset is relative to the position
+            length = min(count, (code >> 4) + 3)
+            if sp >= src_len:
+                break
+            offs = ((code & 0x0F) << 8) | src[sp]
+            sp += 1
+            # the source of the copy is fixed: the port takes the address
+            # of the source once and moves it byte by byte
+            base = pos - offs
+            for i in range(length):
+                p = base + i
+                dst[pos] = dst[p] if 0 <= p < dst_len else 0
+                pos += 1
+        elif code & 0x40:
+            length = (code & 0x3F) + 3
+            if code == 0xFE:
+                # a run of one colour
+                if sp + 2 > src_len:
+                    break
+                length = src[sp] | (src[sp + 1] << 8)
+                sp += 2
+                if length > count:
+                    length = count
+                if sp >= src_len:
+                    break
+                fill = src[sp]
+                sp += 1
+                for _ in range(length):
+                    dst[pos] = fill
+                    pos += 1
+            else:
+                if code == 0xFF:
+                    if sp + 2 > src_len:
+                        break
+                    length = src[sp] | (src[sp + 1] << 8)
+                    sp += 2
+                if sp + 2 > src_len:
+                    break
+                offs = src[sp] | (src[sp + 1] << 8)
+                sp += 2
+                if length > count:
+                    length = count
+                for i in range(length):
+                    p = offs + i
+                    dst[pos] = dst[p] if 0 <= p < dst_len else 0
+                    pos += 1
+        elif code != 0x80:
+            # a literal copy
+            length = min(count, code & 0x3F)
+            for _ in range(length):
+                dst[pos] = src[sp] if sp < src_len else 0
+                sp += 1
+                pos += 1
+        else:
+            # the end of the stream
+            break
+
+    return pos
+
+
 def apply_delta(dst, src, no_xor=False):
-    """Apply a delta to a picture: the port, Screen::wrapped_decodeFrameDelta."""
+    """Apply a delta to a picture: the port, Screen::wrapped_decodeFrameDelta.
+
+    The port does not watch the bounds of the picture: it writes past it
+    and the position of the program goes on.  The bytes that fall outside
+    of the picture are lost, and the program is not stopped by them.
+    """
     sp = 0
     dp = 0
     dst_len = len(dst)
+    src_len = len(src)
 
-    while sp < len(src):
+    while sp < src_len:
         code = src[sp]
         sp += 1
 
         if code == 0:
-            if sp + 1 >= len(src):
+            # a run of one colour
+            if sp + 2 > src_len:
                 break
             length = src[sp]
             sp += 1
@@ -152,14 +269,15 @@ def apply_delta(dst, src, no_xor=False):
                         dst[dp] = fill
                     else:
                         dst[dp] ^= fill
-                    dp += 1
+                dp += 1
 
         elif code & 0x80:
             code -= 0x80
             if code != 0:
+                # the position of the program goes over the pixels
                 dp += code
             else:
-                if sp + 1 >= len(src):
+                if sp + 2 > src_len:
                     break
                 subcode = src[sp] | (src[sp + 1] << 8)
                 sp += 2
@@ -168,8 +286,9 @@ def apply_delta(dst, src, no_xor=False):
                 elif subcode & 0x8000:
                     subcode -= 0x8000
                     if subcode & 0x4000:
+                        # a run of one colour
                         length = subcode - 0x4000
-                        if sp >= len(src):
+                        if sp >= src_len:
                             break
                         fill = src[sp]
                         sp += 1
@@ -179,27 +298,27 @@ def apply_delta(dst, src, no_xor=False):
                                     dst[dp] = fill
                                 else:
                                     dst[dp] ^= fill
-                                dp += 1
+                            dp += 1
                     else:
+                        # a literal copy
                         for _ in range(subcode):
-                            if sp >= len(src) or dp >= dst_len:
-                                break
-                            if no_xor:
-                                dst[dp] = src[sp]
-                            else:
-                                dst[dp] ^= src[sp]
+                            if sp < src_len and dp < dst_len:
+                                if no_xor:
+                                    dst[dp] = src[sp]
+                                else:
+                                    dst[dp] ^= src[sp]
                             sp += 1
                             dp += 1
                 else:
                     dp += subcode
         else:
+            # a literal copy
             for _ in range(code):
-                if sp >= len(src) or dp >= dst_len:
-                    break
-                if no_xor:
-                    dst[dp] = src[sp]
-                else:
-                    dst[dp] ^= src[sp]
+                if sp < src_len and dp < dst_len:
+                    if no_xor:
+                        dst[dp] = src[sp]
+                    else:
+                        dst[dp] ^= src[sp]
                 sp += 1
                 dp += 1
     return dst

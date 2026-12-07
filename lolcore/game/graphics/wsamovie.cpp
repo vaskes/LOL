@@ -428,14 +428,17 @@ int WSAMovie_v2::open(const char *filename, int unk1, Palette *palBuf) {
 	// picture of the engine is the picture of the buffer of the offscreen,
 	// and the buffer of the offscreen is empty when the movie is opened.  But
 	// when the game draws the movie into the page, the deltas of the frames
-	// are laid over the picture that is already on the page, and the pack
-	// does not hold that picture.  So the pack serves the movies that the
-	// engine draws into the buffer of the offscreen, and the others are drawn
-	// the way of 1994.
-	if (_screen->trueColour() && !(unk1 & 2)) {
+	// are laid over the picture that is already on the page: the page of
+	// 1994 is the picture of the pack XORed with the picture that was under
+	// the frame.  The pack serves that movie as well when the page under the
+	// frame is empty (the page of a cinematics of the prologue is black),
+	// and the member that the draw of 1994 XORs over the page is not served
+	// out of the pack at all: the first frame of such a member is the XOR
+	// of the picture of the pack with the picture that was under it.
+	if (_screen->trueColour()) {
 		const lol::AnimationEntry *animation =
 			lol::GraphicsIndex::instance().animation(_filename.c_str());
-		if (animation) {
+		if (animation && !(animation->flags & 2)) {
 			_numFrames = animation->frames;
 			_xAdd = animation->xAdd;
 			_yAdd = animation->yAdd;

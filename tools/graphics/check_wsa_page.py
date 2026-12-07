@@ -36,6 +36,7 @@ Usage:
 """
 
 import argparse
+import base64
 import json
 import os
 import re
@@ -81,8 +82,11 @@ def decode_frame4_into(src, dst):
                 break
             offs = ((code & 0x0F) << 8) | src[sp]
             sp += 1
+            # the source of the copy is fixed: the port takes the address
+            # of the source once and moves it byte by byte
+            base = pos - offs
             for i in range(length):
-                p = pos - offs + i
+                p = base + i
                 dst[pos] = dst[p] if 0 <= p < dst_len else 0
                 pos += 1
         elif code & 0x40:
@@ -442,6 +446,29 @@ def container_members(root):
     return found
 
 
+def pack_palette(root, member):
+    """The palette the picture of the member was baked with.
+
+    The pack moves the slots of the palette that share a colour (the tool
+    of the pack, fix_palette), so the colours of the picture of the pack
+    are the colours of the moved palette and not the colours of the file
+    of the member.  The table of the palettes of the pack holds the moved
+    palette of every member.
+    """
+    path = os.path.join(root, "port", "data", "pack-palettes.json")
+    if not os.path.exists(path):
+        return None
+    with open(path, "r") as handle:
+        table = json.load(handle)
+    name = table.get("members", {}).get(member)
+    if not name:
+        return None
+    raw = table.get("palettes", {}).get(name)
+    if not raw:
+        return None
+    return base64.b64decode(raw)
+
+
 def pack_frames(root, member):
     """The pictures of the pack of the member, in the order of the frames."""
     directory = os.path.join(root, "game", "graphics", "png", "WSA", member)
@@ -531,7 +558,7 @@ def main(argv=None):
 
         if args.pack:
             frames = pack_frames(args.root, name)
-            palette = member.palette()
+            palette = pack_palette(args.root, name) or member.palette()
             entry["pack_frames"] = len(frames) if frames else 0
             entry["pack_alpha_diff"] = None
             entry["pack_colour_diff"] = None
