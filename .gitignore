@@ -5,7 +5,8 @@ docs/port/census/
 docs/port/scripts/
 
 # the tables of the game are made by the pipeline
-port/data/*.json
+port/data/*
+!port/data/kyra.dat
 
 # the build
 build*/
