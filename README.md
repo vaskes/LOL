@@ -56,9 +56,11 @@ content, and the pipeline reads the files of the CD only.
 * the libraries of the build of `lolcore`: `libz` and `libX11`;
 * for the port under ScummVM: the libraries of ScummVM (see
   `port/Makefile`);
-* for the sound: `fluidsynth` with the bank **FluidR3_GM**, and
-  `xmi2mid` from libADLMIDI (`tools/audio/prepare_audio.py` says where
-  every one of them goes);
+* for the sound: `fluidsynth` with the bank **FluidR3_GM**,
+  `xmi2mid` and `mididump` from libADLMIDI, and **MUNT** (`mt32emu`)
+  with the ROM images of the MT-32 — the ROMs are not a part of this
+  repository, they are yours to provide (`tools/audio/PROVENANCE.md` says
+  which versions the pipeline was checked with);
 * the files of your copy of the CD.
 
 ### 1. Unpack the CD
@@ -132,6 +134,10 @@ the decorations, the text of the cinematics and the list of the files of the
 game.  The result is the pack of the PNGs (`game/graphics/png/`) and the
 tables of the game as JSON (`port/data/`).
 
+The census of the step 3 is the input of this step: the keys of the palettes
+and the palettes of the members live in `docs/port/census/`, and the
+defaults of the pipeline point there.
+
 The manifest of the assets (`port/data/assets.json`) carries the digest of
 every file it built and the tool that built it.  The pipeline can check the
 tree against the manifest (`--check`) and can rebuild everything into a
@@ -151,13 +157,33 @@ state of the pseudo assembly (the stack, the frame, the registers).
 The runtime of the port decodes nothing of 1994: every sound of the game is
 converted once, offline, into WAV PCM 44100 Hz / 16 bit.
 
-    python3 tools/audio/prepare_audio.py --work /tmp/audio --tools tools/audio \
-        --manifest game/audio/wav/index.tsv
+    python3 tools/audio/prepare_audio.py --work /tmp/audio \
+        --tools /path/to/libADLMIDI/build \
+        --bank /usr/share/sounds/sf2/FluidR3_GM.sf2 \
+        --manifest tools/audio/manifest.tsv \
+        --repo-assets game/audio
+
+    python3 tools/audio/make_wav_index.py \
+        --manifest tools/audio/manifest.tsv \
+        --wav-root game/audio/wav --out game/audio/wav/index.tsv
 
 The voices are decoded out of the talk files of the CD, the music is
 converted from the MIDI of the CD and rendered by `fluidsynth`.  The
 manifest carries the provenance of every file (the member of the CD it came
-from, the tool that made it and the digest of the result).
+from, the tool that made it and the digest of the result).  The index of the
+names is the bridge between the name the game knows (`CROWCAW`) and the
+file of the pack (`sfx/voc.pak/CROWCAW.wav`).
+
+**MUNT is needed for the ten tracks that the GM branch of the CD does not
+have** (the theme of the title screen and nine sound effects): they are
+rendered from the MIDI of the MT-32 branch by the software Roland MT-32.
+
+    python3 tools/audio/prepare_audio.py ... \
+        --mt32-roms /path/to/the/roms --mt32-tool /path/to/mt32emu-smf2wav
+
+Without the renderer of that branch the conversion stops with an error, on
+purpose: a delivery that quietly misses ten tracks is worse than one that
+says where they are.
 
 ### 7. The run
 
