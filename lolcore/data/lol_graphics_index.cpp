@@ -1,0 +1,213 @@
+/*
+ * lolcore — the index of the graphics of the port.
+ *
+ * This file is part of lolcore, our own project on the LoL-specific code.
+ * It contains no ScummVM code.
+ */
+
+#include "data/lol_graphics_index.h"
+
+#include "game/resource/lol_json.h"
+#include "host/lol_host.h"
+#include "platform/lol_types.h"
+
+#include <cstring>
+#include <memory>
+
+namespace lol {
+
+namespace {
+
+/** The name of the file of the index in the data directory of the port. */
+const char *kIndexFile = "graphics-index.json";
+
+/** The name of a member in the spelling of the index: the name of the file
+ *  of the game in upper case. */
+std::string memberName(const std::string &member) {
+	std::string name = member;
+	for (size_t i = 0; i < name.size(); i++)
+		if (name[i] >= 'a' && name[i] <= 'z')
+			name[i] = (char)(name[i] - 'a' + 'A');
+	return name;
+}
+
+/** The number of a member of the document, zero when it is not a number. */
+long long number(const JSONValue *value) {
+	if (!value || !value->isNumber())
+		return 0;
+	return value->asInteger();
+}
+
+/** The value of a base64 string, empty when the string is not one. */
+std::vector<uint8_t> decodeBase64(const std::string &text) {
+	static const char *alphabet =
+		"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+
+	std::vector<uint8_t> out;
+	out.reserve(text.size() / 4 * 3);
+
+	uint32 buffer = 0;
+	int bits = 0;
+	for (size_t i = 0; i < text.size(); i++) {
+		const char c = text[i];
+		if (c == '=' || c == '\n' || c == '\r')
+			continue;
+
+		const char *at = strchr(alphabet, c);
+		if (!at)
+			return std::vector<uint8_t>();
+
+		buffer = (buffer << 6) | (uint32)(at - alphabet);
+		bits += 6;
+		if (bits >= 8) {
+			bits -= 8;
+			out.push_back((uint8)((buffer >> bits) & 0xFF));
+		}
+	}
+
+	return out;
+}
+
+} // namespace
+
+void writeShapeHead(uint8 *head, const ShapeEntry &entry) {
+	memset(head, 0, kShapeHeadSize);
+
+	// the flags of the shape
+	head[0] = (uint8)(entry.flags & 0xFF);
+	head[1] = (uint8)((entry.flags >> 8) & 0xFF);
+	// the height of the shape
+	head[2] = (uint8)(entry.height & 0xFF);
+	// the width of the shape
+	head[3] = (uint8)(entry.width & 0xFF);
+	head[4] = (uint8)((entry.width >> 8) & 0xFF);
+	// the copy of the height
+	head[5] = (uint8)(entry.height & 0xFF);
+	// the size of the shape
+	head[6] = (uint8)(kShapeHeadSize & 0xFF);
+	head[7] = (uint8)((kShapeHeadSize >> 8) & 0xFF);
+	// the size of the frame: the frame is in the pack of the PNGs
+	head[8] = 0;
+	head[9] = 0;
+}
+
+GraphicsIndex &GraphicsIndex::instance() {
+	static GraphicsIndex index;
+	return index;
+}
+
+bool GraphicsIndex::load(const std::string &root, std::string *error) {
+	_shapes.clear();
+	_animations.clear();
+	_palettes.clear();
+	_loaded = false;
+
+	Path path = Path(root.c_str()).join(Path("port")).join(Path("data")).join(Path(kIndexFile));
+	std::vector<uint8_t> bytes;
+	if (!hostOpenFile(path, bytes) || bytes.empty()) {
+		// the index can also lie next to the tree of the assets
+		path = Path(root.c_str()).join(Path("data")).join(Path(kIndexFile));
+		if (!hostOpenFile(path, bytes) || bytes.empty()) {
+			if (error)
+				*error = "the index of the graphics is not there";
+			return false;
+		}
+	}
+
+	std::string parseError;
+	std::unique_ptr<JSONValue> document =
+		JSONValue::parse((const char *)bytes.data(), bytes.size(), parseError);
+	if (!document || !document->isObject()) {
+		if (error)
+			*error = "the index of the graphics could not be read: " + parseError;
+		return false;
+	}
+
+	const JSONValue *shapes = document->member("shapes");
+	if (shapes && shapes->isObject()) {
+		for (const auto &entry : shapes->members()) {
+			if (!entry.second || !entry.second->isArray())
+				continue;
+
+			std::vector<ShapeEntry> table;
+			for (const auto &item : entry.second->items()) {
+				if (!item || !item->isArray() || item->items().size() < 5)
+					continue;
+
+				ShapeEntry shape;
+				shape.flags = (uint16)number(item->items()[0].get());
+				shape.width = (uint16)number(item->items()[1].get());
+				shape.height = (uint16)number(item->items()[2].get());
+				shape.size = (uint16)number(item->items()[3].get());
+				shape.frameSize = (uint16)number(item->items()[4].get());
+				table.push_back(shape);
+			}
+			if (!table.empty())
+				_shapes[memberName(entry.first)] = table;
+		}
+	}
+
+	const JSONValue *animations = document->member("animations");
+	if (animations && animations->isObject()) {
+		for (const auto &entry : animations->members()) {
+			if (!entry.second || !entry.second->isObject())
+				continue;
+
+			AnimationEntry animation;
+			animation.frames = (uint32)number(entry.second->member("frames"));
+			animation.width = (uint16)number(entry.second->member("width"));
+			animation.height = (uint16)number(entry.second->member("height"));
+			animation.xAdd = (int16)number(entry.second->member("x_add"));
+			animation.yAdd = (int16)number(entry.second->member("y_add"));
+			animation.flags = (uint16)number(entry.second->member("flags"));
+			animation.deltaBufferSize = (uint16)number(entry.second->member("delta"));
+			if (animation.frames && animation.width && animation.height)
+				_animations[memberName(entry.first)] = animation;
+		}
+	}
+
+	const JSONValue *palettes = document->member("palettes");
+	if (palettes && palettes->isObject()) {
+		for (const auto &entry : palettes->members()) {
+			if (!entry.second || !entry.second->isString())
+				continue;
+
+			std::vector<uint8_t> palette = decodeBase64(entry.second->asString());
+			if (!palette.empty())
+				_palettes[memberName(entry.first)] = palette;
+		}
+	}
+
+	_loaded = !_shapes.empty() || !_animations.empty();
+	if (error)
+		*error = "the index of the graphics: " + std::to_string(_shapes.size()) +
+		         " members of shapes, " + std::to_string(_animations.size()) +
+		         " animations, " + std::to_string(_palettes.size()) + " palettes";
+	return true;
+}
+
+const std::vector<ShapeEntry> *GraphicsIndex::shapes(const std::string &member) const {
+	std::map<std::string, std::vector<ShapeEntry> >::const_iterator it =
+		_shapes.find(memberName(member));
+	if (it == _shapes.end())
+		return nullptr;
+	return &it->second;
+}
+
+const AnimationEntry *GraphicsIndex::animation(const std::string &member) const {
+	std::map<std::string, AnimationEntry>::const_iterator it =
+		_animations.find(memberName(member));
+	if (it == _animations.end())
+		return nullptr;
+	return &it->second;
+}
+
+const std::vector<uint8_t> *GraphicsIndex::palette(const std::string &member) const {
+	std::map<std::string, std::vector<uint8_t> >::const_iterator it =
+		_palettes.find(memberName(member));
+	if (it == _palettes.end())
+		return nullptr;
+	return &it->second;
+}
+
+} // namespace lol

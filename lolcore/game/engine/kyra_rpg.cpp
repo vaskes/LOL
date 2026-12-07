@@ -1,0 +1,453 @@
+/*
+ * engine/kyra_rpg.cpp
+ *
+ * Extracted from the ScummVM Kyra engine into lolcore, our own project on
+ * the LoL-specific code.
+ *
+ * The game code is the game's own: the LoL engine, its opcode interpreter,
+ * its scenes, its resources, its scripts, its sequences, its sound and its
+ * text. The framework it used to sit on is gone: the calls that reached
+ * into ScummVM's common/, graphics/, audio/ and gui/ now reach our own
+ * platform layer and our host interface.
+ *
+ * Original: ScummVM, engines/kyra/engine/kyra_rpg.cpp
+ * Licence:  GPLv3, as ScummVM. See the ScummVM COPYRIGHT file.
+ */
+/* ScummVM - Graphic Adventure Engine
+ *
+ * ScummVM is the legal property of its developers, whose names
+ * are too numerous to list here. Please refer to the COPYRIGHT
+ * file distributed with this source distribution.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <http://www.gnu.org/licenses/>.
+ *
+ */
+
+#if defined(ENABLE_EOB) || defined(ENABLE_LOL)
+
+#include "game/engine/kyra_rpg.h"
+#include "game/sound/sound.h"
+
+#include "host/lol_host.h"
+#include "host/lol_host.h"
+
+#include "platform/lol_util.h"
+#include "host/lol_host.h"
+
+
+namespace Kyra {
+
+KyraRpgEngine::KyraRpgEngine(lol::Host *host, const GameFlags &flags) : KyraEngine_v1(host, flags), _numFlyingObjects(_flags.gameID == lol::kGameLol ? 8 : 10) {
+	_txt = 0;
+	_mouseClick = 0;
+	_preserveEvents = _buttonListChanged = false;
+	_sceneXoffset = 0;
+	_sceneShpDim = 5;
+	_activeButtons = 0;
+
+	_currentLevel = 0;
+
+	_vcnBlocks = 0;
+	_vcfBlocks = 0;
+	_vcnTransitionMask = _vcnMaskTbl = 0;
+	_vcnShift = 0;
+	_vcnColTable = 0;
+	_vcnShiftVal = 0;
+	_vcnBpp = 1;
+	_vcnSrcBitsPerPixel = (_flags.platform == lol::kPlatformAmiga) ? 5 : (_flags.platform == lol::kPlatformFMTowns ? 8 : 4);
+	_vcnDrawLine = nullptr;
+	_vcnHiColorPalette = nullptr;
+	_vmpVisOffs = (flags.platform == lol::kPlatformSegaCD) ? _vmpOffsetsSegaCD : _vmpOffsetsDefault;
+
+	_vmpPtr = 0;
+	_blockBrightness = _wllVcnOffset = _wllVcnOffset2 = _wllVcnRmdOffset = 0;
+	_blockDrawingBuffer = 0;
+	_sceneWindowBuffer = 0;
+	_monsterShapes = _monsterPalettes = 0;
+
+	_doorShapes = 0;
+
+	_levelDecorationProperties = 0;
+	_levelDecorationData = 0;
+	_levelDecorationShapes = 0;
+	_decorationCount = 0;
+	_mappedDecorationsCount = 0;
+	memset(_visibleBlockIndex, 0, sizeof(_visibleBlockIndex));
+
+	_lvlShapeTop = _lvlShapeBottom = _lvlShapeLeftRight = 0;
+	_levelBlockProperties = 0;
+	_hasTempDataFlags = 0;
+
+	_wllVmpMap = _specialWallTypes = _wllWallFlags = 0;
+	_wllShapeMap = 0;
+
+	_sceneDrawVarDown = _sceneDrawVarRight = _sceneDrawVarLeft = _wllProcessFlag = 0;
+
+	_currentBlock = 0;
+	_currentDirection = 0;
+	_compassDirection = -1;
+	_updateFlags = _clickedSpecialFlag = 0;
+	_sceneDefaultUpdate = 0;
+	_sceneUpdateRequired = false;
+
+	_flyingObjectsPtr = 0;
+	_flyingObjectStructSize = sizeof(EoBFlyingObject);
+
+	_clickedShapeXOffs = _clickedShapeYOffs = 0;
+
+	_dscShapeX = 0;
+	_dscTileIndex = 0;
+	_dscDoorScaleOffs = 0;
+	_dscDim1 = 0;
+	_dscDim2 = 0;
+	_dscBlockMap = 0;
+	_dscBlockIndex = 0;
+	_dscShapeIndex = 0;
+	_dscDimMap = 0;
+	_dscDoorShpIndex = 0;
+	_dscDoorY2 = 0;
+	_dscDoorFrameY1 = 0;
+	_dscDoorFrameY2 = 0;
+	_dscDoorFrameIndex1 = 0;
+	_dscDoorFrameIndex2 = 0;
+
+	_shpDmX1 = _shpDmX2 = 0;
+	_itemIconShapes = nullptr;
+	_itemInHand = _sceneDrawPage1 = _sceneDrawPage2 = _dscDoorShpIndexSize = 0;
+	_levelDecorationDataSize = _dialogueButtonWidth = 0;
+	 _dialogueButtonLabelColor1 = _dialogueButtonLabelColor2 = 0;
+	_moreStrings = nullptr;
+
+	memset(_visibleBlocks, 0, sizeof(_visibleBlocks));
+	memset(_openDoorState, 0, sizeof(_openDoorState));
+	memset(_dialogueButtonString, 0, 3 * sizeof(const char *));
+	_dialogueButtonPosX = 0;
+	_dialogueButtonPosY = 0;
+	_dialogueNumButtons = _dialogueButtonXoffs = _dialogueButtonYoffs = _dialogueHighlightedButton = 0;
+	_currentControlMode = 0;
+	_specialSceneFlag = 0;
+	_updateCharNum = -1;
+	_activeVoiceFileTotalTime = 0;
+	_updatePortraitSpeechAnimDuration = _resetPortraitAfterSpeechAnim = _needSceneRestore = 0;
+	_fadeText = false;
+
+	memset(_lvlTempData, 0, sizeof(_lvlTempData));
+
+	_dialogueField = false;
+	_dialogueFieldAmiga = true;
+
+	_environmentSfx = _environmentSfxVol = _envSfxDistThreshold = 0;
+	_monsterStepCounter = _monsterStepMode = 0;
+
+	uint slen = lol::String(lol::version()).size();
+	for (uint i = 0; i < slen; ++i) {
+		if (!(lol::version()[i] >= '0' && lol::version()[i] <= '9') && lol::version()[i] != '.')
+			break;
+		_versionString += lol::version()[i];
+	}
+
+	_buttonFont = Screen::FID_6_FNT;
+	if (_flags.platform == lol::kPlatformPC98)
+		_buttonFont = _flags.gameID == lol::kGameLol ? Screen::FID_SJIS_TEXTMODE_FNT : Screen::FID_SJIS_FNT;
+	else if (_flags.gameID == lol::kGameEob2 && _flags.platform == lol::kPlatformFMTowns)
+		_buttonFont = Screen::FID_8_FNT;
+	else if (_flags.lang == lol::kLanguageChineseTraditional && _flags.gameID == lol::kGameLol)
+		_buttonFont = Screen::FID_CHINESE_FNT;
+}
+
+KyraRpgEngine::~KyraRpgEngine() {
+	delete[] _wllVmpMap;
+	delete[] _wllShapeMap;
+	delete[] _specialWallTypes;
+	delete[] _wllWallFlags;
+
+	delete[] _vmpPtr;
+	delete[] _vcnColTable;
+	delete[] _vcnBlocks;
+	delete[] _vcfBlocks;
+	delete[] _vcnTransitionMask;
+	delete[] _vcnShift;
+	delete[] _blockDrawingBuffer;
+	delete[] _sceneWindowBuffer;
+	delete _vcnDrawLine;
+
+	delete[] _lvlShapeTop;
+	delete[] _lvlShapeBottom;
+	delete[] _lvlShapeLeftRight;
+
+	delete[] _doorShapes;
+
+	delete[] _levelDecorationShapes;
+	delete[] _levelDecorationData;
+	delete[] _levelDecorationProperties;
+	delete[] _levelBlockProperties;
+}
+
+lol::Error KyraRpgEngine::init() {
+	gui_resetButtonList();
+
+	_levelDecorationProperties = new LevelDecorationProperty[100]();
+	_levelDecorationShapes = new const uint8*[400];
+	memset(_levelDecorationShapes, 0, 400 * sizeof(uint8 *));
+	_levelBlockProperties = new LevelBlockProperty[1025]();
+
+	_wllVmpMap = new uint8[256]();
+	_wllShapeMap = new int8[256]();
+	_specialWallTypes = new uint8[256]();
+	_wllWallFlags = new uint8[256]();
+
+	_blockDrawingBuffer = new uint16[1320]();
+	_sceneWindowBuffer = nullptr;
+
+	_lvlShapeTop = new int16[18]();
+	_lvlShapeBottom = new int16[18]();
+	_lvlShapeLeftRight = new int16[36]();
+
+	_vcnColTable = new uint8[128];
+	for (int i = 0; i < 128; i++)
+		_vcnColTable[i] = i & 0x0F;
+
+	setVcnFormat(1, lol::kRenderDefault);
+
+	_doorShapes = new uint8*[6]();
+
+	initStaticResource();
+
+	_envSfxDistThreshold = ((_flags.gameID == lol::kGameEob2 && (_sound->getSfxType() == Sound::kTowns || _sound->getSfxType() == Sound::kPC98)) || _sound->getSfxType() == Sound::kAdLib || _sound->getSfxType() == Sound::kPCSpkr) ? 15 : (_sound->getSfxType() == Sound::kAmiga ? 4 : 3);
+
+	_dialogueButtonLabelColor1 = guiSettings()->buttons.labelColor1;
+	_dialogueButtonLabelColor2 = guiSettings()->buttons.labelColor2;
+	_dialogueButtonWidth = guiSettings()->buttons.width;
+
+	return lol::kNoError;
+}
+
+void KyraRpgEngine::addKeymapAction(lol::Keymap *const keyMap, const char *actionId, const lol::U32String &actionDesc, const lol::Functor0Mem<void, lol::Action>::FuncType setEventProc, const lol::String &mapping1, const lol::String &mapping2) {
+	lol::Action *act = new lol::Action(actionId, actionDesc);
+	lol::Functor0Mem<void, lol::Action>(act, setEventProc)();
+	act->addDefaultInputMapping(mapping1);
+	act->addDefaultInputMapping(mapping2);
+	keyMap->addAction(act);
+}
+
+void KyraRpgEngine::addKeymapAction(lol::Keymap *const keyMap, const char *actionId, const lol::U32String &actionDesc, lol::KeyState eventKeyState, const lol::String &mapping1, const lol::String &mapping2) {
+	lol::Action *act = new lol::Action(actionId, actionDesc);
+	act->setKeyEvent(eventKeyState);
+	act->addDefaultInputMapping(mapping1);
+	act->addDefaultInputMapping(mapping2);
+	keyMap->addAction(act);
+}
+
+bool KyraRpgEngine::posWithinRect(int posX, int posY, int x1, int y1, int x2, int y2) {
+	if (posX < x1 || posX > x2 || posY < y1 || posY > y2)
+		return false;
+	return true;
+}
+
+void KyraRpgEngine::drawDialogueButtons() {
+	int cp = screen()->setCurPage(0);
+	Screen::FontId of = screen()->setFont(_buttonFont);
+	int cs = (_flags.platform == lol::kPlatformPC98 && !_flags.use16ColorMode) ? screen()->setFontStyles(_buttonFont, Font::kStyleFat) : -1;
+
+	for (int i = 0; i < _dialogueNumButtons; i++) {
+		int x = _dialogueButtonPosX[i];
+		if (_flags.gameID == lol::kGameLol && _flags.use16ColorMode) {
+			gui_drawBox(x, ((_dialogueButtonYoffs + _dialogueButtonPosY[i]) & ~7) - 1, 74, 10, 0xEE, 0xCC, -1);
+			screen()->printText(_dialogueButtonString[i], (x + 37 - (screen()->getTextWidth(_dialogueButtonString[i])) / 2) & ~3,
+			                    ((_dialogueButtonYoffs + _dialogueButtonPosY[i]) + 2) & ~7, _dialogueHighlightedButton == i ? 0xC1 : 0xE1, 0);
+		} else {
+			int yOffset = guiSettings()->buttons.txtOffsY;
+			if (_flags.gameID == lol::kGameLol && _flags.lang == lol::kLanguageJapanese && (_dialogueButtonString[i][0] & 0x80))
+				yOffset = 0;
+			screen()->set16bitShadingLevel(4);
+			gui_drawBox(x, (_dialogueButtonYoffs + _dialogueButtonPosY[i]), _dialogueButtonWidth, guiSettings()->buttons.height, guiSettings()->colors.frame1, guiSettings()->colors.frame2, guiSettings()->colors.fill);
+			screen()->set16bitShadingLevel(0);
+#if defined(ENABLE_EOB)
+			if (guiSettings()->buttons.labelShadow && _flags.gameID != lol::kGameLol) {
+				((Screen_EoB*)screen())->printShadedText(_dialogueButtonString[i], x + (_dialogueButtonWidth >> 1) - (screen()->getTextWidth(_dialogueButtonString[i])) / 2,
+					(_dialogueButtonYoffs + _dialogueButtonPosY[i]) + yOffset, _dialogueHighlightedButton == i ? _dialogueButtonLabelColor1 : _dialogueButtonLabelColor2, 0, guiSettings()->colors.guiColorBlack);
+			} else {
+#endif
+				screen()->printText(_dialogueButtonString[i], x + (_dialogueButtonWidth >> 1) - (screen()->getTextWidth(_dialogueButtonString[i])) / 2,
+					(_dialogueButtonYoffs + _dialogueButtonPosY[i]) + yOffset, _dialogueHighlightedButton == i ? _dialogueButtonLabelColor1 : _dialogueButtonLabelColor2, 0);
+#if defined(ENABLE_EOB)
+			}
+#endif
+		}
+	}
+	if (cs != -1)
+		screen()->setFontStyles(_buttonFont, cs);
+	screen()->setFont(of);
+	screen()->setCurPage(cp);
+}
+
+uint16 KyraRpgEngine::processDialogue() {
+	int df = _dialogueHighlightedButton;
+	int res = 0;
+
+	for (int i = 0; i < _dialogueNumButtons; i++) {
+		int x = _dialogueButtonPosX[i] + _dialogueButtonXoffs;
+		int y = ((_flags.gameID == lol::kGameLol && _flags.use16ColorMode) ? ((_dialogueButtonYoffs + _dialogueButtonPosY[i]) & ~7) - 1 : (_dialogueButtonYoffs + _dialogueButtonPosY[i]));
+		lol::Point p = getMousePos();
+		if (posWithinRect(p.x, p.y, x, y, x + _dialogueButtonWidth, y + guiSettings()->buttons.height)) {
+			_dialogueHighlightedButton = i;
+			break;
+		}
+	}
+
+	if (_dialogueNumButtons == 0) {
+		int e = checkInput(0, false) & 0xFF;
+		removeInputTop();
+
+		if (e) {
+			gui_notifyButtonListChanged();
+
+			if (e == _keyMap[lol::kKeySpace] || e == _keyMap[lol::kKeyReturn]) {
+				snd_stopSpeech(true);
+			}
+		}
+
+		if (snd_updateCharacterSpeech() != 2) {
+			res = 1;
+			if (!shouldQuit()) {
+				removeInputTop();
+				gui_notifyButtonListChanged();
+			}
+		}
+	} else {
+		int e = checkInput(0, false, 0) & 0xFF;
+		removeInputTop();
+		if (e)
+			gui_notifyButtonListChanged();
+
+		// The button of the dialogue answers the press of the mouse as
+		// well as its release: a release that the host of the game does
+		// not deliver must not leave the dialogue open for ever.
+		if ((_flags.gameID == lol::kGameLol && (e == 199 || e == 200 || e == 202)) || (_flags.gameID != lol::kGameLol && (e == 199 || e == 201))) {
+			for (int i = 0; i < _dialogueNumButtons; i++) {
+				int x = _dialogueButtonPosX[i];
+				int y = ((_flags.gameID == lol::kGameLol && _flags.use16ColorMode) ? ((_dialogueButtonYoffs + _dialogueButtonPosY[i]) & ~7) - 1 : (_dialogueButtonYoffs + _dialogueButtonPosY[i]));
+				lol::Point p = getMousePos();
+				if (posWithinRect(p.x, p.y, x, y, x + _dialogueButtonWidth, y + guiSettings()->buttons.height)) {
+					_dialogueHighlightedButton = i;
+					res = _dialogueHighlightedButton + 1;
+					break;
+				}
+			}
+		} else if (e == _keyMap[lol::kKeySpace] || e == _keyMap[lol::kKeyReturn]) {
+			snd_stopSpeech(true);
+			res = _dialogueHighlightedButton + 1;
+		} else if (e == _keyMap[lol::kKeyLeft] || e == _keyMap[lol::kKeyDown]) {
+			if (_dialogueNumButtons > 1 && _dialogueHighlightedButton > 0)
+				_dialogueHighlightedButton--;
+		} else if (e == _keyMap[lol::kKeyRight] || e == _keyMap[lol::kKeyUp]) {
+			if (_dialogueNumButtons > 1 && _dialogueHighlightedButton < (_dialogueNumButtons - 1))
+				_dialogueHighlightedButton++;
+		}
+	}
+
+	// The game waits for the player while the dialogue is open and no
+	// answer is chosen yet.  The script that waits must not be stopped by
+	// the cap of the calls of the runtime of the scripts, and the wait
+	// must not spin: the wait of the game reads the mouse and the
+	// keyboard while it waits.
+	setWaitingForInput(res == 0);
+	if (res == 0)
+		delay(_tickLength);
+
+	if (df != _dialogueHighlightedButton)
+		drawDialogueButtons();
+
+	screen()->updateScreen();
+
+	if (res == 0)
+		return 0;
+
+	stopPortraitSpeechAnim();
+
+	if (game() == lol::kGameLol) {
+		if (!textEnabled() && _currentControlMode) {
+			screen()->setScreenDim(5);
+			const ScreenDim *d = screen()->getScreenDim(5);
+			screen()->fillRect(d->sx, d->sy + d->h - 9, d->sx + d->w - 1, d->sy + d->h - 1, d->col2);
+		} else {
+			const ScreenDim *d = screen()->_curDim;
+			if (gameFlags().use16ColorMode)
+				screen()->fillRect(d->sx, d->sy, d->sx + d->w - 3, d->sy + d->h - 2, d->col2);
+			else
+				screen()->fillRect(d->sx, d->sy, d->sx + d->w - 2, d->sy + d->h - 1, d->col2);
+			txt()->clearDim(4);
+			txt()->resetDimTextPositions(4);
+		}
+	}
+
+	return res;
+}
+
+void KyraRpgEngine::delayUntil(uint32 time, bool, bool doUpdate, bool isMainLoop) {
+	uint32 curTime = _host->getMillis();
+	if (time > curTime)
+		delay(time - curTime, doUpdate, isMainLoop);
+}
+
+int KyraRpgEngine::rollDice(int times, int pips, int inc) {
+	if (times <= 0 || pips <= 0)
+		return inc;
+
+	int res = 0;
+	while (times--)
+		res += _rnd.getRandomNumberRng(1, pips);
+
+	return res + inc;
+}
+
+bool KyraRpgEngine::snd_processEnvironmentalSoundEffect(int soundId, int block) {
+	if (!_sound->sfxEnabled() || shouldQuit())
+		return false;
+
+	if (_environmentSfx)
+		snd_playSoundEffect(_environmentSfx, _environmentSfxVol);
+
+	int dist = 0;
+	if (block) {
+		dist = getBlockDistance(_currentBlock, block);
+		if (dist > _envSfxDistThreshold) {
+			_environmentSfx = 0;
+			return false;
+		}
+	}
+
+	_environmentSfx = soundId;
+
+	if (_flags.gameID == lol::kGameEob2 && _flags.platform == lol::kPlatformFMTowns)
+		_environmentSfxVol = dist ? (16 - dist) * 8 - 1 : 127;
+	else if (_flags.gameID == lol::kGameEob2 && _flags.platform == lol::kPlatformPC98)
+		_environmentSfxVol = (15 - dist) * 6 + 37;
+	else if (_flags.platform == lol::kPlatformAmiga)
+		_environmentSfxVol = dist ? (soundId != 13 ? dist : (dist >= 4) ? 4 : dist) : 1;
+	else if (_flags.platform == lol::kPlatformSegaCD)
+		_environmentSfxVol = dist < 3 ? 15 - dist : 11;
+	else
+		_environmentSfxVol = (15 - ((block || (_flags.gameID == lol::kGameLol && dist < 2)) ? dist : 0)) << 4;
+
+	return true;
+}
+
+void KyraRpgEngine::snd_updateEnvironmentalSfx(int soundId) {
+	snd_processEnvironmentalSoundEffect(soundId, _currentBlock);
+}
+
+} // End of namespace Kyra
+
+#endif // ENABLE_EOB || ENABLE_LOL

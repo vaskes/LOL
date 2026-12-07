@@ -1,6 +1,6 @@
 # the assets of the port are made by the pipeline from the CD: they are not
 # in the repository.
-game/
+/game/
 docs/port/census/
 docs/port/scripts/
 
@@ -12,8 +12,7 @@ build*/
 build/
 *.o
 *.d
-lolport
-lolcore
+/lolport
 
 # the saves of the player
 saves*/

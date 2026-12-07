@@ -1,0 +1,1457 @@
+/*
+ * graphics/screen.h
+ *
+ * Extracted from the ScummVM Kyra engine into lolcore, our own project on
+ * the LoL-specific code.
+ *
+ * The game code is the game's own: the LoL engine, its opcode interpreter,
+ * its scenes, its resources, its scripts, its sequences, its sound and its
+ * text. The framework it used to sit on is gone: the calls that reached
+ * into ScummVM's common/, graphics/, audio/ and gui/ now reach our own
+ * platform layer and our host interface.
+ *
+ * Original: ScummVM, engines/kyra/graphics/screen.h
+ * Licence:  GPLv3, as ScummVM. See the ScummVM COPYRIGHT file.
+ */
+/* ScummVM - Graphic Adventure Engine
+ *
+ * ScummVM is the legal property of its developers, whose names
+ * are too numerous to list here. Please refer to the COPYRIGHT
+ * file distributed with this source distribution.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <http://www.gnu.org/licenses/>.
+ *
+ */
+
+#ifndef KYRA_SCREEN_H
+#define KYRA_SCREEN_H
+
+#include "platform/lol_util.h"
+#include "platform/lol_container.h"
+#include "platform/lol_types.h"
+#include "platform/lol_stream.h"
+#include "host/lol_host.h"
+#include "data/lol_fonts.h"
+#include "data/lol_pack.h"
+#include "data/lol_png.h"
+
+
+
+#include "game/lol_game.h"
+#include "game/lol_compat.h"
+
+#include <map>
+#include <vector>
+
+namespace Kyra {
+
+typedef lol::Functor0<void> UpdateFunctor;
+
+class KyraEngine_v1;
+class Screen;
+
+struct ScreenDim {
+	uint16 sx;
+	uint16 sy;
+	uint16 w;
+	uint16 h;
+	uint16 col1;
+	uint16 col2;
+	uint16 line;
+	uint16 column;
+};
+
+/**
+ * A class that handles KYRA fonts.
+ */
+class Font {
+public:
+	/* Font types
+	 * Currently, we actually only care about oneByte and twoByte, but
+	 * naming it like this makes it easier to extend if the need arises.
+	 */
+	enum Type {
+		kASCII = 0,
+		kJIS_X0201,
+		kSJIS,
+		kBIG5,
+		kJohab
+	};
+
+public:
+	virtual ~Font() {}
+
+	/**
+	 * Tries to load a file from the given stream
+	 */
+	virtual bool load(lol::ReadStream &file) = 0;
+
+	/**
+	 * Whether the font draws on the overlay.
+	 */
+	virtual bool usesOverlay() const { return false; }
+
+	/**
+	* Whether the font is Ascii or Sjis.
+	*/
+	virtual Type getType() const = 0;
+
+	/**
+	 * The font height.
+	 */
+	virtual int getHeight() const = 0;
+
+	/**
+	 * The font width, this is the maximal character
+	 * width.
+	 */
+	virtual int getWidth() const = 0;
+
+	/**
+	 * Gets the width of a specific character.
+	 */
+	virtual int getCharWidth(uint16 c) const = 0;
+
+	/**
+	 * Gets the height of a specific character. The only font that needs this
+	 * is the SegaCD one. For all other fonts this is a fixed value.
+	 */
+	virtual int getCharHeight(uint16 c) const { return getHeight(); }
+
+	/**
+	 * Sets a text palette map. The map contains 16 entries.
+	 */
+	virtual void setColorMap(const uint8 *src) = 0;
+
+	/**
+	* Sets a text 16bit palette map. Only used in in EOB II FM-Towns. The map contains 2 entries.
+	*/
+	virtual void setHiColorMap(const uint32 *src) {}
+
+	enum FontStyle {
+		kStyleNone			=	0,
+		kStyleLeftShadow	=	1	<<	0,
+		kStyleBorder		=	1	<<	1,
+		kStyleFat			=	1	<<	2,
+		kStyleNarrow1		=	1	<<	3,
+		kStyleNarrow2		=	1	<<	4,
+		kStyleFullWidth		=	1	<<	5,
+		kStyleForceOneByte	=	1	<<	6
+	};
+
+	/**
+	* Sets a drawing style. Only rudimentary implementation based on what is needed.
+	*/
+	virtual void setStyles(int styles) {}
+
+	/**
+	 * Draws a specific character.
+	 *
+	 * TODO/FIXME: Replace this with a nicer API. Currently
+	 * the user has to assure that the character fits.
+	 * We use this API, since it's hard to assure dirty rect
+	 * handling from outside Screen.
+	 */
+	virtual void drawChar(uint16 c, byte *dst, int pitch, int bpp) const = 0;
+
+	virtual void drawChar(uint16 c, byte *dst, int pitch, int xOffs, int yOffs) const {}
+};
+
+/**
+ * Implementation of the Font interface for DOS fonts.
+ *
+ * TODO: Clean up the implementation. For example we might be able
+ * to not to keep the whole font in memory.
+ */
+class DOSFont : public Font {
+public:
+	DOSFont();
+	~DOSFont() override { unload(); }
+
+	bool load(lol::ReadStream &file) override;
+	Type getType() const override { return kASCII; }
+	int getHeight() const override { return _height; }
+	int getWidth() const override { return _width; }
+	int getCharWidth(uint16 c) const override;
+	void setColorMap(const uint8 *src) override { _colorMap = src; }
+	void drawChar(uint16 c, byte *dst, int pitch, int) const override;
+
+private:
+	void unload();
+
+	const uint8 *_colorMap;
+
+	uint8 *_data;
+
+	int _width, _height;
+
+	int _numGlyphs;
+
+	uint8 *_widthTable;
+	uint8 *_heightTable;
+	uint16 *_bitmapOffsets;
+};
+
+/**
+ * Implementation of the Font interface for the fonts of the port.
+ *
+ * The metrics of the font come out of the data of the port (the file
+ * port/data/fonts.json) and the glyphs out of the atlas of the PNGs next
+ * to it.  The draw is the draw of the font of 1994, pixel by pixel: the
+ * rows above and below the bitmap are filled with the colour of the index
+ * 0 of the colour map, and the rows of the bitmap are drawn with the
+ * colour of the index of the pixel.
+ */
+class PackFont : public Font {
+public:
+	/**
+	 * Load a font of the port.
+	 *
+	 * @param data        the metrics of the font
+	 * @param atlas       the indices of the pixels of the atlas
+	 * @param atlasWidth  the width of the atlas
+	 * @param atlasHeight the height of the atlas
+	 * @return true when the font was loaded
+	 */
+	bool loadPack(const lol::FontData &data, const std::vector<uint8_t> &atlas,
+	              uint16 atlasWidth, uint16 atlasHeight);
+
+	/**
+	 * The font of the port is not read out of a stream: it comes out of
+	 * the data of the port.  The method of the base class is not used.
+	 */
+	bool load(lol::ReadStream &file) override { return false; }
+
+	Type getType() const override { return kASCII; }
+	int getHeight() const override { return _height; }
+	int getWidth() const override { return _width; }
+	int getCharWidth(uint16 c) const override;
+	void setColorMap(const uint8 *src) override { _colorMap = src; }
+	void drawChar(uint16 c, byte *dst, int pitch, int) const override;
+
+private:
+	const uint8 *_colorMap = nullptr;
+
+	int _width = 0;
+	int _height = 0;
+
+	/** The metrics of the glyphs. */
+	std::vector<lol::FontGlyph> _glyphs;
+
+	/** The indices of the pixels of the atlas, one byte per pixel. */
+	std::vector<uint8_t> _atlas;
+
+	/** The width of the atlas, in pixels. */
+	int _atlasWidth = 0;
+};
+
+/**
+ * Implementation of the Font interface for Kyra 1 style (non-native AmigaDOS) AMIGA fonts.
+ */
+class AMIGAFont : public Font {
+public:
+	AMIGAFont();
+	~AMIGAFont() override { unload(); }
+
+	bool load(lol::ReadStream &file) override;
+	Type getType() const override { return kASCII; }
+	int getHeight() const override { return _height; }
+	int getWidth() const override { return _width; }
+	int getCharWidth(uint16 c) const override;
+	void setColorMap(const uint8 *src) override {}
+	void drawChar(uint16 c, byte *dst, int pitch, int) const override;
+
+private:
+	void unload();
+
+	int _width, _height;
+
+	struct Character {
+		uint8 yOffset, xOffset, width;
+
+		struct Graphics {
+			uint16 width, height;
+			uint8 *bitmap;
+		} graphics;
+	};
+
+	Character _chars[255];
+};
+
+/**
+ * The font of the Chinese edition.
+ *
+ * The Chinese edition of the game has a font of its own: the glyphs
+ * are in the order of the code page of the edition, and the two byte
+ * glyphs are offset from the one byte ones.
+ */
+class ChineseFont : public Font {
+public:
+	ChineseFont(int pitch, int renderWidth, int renderHeight, int spacingWidth, int spacingHeight, int extraSpacingWidth, int extraSpacingHeight);
+	~ChineseFont() override;
+
+	virtual Type getType() const override { return kBIG5; }
+
+	bool load(lol::ReadStream &data) override;
+
+	void setStyles(int styles) override { _border = (styles & kStyleBorder); }
+	int getHeight() const override { return _spacingHeight + (_border ? _borderExtraSpacingHeight : 0); }
+	int getWidth() const override { return _spacingWidth + (_border ? _borderExtraSpacingWidth : 0); }
+	int getCharWidth(uint16 c) const override { return hasGlyphForCharacter(c) ? getWidth() : -1; }
+	int getCharHeight(uint16 c) const override { return hasGlyphForCharacter(c) ? _renderHeight + (_border ? _borderExtraSpacingHeight : 0) : 0; }
+	void setColorMap(const uint8 *src) override;
+	void drawChar(uint16 c, byte *dst, int pitch, int) const override;
+
+protected:
+	uint32 getGlyphDataSize() const { return _glyphDataSize; }
+	uint16 _textColor[2];
+	bool _pixelColorShading;
+	const uint8 *_colorMap;
+	bool _border;
+
+private:
+	virtual bool hasGlyphForCharacter(uint16 c) const = 0;
+	virtual uint32 getFontOffset(uint16 c) const = 0;
+	virtual void processColorMap() = 0;
+
+	const int _spacingWidth, _spacingHeight;
+	const int _borderExtraSpacingWidth, _borderExtraSpacingHeight;
+	const int _renderWidth, _renderHeight;
+
+	const uint8 *_glyphData;
+	uint32 _glyphDataSize;
+	const uint16 _pitch;
+};
+
+/**
+ * The one byte font of the Chinese edition.
+ */
+class ChineseOneByteFontLoL final : public ChineseFont {
+public:
+	ChineseOneByteFontLoL(int pitch) : ChineseFont(pitch, 8, 14, 8, 16, 0, 0) { _pixelColorShading = false; }
+	void setStyles(int styles) override {}
+
+private:
+	bool hasGlyphForCharacter(uint16 c) const override { return !(c & 0x80); }
+	uint32 getFontOffset(uint16 c) const override { return (c & 0x7F) * 14; }
+	void processColorMap() override {
+		_textColor[0] = _colorMap[1];
+		_textColor[1] = _colorMap[0];
+	}
+};
+
+/**
+ * The two byte font of the Chinese edition.
+ */
+class ChineseTwoByteFontLoL final : public ChineseFont {
+public:
+	ChineseTwoByteFontLoL(int pitch) : ChineseFont(pitch, 16, 14, 16, 16, 0, 0) { _pixelColorShading = false; }
+	void setStyles(int styles) override {}
+
+private:
+	bool hasGlyphForCharacter(uint16 c) const override { return (c & 0x80) && getFontOffset(c) < getGlyphDataSize(); }
+	uint32 getFontOffset(uint16 c) const override {
+		c = ((c & 0x7F00) >> 2) | (c & 0x3F);
+		return c * 28;
+	}
+	void processColorMap() override {
+		_textColor[0] = _colorMap[1];
+		_textColor[1] = _colorMap[0];
+	}
+};
+
+
+/**
+ * A class that manages KYRA palettes.
+ *
+ * This class stores the palette data as VGA RGB internally.
+ */
+class Palette {
+public:
+	Palette(const int numColors);
+	~Palette();
+
+	enum {
+		kVGABytesPerColor = 3,
+		kPC98BytesPerColor = 3,
+		kAmigaBytesPerColor = 2
+	};
+
+	/**
+	 * Load a VGA palette from the given stream.
+	 */
+	void loadVGAPalette(lol::ReadStream &stream, int startIndex, int colors);
+
+	/**
+	* Load a HiColor palette from the given stream.
+	*/
+	void loadHiColorPalette(lol::ReadStream &stream, int startIndex, int colors);
+
+	/**
+	 * Load a EGA palette from the given stream.
+	 */
+	void loadEGAPalette(lol::ReadStream &stream, int startIndex, int colors);
+
+	/**
+	 * Set default CGA palette. We only need the cyan/magenta/grey mode.
+	 */
+	enum CGAIntensity {
+		kIntensityLow = 0,
+		kIntensityHigh = 1
+	};
+
+	void setCGAPalette(int palIndex, CGAIntensity intensity);
+
+	/**
+	 * Load a AMIGA palette from the given stream.
+	 */
+	void loadAmigaPalette(lol::ReadStream &stream, int startIndex, int colors);
+
+	/**
+	 * Load a PC98 16 color palette from the given stream.
+	 */
+	void loadPC98Palette(lol::ReadStream &stream, int startIndex, int colors);
+
+	/**
+	 * Return the number of colors this palette manages.
+	 */
+	int getNumColors() const { return _numColors; }
+
+	/**
+	 * Set all palette colors to black.
+	 */
+	void clear();
+
+	/**
+	 * Fill the given indexes with the given component value.
+	 *
+	 * @param firstCol  the first color, which should be overwritten.
+	 * @param numCols   number of colors, which schould be overwritten.
+	 * @param value     color component value, which should be stored.
+	 */
+	void fill(int firstCol, int numCols, uint8 value);
+
+	/**
+	 * Copy data from another palette.
+	 *
+	 * @param source    palette to copy data from.
+	 * @param firstCol  the first color of the source which should be copied.
+	 * @param numCols   number of colors, which should be copied. -1 all remaining colors.
+	 * @param dstStart  the first color, which should be ovewritten. If -1 firstCol will be used as start.
+	 */
+	void copy(const Palette &source, int firstCol = 0, int numCols = -1, int dstStart = -1);
+
+	/**
+	 * Copy data from a raw VGA palette.
+	 *
+	 * @param source    source buffer
+	 * @param firstCol  the first color of the source which should be copied.
+	 * @param numCols   number of colors, which should be copied.
+	 * @param dstStart  the first color, which should be ovewritten. If -1 firstCol will be used as start.
+	 */
+	void copy(const uint8 *source, int firstCol, int numCols, int dstStart = -1);
+
+	/**
+	 * Fetch a RGB palette.
+	 *
+	 * @return a pointer to the RGB palette data, the client must delete[] it.
+	 */
+	uint8 *fetchRealPalette() const;
+
+	//XXX
+	uint8 &operator[](const int index) {
+		assert(index >= 0 && index <= _numColors * 3);
+		return _palData[index];
+	}
+
+	const uint8 &operator[](const int index) const {
+		assert(index >= 0 && index <= _numColors * 3);
+		return _palData[index];
+	}
+
+	/**
+	 * Gets raw access to the palette.
+	 *
+	 * TODO: Get rid of this.
+	 */
+	uint8 *getData() { return _palData; }
+	const uint8 *getData() const { return _palData; }
+
+private:
+	uint8 *_palData;
+	const int _numColors;
+
+	static const uint8 _egaColors[];
+	static const int _egaNumColors;
+	static const uint8 _cgaColors[4][12];
+	static const int _cgaNumColors;
+};
+
+class Screen {
+public:
+	enum {
+		SCREEN_W = 320,
+		SCREEN_H = 200,
+		SCREEN_H_SEGA_NTSC = 224,
+		SCREEN_PAGE_SIZE = 320 * 200 + 1024,
+		SCREEN_OVL_SJIS_SIZE = 640 * 400,
+		SCREEN_PAGE_NUM = 16,
+		SCREEN_OVLS_NUM = 6,
+
+		SCREEN_IDLEREFRESH_RESTART_MSEC = 250,
+		SCREEN_IDLEREFRESH_RATE_MSEC = 16
+	};
+
+	enum CopyRegionFlags {
+		CR_NO_P_CHECK = 0x01
+	};
+
+	enum DrawShapeFlags {
+		kDRAWSHP_XFLIP			= 0x01,
+		kDRAWSHP_YFLIP			= 0x02,
+		kDRAWSHP_SCALE			= 0x04,
+		kDRAWSHP_WINREL			= 0x10,
+		kDRAWSHP_CENTER			= 0x20,
+		kDRAWSHP_TABLE			= 0x40,
+		kDRAWSHP_FADE			= 0x100,
+		kDRAWSHP_PREDATOR		= 0x200,
+		kDRAWSHP_COMPACT		= 0x400,
+		kDRAWSHP_PRIORITY		= 0x800,
+		kDRAWSHP_TRANSPARENT	= 0x1000,
+		kDRAWSHP_BCKGRNDFADE	= 0x2000,
+		kDRAWSHP_MORPH			= 0x4000,
+		kDRAWSHP_COLOR			= 0x8000
+	};
+
+	enum FontId {
+		FID_6_FNT = 0,
+		FID_8_FNT,
+		FID_9_FNT,
+		FID_CRED6_FNT,
+		FID_CRED8_FNT,
+		FID_BOOKFONT_FNT,
+		FID_GOLDFONT_FNT,
+		FID_INTRO_FNT,
+		FID_SJIS_FNT,
+		FID_SJIS_TEXTMODE_FNT,
+		FID_SJIS_LARGE_FNT,
+		FID_SJIS_SMALL_FNT,
+		FID_CHINESE_FNT,
+		FID_KOREAN_FNT,
+		FID_NUM
+	};
+
+	Screen(KyraEngine_v1 *vm, lol::Host *system, const ScreenDim *dimTable, const int dimTableSize);
+	virtual ~Screen();
+
+	// init
+	virtual bool init();
+	virtual lol::Error setResolution();
+	virtual void enableHiColorMode(bool enabled);
+
+	/**
+	 * Is the screen ready to be drawn on?
+	 *
+	 * The palettes and the pages of the screen are made when the screen
+	 * is initialised.  A run that stopped before that (the tables of the
+	 * engine are missing) has no palette and no page, and the code that
+	 * touches the screen must not touch them.
+	 */
+	bool isReady() const {
+		return !_palettes.empty() && _palettes[0] != nullptr &&
+		       _pagePtrs[0] != nullptr;
+	}
+
+	/**
+	 * The pack of the PNGs of the game in true colour.
+	 *
+	 * The pack holds one picture per frame of every member of the game: the
+	 * picture is the plane of the indices of the pixels of the figure, and
+	 * the colour of a pixel is the entry of the palette of the screen at the
+	 * time of the draw.  The surface of the host is a 32 bit surface with the
+	 * colours of the palette of the screen.
+	 *
+	 * @param manifestPath  the path of the manifest of the pack
+	 * @param error         the reason of the failure, when there is one
+	 * @return true when the manifest was read
+	 */
+	bool loadPack(const std::string &manifestPath, std::string *error = nullptr);
+
+	/**
+	 * Read the palettes the pack was baked with: a picture of the pack holds
+	 * the colour of its pixels, and the runtime turns the colour back into
+	 * the index of the palette of the screen with them.
+	 */
+	bool loadPackPalettes(const std::string &path, std::string *error = nullptr);
+
+	/**
+	 * Put one frame of the pack on the surface of the host.
+	 *
+	 * @param member  the name of the member of the game
+	 * @param frame   the number of the frame inside the member
+	 * @param x, y    the place of the frame on the surface
+	 * @param error   the reason of the failure, when there is one
+	 * @return true when the frame was put on the surface
+	 */
+	bool drawPackFrame(const std::string &member, uint32 frame,
+	                   int x, int y, std::string *error = nullptr);
+
+	/** The number of the members of the pack (0 when the pack is not read). */
+	size_t packSize() const { return _pack.size(); }
+
+	/**
+	 * Draw a figure of the pack on a page of the true colour frame.
+	 *
+	 * The picture of the pack is the plane of the indices of the pixels of
+	 * the figure, so the index of every pixel is put on the page of 8 bit
+	 * indices, and the colour of the pixel is the entry of the palette of
+	 * the screen at that index.
+	 *
+	 * @param pageNum  the page of the screen the figure is drawn on
+	 * @param member   the name of the member of the game
+	 * @param frame    the number of the frame inside the member
+	 * @param x, y     the place of the figure on the page
+	 * @param w, h     the size of the figure
+	 * @return true when the figure was drawn out of the pack
+	 */
+	/**
+	 * The transparent pixels of the picture of the pack are the pixels of
+	 * the index 0 of the figure of 1994.  The draw of 1994 writes them or
+	 * does not write them, and the draw of the pack must do the same:
+	 *
+	 *  - the run of the index 0 of a shape is a run of skipped pixels: the
+	 *    draw of a shape writes no pixel of it, whatever the plot of the
+	 *    shape is;
+	 *  - the plot 0 and the plot 1 of a WSA write every pixel of the frame,
+	 *    so the pixels of the index 0 are written as the index 0;
+	 *  - the plot 4 and the plot 5 of a WSA write the pixels that are not
+	 *    transparent.
+	 *
+	 * @param skipTransparent  true when the draw of 1994 does not write the
+	 *                         transparent pixels of the picture
+	 */
+	bool drawPackFigure(int pageNum, const std::string &member, uint32 frame,
+	                    int x, int y, int w, int h, bool opaque = false,
+	                    bool skipTransparent = false,
+	                    const char **why = nullptr,
+                    int plotFunc = 0, const uint8 *unkPtr1 = nullptr,
+                    const uint8 *unkPtr2 = nullptr);
+
+	/**
+	 * The geometry of the draw of 1994, for a figure of the pack that the
+	 * draw of 1994 is not a plain one: the screen cuts the shape, the shape
+	 * is turned over and it is scaled, and the colours of its pixels are
+	 * the colours of the table of the overlay (the lamp of the level).
+	 *
+	 * The picture of the pack is the shape as it is in the file, so the
+	 * runtime draws it the way the draw of 1994 draws it.
+	 */
+	struct PackGeometry {
+		int destX = 0;         // the left of the figure on the page
+		int destY = 0;         // the top of the figure on the page
+		int destW = 0;         // the width of the figure
+		int destH = 0;         // the height of the figure
+		int srcW = 0;          // the width of the shape in the file
+		int srcH = 0;          // the height of the shape in the file
+		bool flipX = false;    // the shape is turned over
+		bool flipY = false;    // the shape is turned over
+		int scaleW = 0x100;    // the scale of the shape
+		int scaleH = 0x100;    // the scale of the shape
+		int marginX = 0;       // the columns of the source the screen cuts
+		int stateX = 0;        // the counter of the scale of the columns
+		int cutX = 0;          // the columns of the figure the screen cuts
+		int cutY = 0;          // the rows of the figure the screen cuts
+		int marginY = 0;       // the rows of the source the screen cuts
+		int stateY = 0;        // the counter of the scale of the rows
+		const uint8 *table = nullptr;    // the table of the overlay
+		int level = 0;         // the number of times the table is applied
+		const uint8 *bgTable = nullptr;  // the table of the fading of the background
+		int plotType = 0;      // the plot of 1994 (the type of the plot)
+		bool noScale = true;   // the draw of 1994 is not scaled: the draw of a
+		                        // row consumes the row of the source
+		bool opaque = false;   // the plot of 1994 writes every pixel of the shape
+	};
+
+	/**
+	 * Draw a figure of the pack with the geometry of the draw of 1994.
+	 *
+	 * @param pageNum  the page of the screen the figure is drawn on
+	 * @param member   the name of the member of the game
+	 * @param frame    the number of the frame inside the member
+	 * @param geo      the geometry of the draw of 1994
+	 * @return true when the figure was drawn out of the pack
+	 */
+	bool drawPackFigureGeometry(int pageNum, const std::string &member, uint32 frame,
+	                            const PackGeometry &geo, const char **why = nullptr);
+
+	/**
+	 * Build the container of the shapes of a member out of the data of the
+	 * port, and put it into a page.
+	 *
+	 * The file of the original game is not read: the pack of the PNGs
+	 * carries the pictures of the figures and the data of the port carries
+	 * their geometry (the flags of the shape, its width and its height).
+	 *
+	 * @param filename  the name of the member of the game
+	 * @param dstPage   the page the container is put into
+	 * @return true when the container was built
+	 */
+	bool buildShapeTableFromIndex(const char *filename, int tempPage, int dstPage);
+
+	/**
+	 * Copy the true colour frame of a page into another one.
+	 *
+	 * The copy of a page of indices has its copy here: the figures of the
+	 * pack that the page holds go with it.
+	 *
+	 * @param srcPage, dstPage  the pages of the copy
+	 * @param x1, y1            the place of the copy in the source page
+	 * @param x2, y2            the place of the copy in the destination page
+	 * @param w, h              the size of the copy
+	 * @param transparent       true when the transparent pixels of the
+	 *                          source keep the pixels of the destination
+	 */
+	void copyTrueColour(int srcPage, int dstPage, int x1, int y1, int x2, int y2,
+	                     int w, int h, bool transparent);
+
+	/**
+	 * Forget the figures of the pack that a page holds.
+	 *
+	 * The page is cleared, so the figures that were on it are gone with
+	 * it.
+	 *
+	 * @param pageNum  the page of the screen
+	 */
+	void clearTrueColour(int pageNum);
+
+	/**
+	 * Forget the figures of the pack that a rectangle of a page holds.
+	 *
+	 * What is written into the page now covers the figures that were
+	 * under it, so they are not the pixels of the screen any more.
+	 *
+	 * @param pageNum  the page of the screen
+	 * @param x, y     the place of the rectangle on the page
+	 * @param w, h     the size of the rectangle
+	 */
+	void clearTrueColourRect(int pageNum, int x, int y, int w, int h);
+
+	/**
+	 * The number of the cells of the true colour frame of a page.
+	 *
+	 * The frame of the true colour path is the frame of the page, and not
+	 * only the screen that is on it: the scroll of the scene writes the
+	 * figures of the pack into the memory of the scroll, which is beyond
+	 * the visible screen of the page.
+	 *
+	 * @return the number of the cells of the page
+	 */
+	size_t trueColourCells() const;
+
+	/**
+	 * Copy one pixel of the true colour frame of a page.
+	 *
+	 * The figures of the pack are the pixels of the screen: when the page
+	 * moves its pixels, the figures move with them.  This is the copy of
+	 * one pixel of the true colour frame of a page.
+	 *
+	 * @param srcPage  the page of the screen the pixel comes from
+	 * @param srcFrom  the place of the pixel in the page
+	 * @param dstPage  the page of the screen the pixel goes to
+	 * @param dstTo    the place the pixel goes to
+	 */
+	void copyTrueColourPixel(int srcPage, int srcFrom, int dstPage, int dstTo);
+
+	/**
+	 * Copy a row of the true colour frame of a page.
+	 *
+	 * @param srcPage  the page of the screen the row comes from
+	 * @param srcFrom  the place of the row in the page
+	 * @param dstPage  the page of the screen the row goes to
+	 * @param dstTo    the place the row goes to
+	 * @param w        the number of pixels of the row
+	 */
+	void copyTrueColourRow(int srcPage, int srcFrom, int dstPage, int dstTo, int w);
+
+	/**
+	 * Write one pixel of the true colour frame of a page N times.
+	 *
+	 * The zoom of the scene stretches a pixel of the page into a run of
+	 * pixels, and the figures of the pack are stretched with it.
+	 *
+	 * @param srcPage  the page of the screen the pixel comes from
+	 * @param srcFrom  the place of the pixel in the page
+	 * @param dstPage  the page of the screen the run of pixels goes to
+	 * @param dstTo    the place of the run of pixels
+	 * @param count    the number of pixels of the run
+	 */
+	void repeatTrueColourPixel(int srcPage, int srcFrom, int dstPage, int dstTo, int count);
+
+	/**
+	 * Record that a figure was not drawn out of the pack of the PNGs.
+	 *
+	 * The census of the pack counts the figures that the pack serves and the
+	 * reasons why it does not serve the others.
+	 *
+	 * @param why  the reason why the figure is not drawn out of the pack
+	 */
+	void censusPackRefusal(const char *why);
+
+	/**
+	 * The composition of the screen of the host in true colour.
+	 *
+	 * The pixels of the figures of the pack are the colours of the pack;
+	 * the pixels of the rest of the screen (the background and the
+	 * interface) are the entries of the palette of the screen.
+	 *
+	 * @param dst   the pixels of the surface of the host (RGBA)
+	 * @param pitch the number of bytes of a row of the surface
+	 */
+	void composeTrueColour(uint8 *dst, int pitch);
+
+	/**
+	 * The dump of a region of the true colour path (the tool of the wave
+	 * W9): the mask of the figures of the pack, the index of the colour of
+	 * every pixel, the index of the page of 8 bit and the colour of the
+	 * frame.  The region is the one of the environment LOL_DUMP_REGION.
+	 */
+	void dumpTrueColourRegion(const uint8 *composed);
+
+	/**
+	 * The dump of a region of the 8 bit path (the tool of the wave W9): the
+	 * index of the page of every pixel of the region and the colour that
+	 * the index has in the palette of the screen.
+	 */
+	void dumpPageRegion();
+
+	/**
+	 * The number of the figure of the pack that wrote a pixel (the tool of
+	 * the wave W9): the name of the figure is the member and the frame.
+	 */
+	int tcWriterId(const std::string &member, uint32 frame);
+
+	/**
+	 * Put the frame of the true colour path on the surface of the host and
+	 * present it.
+	 */
+	void presentTrueColour();
+
+	/**
+	 * The figure of the pack of the scene.
+	 *
+	 * The pack holds one picture per frame of a member: the picture is the
+	 * plane of the indices of the figure, and the colour of a pixel is the
+	 * entry of the palette of the screen at that index.
+	 *
+	 * @param member  the name of the member of the game
+	 * @param frame   the number of the frame inside the member
+	 * @return the member of the pack, or null when the figure is not there
+	 */
+	const lol::PackEntry *findPackFigure(const std::string &member, uint32 frame) const;
+
+	/**
+	 * True when the pack holds the copy of the member that the engine reads.
+	 *
+	 * The pack holds one copy of every member of the game: the copy of the
+	 * container that the engine opens first.  The engine opens the
+	 * containers of the language while the prologue runs and closes them
+	 * before the game starts, so for the members that the game reads from
+	 * another container the copy of the pack is the copy of the prologue.
+	 *
+	 * @param member  the name of the member of the game
+	 * @return true when the pack holds the copy of the container that is open
+	 */
+	bool packServesMember(const std::string &member) const;
+
+	/**
+	 * The palette of the scene: the palette of the screen, without the ramp
+	 * of a fade over it.
+	 *
+	 * The palette of the scene is the palette the figures of the pack are
+	 * baked with: the key of it in the pack is the key of the figures of the
+	 * scene.  A fade does not change it (the fade of the true colour path is
+	 * a mix of the pixels, not a ramp of the palette), and the palette of the
+	 * scene follows the palette of the screen when the fade is over.
+	 */
+	void updateScenePalette();
+
+	/**
+	 * The frame of the pack that the run shows.
+	 *
+	 * The pack holds one picture per member and frame, so the key of the
+	 * palette is not needed to find the picture: the key "auto" means the
+	 * frame waits for the palette of the screen, and any other key draws
+	 * the frame at once.
+	 */
+	void setPackFrameRequest(const std::string &member, uint32 frame, const std::string &paletteKey,
+	                         int x, int y);
+
+	/** True when the screen draws the figures out of the pack of the PNGs. */
+	bool trueColour() const { return _trueColour; }
+
+	// refresh
+	int updateScreen();
+	void updateBackendScreen(bool force);
+
+	uint32 _idleUpdateTimer;
+
+	// debug functions
+	bool queryScreenDebug() const { return _debugEnabled; }
+	bool enableScreenDebug(bool enable);
+
+	// page cur. functions
+	int setCurPage(int pageNum);
+	void clearCurPage();
+
+	void copyWsaRect(int x, int y, int w, int h, int dimState, int plotFunc, const uint8 *src,
+	                 int unk1, const uint8 *unkPtr1, const uint8 *unkPtr2);
+
+	// page 0 functions
+	void copyToPage0(int y, int h, uint8 page, uint8 *seqBuf);
+	void shakeScreen(int times);
+
+	// page functions
+	void copyRegion(int x1, int y1, int x2, int y2, int w, int h, int srcPage, int dstPage, int flags=0);
+	void copyPage(uint8 srcPage, uint8 dstPage);
+
+	void copyRegionToBuffer(int pageNum, int x, int y, int w, int h, uint8 *dest);
+	void copyBlockToPage(int pageNum, int x, int y, int w, int h, const uint8 *src);
+
+	void shuffleScreen(int sx, int sy, int w, int h, int srcPage, int dstPage, int ticks, bool transparent);
+	void fillRect(int x1, int y1, int x2, int y2, uint8 color, int pageNum = -1, bool xored = false);
+
+	void clearPage(int pageNum);
+
+	int getPagePixel(int pageNum, int x, int y) {
+		assert(_getPagePixelProc);
+		return (this->*_getPagePixelProc)(pageNum, x, y);
+	}
+	void setPagePixel(int pageNum, int x, int y, uint8 color) {
+		assert(_setPagePixelProc);
+		(this->*_setPagePixelProc)(pageNum, x, y, color);
+	}
+
+	const uint8 *getCPagePtr(int pageNum) const;
+	uint8 *getPageRect(int pageNum, int x, int y, int w, int h);
+
+	// palette handling
+	void fadeFromBlack(int delay=0x54, const UpdateFunctor *upFunc = 0);
+	void fadeToBlack(int delay=0x54, const UpdateFunctor *upFunc = 0);
+
+	virtual void fadePalette(const Palette &pal, int delay, const UpdateFunctor *upFunc = 0);
+	virtual void getFadeParams(const Palette &pal, int delay, int &delayInc, int &diff);
+	virtual int fadePalStep(const Palette &pal, int diff);
+
+	void setPaletteIndex(uint8 index, uint8 red, uint8 green, uint8 blue);
+	virtual void setScreenPalette(const Palette &pal);
+
+	// SegaCD version
+	// This is a somewhat hacky but probably least invasive way to
+	// move the whole ingame screen output down a couple of lines.
+	void transposeScreenOutputY(int yAdd);
+
+	// AMIGA version only
+	bool isInterfacePaletteEnabled() const { return _dualPaletteModeSplitY; }
+	void enableDualPaletteMode(int splitY);
+	void disableDualPaletteMode();
+
+	virtual void getRealPalette(int num, uint8 *dst);
+	Palette &getPalette(int num);
+	void copyPalette(const int dst, const int src);
+
+	// gui specific (processing on _curPage)
+	void drawLine(bool vertical, int x, int y, int length, int color);
+	void drawClippedLine(int x1, int y1, int x2, int y2, int color);
+	virtual void drawShadedBox(int x1, int y1, int x2, int y2, int color1, int color2);
+	void drawBox(int x1, int y1, int x2, int y2, int color);
+
+	// font/text handling
+	virtual bool loadFont(FontId fontId, const char *filename);
+	FontId setFont(FontId fontId);
+
+	int getFontHeight() const;
+	int getFontWidth() const;
+
+	int getCharWidth(uint16 c) const;
+	int getCharHeight(uint16 c) const;
+	int getTextWidth(const char *str, bool nextWordOnly = false);
+	int getNumberOfCharacters(const char *str);
+
+	void printText(const char *str, int x, int y, uint8 color1, uint8 color2, int pitch = -1);
+
+	virtual void setTextColorMap(const uint8 *cmap) = 0;
+	void setTextColor(const uint8 *cmap, int a, int b);
+	void setTextColorHiCol(const uint32 *cmap);
+	int setFontStyles(FontId fontId, int styles);
+
+	const ScreenDim *getScreenDim(int dim) const;
+	void modifyScreenDim(int dim, int x, int y, int w, int h);
+	int screenDimTableCount() const { return _dimTableCount; }
+
+	void setScreenDim(int dim);
+	int curDimIndex() const { return _curDimIndex; }
+
+	void setTextMarginRight(int x) { _textMarginRight = x; }
+	uint16 _textMarginRight;
+	bool _overdrawMargin;
+
+	const ScreenDim *_curDim;
+
+	lol::String _lineBreakChars;
+
+	// shape handling
+	uint8 *encodeShape(int x, int y, int w, int h, int flags);
+
+	int setNewShapeHeight(uint8 *shape, int height);
+	int resetShapeHeight(uint8 *shape);
+
+	virtual void drawShape(uint8 pageNum, const uint8 *shapeData, int x, int y, int sd, int flags, ...);
+
+	// --- the census of the draws (the wave W9) ---
+	//
+	// Every figure that reaches the screen is written down with the member
+	// of the pack it comes from and with the palette that is in effect at
+	// that moment.  The key of the palette is the index of the publication
+	// of the palette to the host: the host dumps every publication of the
+	// palette, so the dump NNN is the palette of the screen after the
+	// publication NNN, and that is the palette the figure is drawn with.
+	struct DrawOrigin {
+		lol::String member;
+		int frame;
+	};
+
+	// the member of the shape container that was loaded into a page
+	// (the number of the page is written down with it: the census of the
+	// draws has to know that the page carries the member)
+	void notePageMember(int pageNum, const uint8 *pageData, const char *member);
+	// the member and the frame of one shape that is drawn
+	void noteShapeOrigin(const uint8 *shapeData, const char *member, int frame);
+	// the animation that is drawn at the moment.  The flag tells that the
+	// frame of the animation comes out of the pack of the PNGs: there is no
+	// frame of 1994 to hold, and the page of the indices is not written.
+	void setWsaDraw(const char *member, int frame, bool packOnly = false, bool offscreen = false);
+	// the draw of the shape of the moment, with the palette of the moment
+	void traceShapeDraw(const uint8 *shapeData);
+	// the draw of the animation of the moment, with the palette of the moment
+	void traceWsaDraw();
+	// the palette goes to the host: this is the publication N
+	void publishPalette(const uint8 *colors, int start, int count);
+	int palettePubIndex() const { return _palettePubIndex; }
+
+	// mouse handling
+	void hideMouse();
+	void showMouse();
+	bool isMouseVisible() const;
+	virtual void setMouseCursor(int x, int y, const byte *shape);
+
+	// rect handling
+	virtual int getRectSize(int w, int h) = 0;
+
+	void rectClip(int &x, int &y, int w, int h);
+
+	// misc
+	virtual void loadBitmap(const char *filename, int tempPage, int dstPage, Palette *pal, bool skip=false);
+
+	/**
+	 * Put the data of a bitmap that is already decoded into a page.
+	 *
+	 * The data of the port holds the members of the game already decoded
+	 * (the wave W16: the properties of the blocks of the levels), and the
+	 * runtime puts them into the page the way the file of 1994 did.
+	 */
+	void loadBitmapFromData(const uint8 *data, uint32 size, int dstPage, const char *member);
+
+	/**
+	 * The bitmap of the pack of the PNGs.
+	 *
+	 * A bitmap of the game (a CPS) is a picture of the screen.  The picture
+	 * of the pack is the plane of the indices of the bitmap, and the palette
+	 * of the bitmap is the data of the port: the file of the original game
+	 * is not read at all.
+	 *
+	 * @param filename  the name of the member of the game
+	 * @param tempPage  the page the bitmap is drawn into before it is copied
+	 * @param dstPage   the page of the screen the bitmap is drawn into
+	 * @param pal       the palette of the bitmap, null when the caller wants
+	 *                  no palette
+	 * @return true when the bitmap was drawn out of the pack
+	 */
+	bool loadBitmapFromPack(const char *filename, int tempPage, int dstPage, Palette *pal);
+
+	virtual bool loadPalette(const char *filename, Palette &pal);
+	bool loadPaletteTable(const char *filename, int firstPalette);
+	virtual void loadPalette(const byte *data, Palette &pal, int bytes);
+
+	void setAnimBlockPtr(int size);
+
+	void setShapePages(int page1, int page2, int minY = -1, int maxY = 201);
+
+	virtual byte getShapeFlag1(int x, int y);
+	virtual byte getShapeFlag2(int x, int y);
+
+	virtual int getDrawLayer(int x, int y);
+	virtual int getDrawLayer2(int x, int y, int height);
+
+	void blockInRegion(int x, int y, int width, int height);
+	void blockOutRegion(int x, int y, int width, int height);
+
+	int _charSpacing;
+	int _lineSpacing;
+	int _curPage;
+	uint8 *_shapePages[2];
+	int _maskMinY, _maskMaxY;
+	FontId _currentFont;
+
+	// decoding functions
+	static void decodeFrame1(const uint8 *src, uint8 *dst, uint32 size);
+	static uint16 decodeEGAGetCode(const uint8 *&pos, uint8 &nib);
+
+	static void decodeFrame3(const uint8 *src, uint8 *dst, uint32 size, bool isAmiga);
+	static uint decodeFrame4(const uint8 *src, uint8 *dst, uint32 dstSize);
+	static void decodeFrameDelta(uint8 *dst, const uint8 *src, bool noXor = false);
+	static void decodeFrameDeltaPage(uint8 *dst, const uint8 *src, const int pitch, bool noXor);
+
+	static void convertAmigaGfx(uint8 *data, int w, int h, int depth = 5, bool wsa = false, int bytesPerPlane = -1);
+	static void convertAmigaMsc(uint8 *data);
+
+	// This seems to be a variant of shuffleScreen (which is used in LoK). At the time of coding (and long after that) the
+	// fact that this is a double implementation went unnoticed. My - admittedly limited - efforts to get rid of one of these
+	// implementations were unsatisfactory, though. Each method seems to be optimized to produce accurate results for its
+	// specifc purpose (LoK for shuffleScreen, EoB/LoL for crossFadeRegion). Merging these methods has no priority, since we
+	// can well afford the 20 lines of extra code.
+	void crossFadeRegion(int x1, int y1, int x2, int y2, int w, int h, int srcPage, int dstPage);
+
+	const void *getHiColorPalette() const { return _hiColorNativePalettes; }
+	void set16bitShadingLevel(int lvl) { _hiColorShadingLevel = lvl; }
+
+protected:
+	void resetPagePtrsAndBuffers(int pageSize);
+	uint8 *getPagePtr(int pageNum);
+
+	virtual void updateDirtyRects();
+	void updateDirtyRectsAmiga();
+	void updateDirtyRectsOvl();
+
+	template<typename srcPixelType, typename dstPixelType> void scale2x(uint8 *dst, int dstPitch, const uint8 *src, int srcPitch, int w, int h);
+	template<typename pixelType> void mergeOverlayImpl(int x, int y, int w, int h);
+	virtual void mergeOverlay(int x, int y, int w, int h) {
+		assert(_mergeOverlayProc);
+		(this->*_mergeOverlayProc)(x, y, w, h);
+	}
+
+	// overlay specific
+	byte *getOverlayPtr(int pageNum);
+	void clearOverlayPage(int pageNum);
+	void clearOverlayRect(int pageNum, int x, int y, int w, int h);
+	void copyOverlayRegion(int x, int y, int x2, int y2, int w, int h, int srcPage, int dstPage);
+
+	// font/text specific
+	uint16 fetchChar(const char *&s) const;
+	void drawChar(uint16 c, int x, int y, int pitch = -1);
+
+	int16 encodeShapeAndCalculateSize(uint8 *from, uint8 *to, int size);
+
+	template<bool noXor> static void wrapped_decodeFrameDelta(uint8 *dst, const uint8 *src);
+	template<bool noXor> static void wrapped_decodeFrameDeltaPage(uint8 *dst, const uint8 *src, const int pitch);
+
+	typedef void (Screen::*MergeOverlayFunc)(int, int, int, int);
+	MergeOverlayFunc _mergeOverlayProc;
+	static const MergeOverlayFunc _mergeOverlayProcs[];
+	typedef void (Screen::*Scale2xFunc)(uint8*, int, const uint8*, int, int, int);
+	Scale2xFunc _scale2xProc;
+	static const Scale2xFunc _scale2xProcs[];
+
+	template<typename T> int getPagePixelImpl(int pageNum, int x, int y);
+	template<typename T> void setPagePixelImpl(int pageNum, int x, int y, uint8 color);
+
+	typedef int (Screen::*GetPagePixelProc)(int, int, int);
+	GetPagePixelProc _getPagePixelProc;
+	static const GetPagePixelProc _getPagePixelProcs[];
+	typedef void (Screen::*SetPagePixelProc)(int, int, int, uint8);
+	SetPagePixelProc _setPagePixelProc;
+	static const SetPagePixelProc _setPagePixelProcs[];
+
+	uint8 *_pagePtrs[16];
+	const uint8 *_pagePtrsBuff;
+	uint8 *_sjisOverlayPtrs[SCREEN_OVLS_NUM];
+	uint8 _pageMapping[SCREEN_PAGE_NUM];
+
+	// --- the census of the draws (the wave W9) ---
+	//
+	// The member of every shape that is drawn and the palette of the moment
+	// are written to the log of the port; the tool counts the lines.
+	void traceDraw(const char *member, int frame);
+	lol::String pageMember(const uint8 *pageData) const;
+
+	std::map<const uint8 *, DrawOrigin> _shapeOrigins;
+	std::map<const uint8 *, lol::String> _pageMembers;
+	// the owner of a page by its number (the census of the draws)
+	std::map<int, lol::String> _pageOwner;
+	int _palettePubIndex;
+	int _palettePubCounter;
+	lol::String _wsaMember;
+	int _wsaFrame;
+	// the frame of the animation comes out of the pack of the PNGs
+	bool _wsaPackOnly;
+	bool _wsaOffscreen;
+
+	bool _useOverlays;
+	int _fontStyles;
+
+	Font *_fonts[FID_NUM];
+
+	/** True for the font that comes out of the data of the port (the wave
+	 *  W12), false for the font of 1994 (the FNT of the original game). */
+	bool _fontIsPack[FID_NUM];
+
+	/** The census of the fonts: the glyphs that were drawn out of the
+	 *  atlas of the port and the glyphs that were drawn out of the font
+	 *  of 1994. */
+	uint32 _fontGlyphsPack = 0;
+	uint32 _fontGlyphsOld = 0;
+	uint8 _textColorsMap[16];
+	uint32 _textColorsMapHiCol[2];
+
+	uint8 *_textRenderBuffer;
+	int _textRenderBufferSize;
+
+	uint8 _sjisInvisibleColor;
+
+	// colors/palette specific
+	bool _use16ColorMode;
+	bool _4bitPixelPacking;
+	bool _useHiResEGADithering;
+	lol::PixelFormat _outputPixelFormat;
+	bool _isAmiga;
+	bool _useAmigaExtraColors;
+	bool _isSegaCD;
+	lol::RenderMode _renderMode;
+	int _internalBytesPerPixel;
+	int _screenPageSize;
+	const int _screenHeight;
+	int _yTransOffs;
+
+	Palette *_screenPalette;
+	lol::Array<Palette *> _palettes;
+	Palette *_internFadePalette;
+
+	// the pack of the PNGs in true colour
+	lol::Pack _pack;
+	bool _trueColour;
+	int _hostWidth;
+	int _hostHeight;
+	uint8 _screenPalette8[256 * 3];
+	bool _screenPaletteKnown;
+	bool _packFramePending;
+	std::string _packFrameMember;
+	uint32 _packFrameNo;
+	std::string _packFrameKey;
+	int _packFrameX;
+	int _packFrameY;
+
+	// The true colour frame of the pack: one picture per page of the
+	// screen, and the mask of the pixels that a figure of the pack covers.
+	// The pictures are decoded once and kept, so that the animation that
+	// is drawn again and again does not decode its picture again.
+	std::vector<uint8> _tcPixels[SCREEN_PAGE_NUM];
+	std::vector<uint8> _tcMask[SCREEN_PAGE_NUM];
+	std::vector<int> _tcWriter[SCREEN_PAGE_NUM];
+	std::vector<std::string> _tcWriterNames;
+	std::vector<uint8> _tcSurface;
+	std::map<std::string, lol::PngImage> _tcPictures;
+
+	// The number of the figures that were drawn out of the pack.
+	// The census counts the draws that the pack did not serve.
+	uint32 _tcFiguresDrawn;
+	uint32 _tcFiguresDrawnLast;
+
+	// The number of the pixels of the figures of the pack whose colour is
+	// not one of the base palette of the scene: a figure with a palette of
+	// its own (a WSA member).  Such a pixel cannot take the colour of the
+	// ramped palette, so it falls back to the numeric ramp.
+	uint32 _tcFiguresNoEntry;
+
+	// The census of the pack (the wave W9-CONNECT): the number of the draws
+	// of the game, by the reason why the figure of the pack was not drawn
+	// for them.  The figure of the pack is drawn only when the draw of 1994
+	// is a plain one; the census says what the port does and what it does
+	// not do yet.
+	std::map<std::string, uint32> _packCensus;
+
+	// The index of the entry of the palette for every pixel of the frame of
+	// the pack: the pack carries the colour of the pixel, and the index of
+	// the entry of that colour is what the palette of the screen is made of.
+	std::vector<uint8> _tcIndex[SCREEN_PAGE_NUM];
+
+	// The map from the colour of the base palette of the scene to the index
+	// of its entry: the figures of the pack carry the colour of the entry
+	// of the palette of the scene, and the index of the entry is found by
+	// the colour.
+	void buildSceneIndex(const uint8 *palette8);
+	int tcRgbIndexOf(const std::string &member, uint32 rgb) const;
+	std::map<uint32, int> _tcSceneIndex;
+
+	// A figure of the pack that was drawn: the index of the colour of a
+	// figure is found in the palette of the scene, so the figures are drawn
+	// again when the palette of the scene changes.
+	struct TcFigure {
+		int pageNum;
+		std::string member;
+		uint32 frame;
+		int x, y, w, h;
+		bool opaque;
+	};
+	std::vector<TcFigure> _tcFigures;
+
+	// The ramp of the fade of the frame: the step of the fade (in the 6
+	// bit form of the palette) and the number of the steps that are
+	// done.  The ramp is an additive one: every channel of the frame
+	// moves towards the target by the step of the fade, and it stops
+	// there.  It is the ramp of the figures that carry a palette of
+	// their own: the figures of the palette of the scene follow the
+	// palette of the screen, which is the ramped one already.
+	int _tcFadeDiff;
+	int _tcFadeSteps;
+
+	// The flag of a fade: a palette that the game publishes and not a
+	// step of a fade is the palette of the scene.
+	bool _inFade;
+	// The palette of the scene in 8 bits: the frame is composed with it
+	// and with the ramp of the fade over it.
+	uint8 _scenePalette8[256 * 3];
+
+	// The ramp of the fade of the frame: the palette of the screen fades
+	// by an additive ramp (one constant per step, aa1a80b8), so the colours
+	// of the frame move towards the target by the same constant.
+	int _tcFadeOffset;
+	int _tcFadeDir;
+
+	// The fade of the frame of the true colour path: the palette of the
+	// screen is NOT ramped, the frame is mixed between the two ends of
+	// the fade, per pixel.  The two ends are the palette of the screen
+	// at the start of the fade and the palette the fade goes to, both
+	// in the 8 bit form the frame is composed with.
+	uint8 _tcFadeSrcPal8[256 * 3];
+	uint8 _tcFadeTgtPal8[256 * 3];
+	// The number of the steps of the fade and the step that is done:
+	// the share of the fade that is done is the step over the number.
+	int _tcFadeNum;
+	int _tcFadeStep;
+
+	// The frame of the dump of the steps of the fade (the acceptance of
+	// the fade reads the dumps).
+	std::vector<uint8> _tcFadeFrame;
+
+	void dumpFadeFrame(uint32 seq, int step);
+
+	uint32 shadeRGBColor(uint32 col);
+
+	void *_hiColorNativePalettes;
+	void *_hiColorConversionPalette;
+	uint8 _hiColorShadingLevel;
+
+	uint8 *_animBlockPtr;
+	int _animBlockSize;
+
+	// dimension handling
+	const ScreenDim *const _dimTable;
+	ScreenDim **_customDimTable;
+	const int _dimTableCount;
+	int _curDimIndex;
+
+	// mouse handling
+	int _mouseLockCount;
+	const uint8 _cursorColorKey;
+
+	virtual void postProcessCursor(uint8 *data, int w, int h, int pitch) {}
+
+	enum {
+		kMaxDirtyRects = 50
+	};
+
+	bool _forceFullUpdate;
+	bool _paletteChanged;
+	lol::List<lol::Rect> _dirtyRects;
+
+	void addDirtyRect(int x, int y, int w, int h);
+
+	lol::Host *_host;
+	KyraEngine_v1 *_vm;
+
+	// shape
+	typedef void (Screen::*DsPlotFunc)(uint8*, uint8);
+	typedef int (Screen::*DsMarginSkipFunc)(uint8*&, const uint8*&, int&);
+	typedef void (Screen::*DsLineFunc)(uint8*&, const uint8*&, const DsPlotFunc, int&, int16);
+
+	int drawShapeMarginNoScaleUpwind(uint8 *&dst, const uint8 *&src, int &cnt);
+	int drawShapeMarginNoScaleDownwind(uint8 *&dst, const uint8 *&src, int &cnt);
+	int drawShapeMarginScaleUpwind(uint8 *&dst, const uint8 *&src, int &cnt);
+	int drawShapeMarginScaleDownwind(uint8 *&dst, const uint8 *&src, int &cnt);
+	int drawShapeSkipScaleUpwind(uint8 *&dst, const uint8 *&src, int &cnt);
+	int drawShapeSkipScaleDownwind(uint8 *&dst, const uint8 *&src, int &cnt);
+	void drawShapeProcessLineNoScaleUpwind(uint8 *&dst, const uint8 *&src, const DsPlotFunc plot, int &cnt, int16);
+	void drawShapeProcessLineNoScaleDownwind(uint8 *&dst, const uint8 *&src, const DsPlotFunc plot, int &cnt, int16);
+	void drawShapeProcessLineScaleUpwind(uint8 *&dst, const uint8 *&src, const DsPlotFunc plot, int &cnt, int16 scaleState);
+	void drawShapeProcessLineScaleDownwind(uint8 *&dst, const uint8 *&src, const DsPlotFunc plot, int &cnt, int16 scaleState);
+
+	void drawShapePlotType0(uint8 *dst, uint8 cmd);
+	void drawShapePlotType1(uint8 *dst, uint8 cmd);
+	void drawShapePlotType3_7(uint8 *dst, uint8 cmd);
+	void drawShapePlotType4(uint8 *dst, uint8 cmd);
+	void drawShapePlotType5(uint8 *dst, uint8 cmd);
+	void drawShapePlotType6(uint8 *dst, uint8 cmd);
+	void drawShapePlotType8(uint8 *dst, uint8 cmd);
+	void drawShapePlotType9(uint8 *dst, uint8 cmd);
+	void drawShapePlotType11_15(uint8 *dst, uint8 cmd);
+	void drawShapePlotType12(uint8 *dst, uint8 cmd);
+	void drawShapePlotType13(uint8 *dst, uint8 cmd);
+	void drawShapePlotType14(uint8 *dst, uint8 cmd);
+	void drawShapePlotType16(uint8 *dst, uint8 cmd);
+	void drawShapePlotType20(uint8 *dst, uint8 cmd);
+	void drawShapePlotType21(uint8 *dst, uint8 cmd);
+	void drawShapePlotType33(uint8 *dst, uint8 cmd);
+	void drawShapePlotType37(uint8 *dst, uint8 cmd);
+	void drawShapePlotType48(uint8 *dst, uint8 cmd);
+	void drawShapePlotType52(uint8 *dst, uint8 cmd);
+
+	const uint8 *_dsShapeFadingTable;
+	int _dsShapeFadingLevel;
+	const uint8 *_dsColorTable;
+	const uint8 *_dsTransparencyTable1;
+	const uint8 *_dsTransparencyTable2;
+	const uint8 *_dsBackgroundFadingTable;
+	int _dsDrawLayer;
+	uint8 *_dsDstPage;
+	int _dsTmpWidth;
+	int _dsOffscreenLeft;
+	int _dsOffscreenRight;
+	int _dsScaleW;
+	int _dsScaleH;
+	int _dsOffscreenScaleVal1;
+	int _dsOffscreenScaleVal2;
+	int _drawShapeVar1;
+	int _drawShapeVar3;
+	int _drawShapeVar4;
+	int _drawShapeVar5;
+
+	// AMIGA version
+	int _dualPaletteModeSplitY;
+
+	// debug
+	bool _debugEnabled;
+};
+
+} // End of namespace Kyra
+
+#endif
