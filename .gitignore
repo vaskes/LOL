@@ -18,3 +18,6 @@ build/
 # the saves of the player
 /saves*
 *.sav
+
+# the dumps of the fades (the instrument of the wave W9)
+*.ppm
