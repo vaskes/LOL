@@ -158,10 +158,22 @@ def main(argv=None):
             for entry in info["entries"]:
                 name = entry["name"].upper()
                 if not (name.endswith(".SHP") or name.endswith(".WSA")
-                        or name.endswith(".CPS")):
+                        or name.endswith(".CPS") or name.endswith(".PAL")
+                        or name.endswith(".COL") or name.endswith(".NOL")):
                     continue
                 handle.seek(entry["offset"])
                 raw = handle.read(entry["size"])
+
+                # The palette of the game (a PAL, a COL or a NOL file): the
+                # runtime loads it into the palette of the screen, exactly as
+                # it did when it read the file of the original game.
+                if (name.endswith(".PAL") or name.endswith(".COL")
+                        or name.endswith(".NOL")):
+                    if name in palettes:
+                        continue
+                    if len(raw) == 0x300:
+                        palettes[name] = base64.b64encode(raw).decode("ascii")
+                    continue
 
                 if name.endswith(".CPS"):
                     if name in palettes:

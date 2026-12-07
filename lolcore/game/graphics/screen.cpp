@@ -5720,6 +5720,20 @@ bool Screen::loadPalette(const char *filename, Palette &pal) {
 	if (_renderMode == lol::kRenderCGA)
 		return true;
 
+	// The wave W31: the palette of the game comes out of the data of the
+	// port (the file port/data/graphics-index.json): the file of the
+	// original game is not read at all.
+	const std::vector<uint8_t> *portPalette =
+		lol::GraphicsIndex::instance().palette(filename);
+	if (portPalette && portPalette->size() >= 0x300) {
+		debugC(3, kDebugLevelScreen, "Screen::loadPalette('%s', %p) out of the data of the port",
+		       filename, (const void *)&pal);
+		loadPalette(&(*portPalette)[0], pal, 0x300);
+		fprintf(stderr, "PAL: loaded '%s' out of the data of the port: 256 colours\n",
+		        filename);
+		return true;
+	}
+
 	lol::ReadStream *stream = _vm->resource()->createReadStream(filename);
 
 	if (!stream)

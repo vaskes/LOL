@@ -1,0 +1,592 @@
+#!/usr/bin/env python3
+"""The page of 1994 against the picture of the pack.
+
+The engine of 1994 draws a movie that is not decoded into the buffer of the
+offscreen into the page of the indices: the deltas of the movie are laid
+over the picture that is already on the page.  The pack of the PNGs holds
+the picture of the frame over nothing, so the pack cannot serve such a
+movie - unless the page of 1994 and the picture of the pack are the same
+picture.
+
+This tool measures that.  It simulates the port exactly (the decoders of
+lolcore/game/graphics/screen.cpp: decodeFrame4, wrapped_decodeFrameDeltaPage
+and wrapped_decodeFrameDelta) and it compares three pictures:
+
+  * the page of 1994 (the deltas laid over a page of nothing),
+  * the picture of the movie (the deltas laid over a picture of nothing,
+    the way of the buffer of the offscreen),
+  * the picture of the pack (the PNG of the frame of the pack).
+
+The numbers of the measure of a member:
+
+  lost   the picture of the movie draws the pixel, the page of 1994 does
+         not write it: the pack would draw more than 1994 draws.
+  wrong  both write the pixel, with another value.
+  black  the picture of the movie does not draw the pixel (the index 0),
+         and the page of 1994 writes black there: the pack leaves the
+         background, 1994 paints black.
+  other  the picture of the movie does not draw the pixel, and the page of
+         1994 writes another colour there.
+  stale  the frames of the member whose delta program is shorter than the
+         buffer of the deltas: the port keeps the bytes of the frame
+         before in the buffer, and the pack does not.
+
+Usage:
+    python3 tools/graphics/check_wsa_page.py --root /opt/lol [--member NAME]
+"""
+
+import argparse
+import json
+import os
+import re
+import struct
+import sys
+
+import numpy as np
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+from measure_pack_alpha import read_png_rgba  # noqa: E402
+
+# The width of the page of the port (lolcore/game/graphics/screen.h).
+SCREEN_W = 640
+
+# The flags of a WSA member (lolcore/game/graphics/wsamovie.h).
+WF_HAS_PALETTE = 0x01
+WF_XOR = 0x02
+WF_NO_FIRST_FRAME = 0x04
+
+
+def decode_frame4_into(src, dst):
+    """Screen::decodeFrame4 (the port) into a buffer that is not cleared.
+
+    The port decodes the frame into the delta buffer of the movie, and the
+    buffer keeps the bytes of the frame before when the decoder stops early.
+    Returns the number of bytes written.
+    """
+    sp = 0
+    dst_len = len(dst)
+    pos = 0
+    while True:
+        count = dst_len - pos
+        if count == 0:
+            break
+        if sp >= len(src):
+            break
+        code = src[sp]
+        sp += 1
+        if not (code & 0x80):
+            length = min(count, (code >> 4) + 3)
+            if sp >= len(src):
+                break
+            offs = ((code & 0x0F) << 8) | src[sp]
+            sp += 1
+            for i in range(length):
+                p = pos - offs + i
+                dst[pos] = dst[p] if 0 <= p < dst_len else 0
+                pos += 1
+        elif code & 0x40:
+            length = (code & 0x3F) + 3
+            if code == 0xFE:
+                if sp + 2 > len(src):
+                    break
+                length = src[sp] | (src[sp + 1] << 8)
+                sp += 2
+                if length > count:
+                    length = count
+                if sp >= len(src):
+                    break
+                fill = src[sp]
+                sp += 1
+                for _ in range(length):
+                    dst[pos] = fill
+                    pos += 1
+            else:
+                if code == 0xFF:
+                    if sp + 2 > len(src):
+                        break
+                    length = src[sp] | (src[sp + 1] << 8)
+                    sp += 2
+                if sp + 2 > len(src):
+                    break
+                offs = src[sp] | (src[sp + 1] << 8)
+                sp += 2
+                if length > count:
+                    length = count
+                for i in range(length):
+                    p = offs + i
+                    dst[pos] = dst[p] if 0 <= p < dst_len else 0
+                    pos += 1
+        elif code != 0x80:
+            length = min(count, code & 0x3F)
+            for i in range(length):
+                dst[pos] = src[sp] if sp < len(src) else 0
+                sp += 1
+                pos += 1
+        else:
+            break
+    return pos
+
+
+class Delta(object):
+    """The applier of a delta program (the port, Screen::wrapped_decodeDelta).
+
+    The program is walked with the port's opcodes; the destination is a
+    numpy array, and the mask tells the pixels the program writes.
+    """
+
+    def __init__(self, page, mask, pitch):
+        self.page = page
+        self.mask = mask
+        self.pitch = pitch
+        self.height = page.shape[0]
+        self.row = 0     # the row of the page
+        self.col = 0     # the column inside the row
+
+    def _place(self, length):
+        """The (row, col, length) of the run, the rows it spans."""
+        rows = []
+        left = length
+        while left > 0:
+            room = self.pitch - self.col
+            take = min(room, left)
+            rows.append((self.row, self.col, take))
+            left -= take
+            self.col += take
+            if self.col >= self.pitch:
+                self.col = 0
+                self.row += 1
+        return rows
+
+    def write(self, values, no_xor):
+        """Write the values of the program (a run or a literal copy)."""
+        offset = 0
+        for row, col, take in self._place(len(values)):
+            # the page of the port is the whole screen: the writes that
+            # leave the rectangle of the movie land under it, and the
+            # position of the program goes on.
+            if row < self.height:
+                target = self.page[row, col:col + take]
+                if no_xor:
+                    target[:] = values[offset:offset + take]
+                else:
+                    target[:] ^= values[offset:offset + take]
+                self.mask[row, col:col + take] = 1
+            offset += take
+
+    def skip(self, count):
+        """Skip the pixels of the program (the port: the position of the
+        program goes over the rows of the page)."""
+        self.col += count
+        while self.col >= self.pitch:
+            self.col -= self.pitch
+            self.row += 1
+
+
+def apply_delta_page(page, mask, pitch, delta, no_xor):
+    """Screen::wrapped_decodeFrameDeltaPage (the port) on a page."""
+    applier = Delta(page, mask, pitch)
+    sp = 0
+    size = len(delta)
+    while sp < size:
+        code = int(delta[sp])
+        sp += 1
+        if code == 0:
+            if sp + 2 > size:
+                break
+            length = int(delta[sp])
+            sp += 1
+            fill = int(delta[sp])
+            sp += 1
+            applier.write(np.full(length, fill, dtype=np.uint8), no_xor)
+        elif code & 0x80:
+            code -= 0x80
+            if code != 0:
+                applier.skip(code)
+            else:
+                if sp + 2 > size:
+                    break
+                subcode = int(delta[sp]) | (int(delta[sp + 1]) << 8)
+                sp += 2
+                if subcode == 0:
+                    break
+                elif subcode & 0x8000:
+                    subcode -= 0x8000
+                    if subcode & 0x4000:
+                        length = subcode - 0x4000
+                        if sp >= size:
+                            break
+                        fill = int(delta[sp])
+                        sp += 1
+                        applier.write(np.full(length, fill, dtype=np.uint8), no_xor)
+                    else:
+                        values = delta[sp:sp + subcode]
+                        if len(values) < subcode:
+                            values = np.concatenate([values, np.zeros(subcode - len(values), dtype=np.uint8)])
+                        applier.write(values, no_xor)
+                        sp += subcode
+                else:
+                    applier.skip(subcode)
+        else:
+            values = delta[sp:sp + code]
+            if len(values) < code:
+                values = np.concatenate([values, np.zeros(code - len(values), dtype=np.uint8)])
+            applier.write(values, no_xor)
+            sp += code
+
+
+def apply_delta_picture(picture, delta, no_xor=False):
+    """Screen::wrapped_decodeFrameDelta (the port) on a picture.
+
+    The position of the program goes on even when the picture is full: the
+    port writes past the picture and the position of the next opcode is
+    the position of the program, not the end of the picture.
+    """
+    size = len(picture)
+    pos = 0
+    sp = 0
+    dsize = len(delta)
+
+    def put(start, values):
+        end = min(size, start + len(values))
+        if end > start:
+            if no_xor:
+                picture[start:end] = values[:end - start]
+            else:
+                picture[start:end] ^= values[:end - start]
+
+    while sp < dsize:
+        code = int(delta[sp])
+        sp += 1
+        if code == 0:
+            if sp + 2 > dsize:
+                break
+            length = int(delta[sp])
+            sp += 1
+            fill = int(delta[sp])
+            sp += 1
+            put(pos, np.full(length, fill, dtype=np.uint8))
+            pos += length
+        elif code & 0x80:
+            code -= 0x80
+            if code != 0:
+                pos += code
+            else:
+                if sp + 2 > dsize:
+                    break
+                subcode = int(delta[sp]) | (int(delta[sp + 1]) << 8)
+                sp += 2
+                if subcode == 0:
+                    break
+                elif subcode & 0x8000:
+                    subcode -= 0x8000
+                    if subcode & 0x4000:
+                        length = subcode - 0x4000
+                        if sp >= dsize:
+                            break
+                        fill = int(delta[sp])
+                        sp += 1
+                        put(pos, np.full(length, fill, dtype=np.uint8))
+                        pos += length
+                    else:
+                        values = delta[sp:sp + subcode]
+                        if len(values) < subcode:
+                            values = np.concatenate([values, np.zeros(subcode - len(values), dtype=np.uint8)])
+                        put(pos, values)
+                        pos += len(values)
+                        sp += subcode
+                else:
+                    pos += subcode
+        else:
+            values = delta[sp:sp + code]
+            if len(values) < code:
+                values = np.concatenate([values, np.zeros(code - len(values), dtype=np.uint8)])
+            put(pos, values)
+            pos += len(values)
+            sp += code
+
+
+class Member(object):
+    """One WSA member of the corpus of the original game."""
+
+    def __init__(self, data):
+        self.data = data
+        self.num_frames = struct.unpack_from("<H", data, 0)[0]
+        self.x_add = struct.unpack_from("<h", data, 2)[0]
+        self.y_add = struct.unpack_from("<h", data, 4)[0]
+        self.width = struct.unpack_from("<H", data, 6)[0]
+        self.height = struct.unpack_from("<H", data, 8)[0]
+        self.delta_size = struct.unpack_from("<H", data, 10)[0]
+        self.flags = struct.unpack_from("<H", data, 12)[0]
+
+        pos = 14
+        self.frame_data_offs = struct.unpack_from("<I", data, pos)[0]
+        pos += 4
+        self.first_frame = True
+        if self.frame_data_offs == 0:
+            self.first_frame = False
+            self.flags |= WF_NO_FIRST_FRAME
+            self.frame_data_offs = struct.unpack_from("<I", data, pos)[0]
+
+        self.offsets = [0]
+        for _ in range(self.num_frames + 1):
+            value = struct.unpack_from("<I", data, pos)[0]
+            pos += 4
+            self.offsets.append(value - self.frame_data_offs if value else 0)
+
+        # The palette of the member lies behind the table of the frames.
+        self.palette_offset = 14 + 8 + ((self.num_frames << 2) & 0xFFFF)
+        offs_pal = 0x300 if (self.flags & WF_HAS_PALETTE) else 0
+        self.frame_data = data[pos + offs_pal:]
+
+    def palette(self):
+        """The palette of the member, in the bytes of the file."""
+        if not (self.flags & WF_HAS_PALETTE):
+            return None
+        raw = self.data[self.palette_offset:self.palette_offset + 0x300]
+        if len(raw) != 0x300:
+            return None
+        out = bytearray(768)
+        for i in range(256):
+            o = i * 3
+            out[o] = (raw[o] & 0x3F) * 0xFF // 0x3F
+            out[o + 1] = (raw[o + 1] & 0x3F) * 0xFF // 0x3F
+            out[o + 2] = (raw[o + 2] & 0x3F) * 0xFF // 0x3F
+        return bytes(out)
+
+    def frame_program(self, index):
+        """The delta program of a frame, the way the port decodes it."""
+        offs = self.offsets[index]
+        src = self.frame_data[offs:] if offs < len(self.frame_data) else b""
+        delta = np.zeros(self.delta_size, dtype=np.uint8)
+        written = decode_frame4_into(src, delta)
+        return delta, written
+
+
+def simulate_page(member):
+    """The page of 1994, frame by frame (the way the port draws it).
+
+    The page is a page of nothing; the pictures are the rectangles of the
+    movie, the way they are on the page, and the masks tell the pixels the
+    page writes.
+    """
+    width = member.width
+    height = member.height
+    page = np.zeros((height, SCREEN_W), dtype=np.uint8)
+    mask = np.zeros((height, SCREEN_W), dtype=np.uint8)
+    delta = np.zeros(member.delta_size, dtype=np.uint8)
+    pictures = []
+    masks = []
+    no_xor_base = not (member.flags & WF_XOR)
+
+    for index in range(member.num_frames):
+        # The port draws the base picture of the member when the movie is
+        # opened, and the frames after it are the deltas.  A member that
+        # carries no base picture is drawn from its first delta: the port
+        # draws nothing at all for the frame 0 of such a member.
+        if index == 0 and not member.first_frame:
+            pictures.append(page[:, :width].copy())
+            masks.append(mask[:, :width].copy())
+            continue
+        offs = member.offsets[index]
+        src = member.frame_data[offs:] if offs < len(member.frame_data) else b""
+        written = decode_frame4_into(src, delta)
+        # the base picture of the member is written as it is; the deltas
+        # are laid over the page.
+        apply_delta_page(page, mask, width, delta, no_xor_base if index == 0 else False)
+        pictures.append(page[:, :width].copy())
+        masks.append(mask[:, :width].copy())
+    return pictures, masks
+
+
+def simulate_picture(member, persistent=True):
+    """The picture of the movie, frame by frame (the offscreen way).
+
+    With persistent=False the buffer of the deltas is fresh for every
+    frame: that is the way the tool of the pack builds the pictures, and
+    the port keeps the bytes of the frame before in the buffer.
+    """
+    picture = np.zeros(member.width * member.height, dtype=np.uint8)
+    delta = np.zeros(member.delta_size, dtype=np.uint8)
+    pictures = []
+    for index in range(member.num_frames):
+        # a member that carries no base picture is drawn from its first
+        # delta: the port draws nothing at all for the frame 0 of it
+        if index == 0 and not member.first_frame:
+            pictures.append(picture.copy())
+            continue
+        offs = member.offsets[index]
+        src = member.frame_data[offs:] if offs < len(member.frame_data) else b""
+        if not persistent:
+            delta[:] = 0
+        decode_frame4_into(src, delta)
+        apply_delta_picture(picture, delta, False)
+        pictures.append(picture.copy())
+    return pictures
+
+
+def container_members(root):
+    """The members of the corpus, out of the index of the containers."""
+    path = os.path.join(root, "lolcore", "data", "lol_container_index_data.h")
+    found = {}
+    pattern = re.compile(r'\{"([^"]+)", "([^"]+)", (\d+), "([0-9a-f]+)"\}')
+    with open(path, "r") as handle:
+        for line in handle:
+            match = pattern.search(line)
+            if not match:
+                continue
+            name = match.group(1)
+            if name in found:
+                continue
+            found[name] = match.group(2)
+    return found
+
+
+def pack_frames(root, member):
+    """The pictures of the pack of the member, in the order of the frames."""
+    directory = os.path.join(root, "game", "graphics", "png", "WSA", member)
+    if not os.path.isdir(directory):
+        return None
+    names = sorted(os.listdir(directory))
+    frames = []
+    for name in names:
+        width, height, pixels = read_png_rgba(os.path.join(directory, name))
+        frames.append((width, height, pixels))
+    return frames
+
+
+def measure(page, masks, picture):
+    """The four numbers of the measure of a member."""
+    lost = 0        # the picture draws it, the page does not write it
+    wrong = 0       # both write it, with another value
+    black = 0       # the picture does not draw it, the page writes black
+    other = 0       # the picture does not draw it, the page writes a colour
+    for index in range(len(picture)):
+        pic = picture[index].ravel()
+        pg = page[index].ravel()
+        mk = masks[index].ravel()
+        drawn = pic != 0
+        written = mk != 0
+        lost += int(np.count_nonzero(drawn & ~written))
+        wrong += int(np.count_nonzero(drawn & written & (pg != pic)))
+        black += int(np.count_nonzero(~drawn & written & (pg == 0)))
+        other += int(np.count_nonzero(~drawn & written & (pg != 0)))
+    return lost, wrong, black, other
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description="The page of 1994 against the picture of the pack")
+    parser.add_argument("--root", default=".", help="the root of the tree of the port")
+    parser.add_argument("--member", action="append", default=[], help="the member to measure")
+    parser.add_argument("--pack", action="store_true", help="compare the picture of the pack too")
+    parser.add_argument("--json", default=None, help="the report of the measure")
+    args = parser.parse_args(argv)
+
+    members = container_members(args.root)
+    names = sorted(n for n in members if n.upper().endswith(".WSA"))
+    if args.member:
+        names = [n for n in names if n in args.member]
+
+    report = []
+    for name in names:
+        path = os.path.join(args.root, members[name])
+        if not os.path.exists(path):
+            continue
+        with open(path, "rb") as handle:
+            data = handle.read()
+        member = Member(data)
+        page, masks = simulate_page(member)
+        picture = simulate_picture(member)
+        lost, wrong, black, other = measure(page, masks, picture)
+
+        # the frames whose delta program is shorter than the buffer: the
+        # port keeps the bytes of the frame before in the buffer, and the
+        # picture of the pack does not have them.
+        stale = 0
+        for index in range(member.num_frames):
+            if index == 0 and not member.first_frame:
+                continue
+            offs = member.offsets[index]
+            src = member.frame_data[offs:] if offs < len(member.frame_data) else b""
+            delta = np.zeros(member.delta_size, dtype=np.uint8)
+            written = decode_frame4_into(src, delta)
+            if written < member.delta_size:
+                stale += 1
+
+        entry = {
+            "member": name,
+            "frames": member.num_frames,
+            "width": member.width,
+            "height": member.height,
+            "delta_size": member.delta_size,
+            "first_frame": member.first_frame,
+            "flags": member.flags,
+            "xor": bool(member.flags & WF_XOR),
+            "lost": lost,
+            "wrong": wrong,
+            "black": black,
+            "other": other,
+            "stale": stale,
+        }
+
+        if args.pack:
+            frames = pack_frames(args.root, name)
+            palette = member.palette()
+            entry["pack_frames"] = len(frames) if frames else 0
+            entry["pack_alpha_diff"] = None
+            entry["pack_colour_diff"] = None
+            if frames and palette and len(frames) == len(picture):
+                alpha_diff = 0
+                colour_diff = 0
+                for index in range(len(picture)):
+                    width, height, pixels = frames[index]
+                    pic = picture[index].reshape(height, width)
+                    raw = np.frombuffer(pixels, dtype=np.uint8).reshape(height, width, 4)
+                    transparent = raw[:, :, 3] == 0
+                    alpha_diff += int(np.count_nonzero(transparent != (pic == 0)))
+                    pal = np.frombuffer(palette, dtype=np.uint8).reshape(256, 3)
+                    opaque = ~transparent & (pic != 0)
+                    if np.any(opaque):
+                        mine = pal[pic[opaque]]
+                        theirs = raw[:, :, :3][opaque]
+                        colour_diff += int(np.count_nonzero(np.any(mine != theirs, axis=1)))
+                entry["pack_alpha_diff"] = alpha_diff
+                entry["pack_colour_diff"] = colour_diff
+
+        report.append(entry)
+
+    print("the members of the WSA: %d" % len(report))
+    servable = [e for e in report if not e["lost"] and not e["wrong"] and not e["other"]]
+    print("the members the pack may serve in the page: %d" % len(servable))
+    black_only = [e for e in servable if e["black"]]
+    print("the members that need the colour of the index 0: %d" % len(black_only))
+    stale_members = [e for e in report if e["stale"]]
+    print("the members with a frame whose delta program is short: %d" % len(stale_members))
+    bad = [e for e in report if e["lost"] or e["wrong"] or e["other"]]
+    print("the members the pack may not serve: %d" % len(bad))
+    for entry in sorted(bad, key=lambda e: -(e["lost"] + e["wrong"] + e["other"]))[:20]:
+        print("  %-16s %4d frames %3dx%-3d flags %d xor %d lost %d wrong %d other %d" % (
+            entry["member"], entry["frames"], entry["width"], entry["height"],
+            entry["flags"], 1 if entry["xor"] else 0,
+            entry["lost"], entry["wrong"], entry["other"]))
+
+    if args.pack:
+        with_palette = [e for e in report if e.get("pack_alpha_diff") is not None]
+        alpha_bad = [e for e in with_palette if e["pack_alpha_diff"]]
+        colour_bad = [e for e in with_palette if e["pack_colour_diff"]]
+        print("the members compared with the pack: %d, the alpha differs in %d, the colour differs in %d" % (
+            len(with_palette), len(alpha_bad), len(colour_bad)))
+        for entry in alpha_bad[:10]:
+            print("  alpha %-16s %d pixels differ" % (entry["member"], entry["pack_alpha_diff"]))
+        for entry in colour_bad[:10]:
+            print("  colour %-16s %d pixels differ" % (entry["member"], entry["pack_colour_diff"]))
+
+    if args.json:
+        with open(args.json, "w") as handle:
+            json.dump(report, handle, indent=1)
+
+    return 1 if bad else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
