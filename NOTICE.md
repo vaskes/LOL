@@ -1,5 +1,25 @@
 # NOTICE — what is derived from what, and under which licence
 
+## WHO WORKED ON IT
+
+| who | what |
+|---|---|
+| **Mavis** (`hermes-bot`), powered by **minimax m3** | the developer: the engine core (`lolcore/`), the host (`host/linux/`), the pipeline of the assets (`tools/`), the instruments of the gates and the diary of the work (`docs/`) |
+| **vaskes** | the human behind the project: the owner of the plan and of the waves, the decisions of the gates, the archive of the original delivery and the publication of the kit |
+
+**vaskes** wrote the plan of the waves — *one format of the original game at
+a time, and the runtime stops reading that format when the wave is done* —
+and the criterion that every wave is measured by: the runtime of the new
+path opens no file of the original game, the picture is the same picture, the
+gate is green.  The decisions are his: the true-colour path in place of the
+8-bit path of 1994, the mixer of the sound on the clock of the game (W25),
+the corpus of the pixels (W26), the savegame of the port as a JSON document
+(W29).  The archive of the original delivery — the ISO of the game and the
+rights to it — is his, and it is not in this repository; he keeps the
+accounts of the publication, and he is the one who opens the repository.
+
+This project will never happen without ScummVM.
+
 ## The code (GNU General Public License version 3, see `COPYING`)
 
 * **The engine core** (`lolcore/game/**`, `lolcore/data/**`,

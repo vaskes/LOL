@@ -10,6 +10,58 @@ your own copy of the CD into the assets that the engine reads.**
 > own.  The code keeps the code names of the game, because the engine is
 > the engine of that game.
 
+## THE GOAL
+
+The primary goal of this project is to translate, recreate or regenerate the
+original binary content of a game into modern file formats — PNG, WAV, JSON,
+Lua and so on.  It is a proof of concept that a game stays playable with
+**not one original byte** of the binary content of the game:
+
+* all the graphics are PNG now;
+* all the sound effects and the music are WAV;
+* all the internal logic of the game is translated from the pseudo-assembly
+  of 1994 into Lua.
+
+This repository is meant for the researchers and the developers who want to
+implement an improved version of the game on a modern game engine.  The
+target platform is **Linux** (tested on Ubuntu).
+
+The game itself is playable, but bugs, segfaults and other issues are almost
+imminent.  So if you only want to play the game — take the original ScummVM
+engine.
+
+## WHAT WE WERE STRIVING FOR
+
+One format of the original game at a time, and the runtime stops reading that
+format when the wave is done.  The criterion of every wave is the same, and
+it is always measured: the runtime of the new path opens no file of the
+original game, the picture is the same picture, the gate of the wave is
+green.
+
+| the format of 1994 | it becomes | the wave |
+|---|---|---|
+| the bitmaps of the game | the pack of the PNGs | W11 |
+| the fonts | the atlas of the glyphs | W12 |
+| the cinematics | the frames of the port | W13 |
+| the text of the game | JSON | W14 |
+| the scripts (the pseudo-assembly of the engine) | Lua | W15 |
+| the properties of the blocks of the levels | JSON | W16 |
+| the walls of the levels | JSON | W17 |
+| the maps of the levels | JSON | W18 |
+| the transparency of the levels | JSON | W19 |
+| the decorations of the levels | JSON | W20 |
+| the text of the cinematics | JSON | W21 |
+| the list of the files of the game | JSON | W22 |
+| the whole tree of the assets | one command over the ISO of the game | W23 |
+| the music of the game (the XMI) | WAV, rendered by an MT-32 | W9 |
+| the voice of the game (the talk files) | WAV | W9 |
+| the savegame of the game | JSON | W29 |
+
+The waves that are the gates of the work came after them: no file of the
+original game is opened at all (W24), the sound of the mixer is on the clock
+of the game (W25), the corpus of the pixels (W26), the fact about the talk
+files (W27), the acceptance of the mixer (W28).
+
 ## WHAT IS HERE
 
 | the directory | what is in it |
@@ -235,4 +287,6 @@ Studios, Virgin Interactive or Electronic Arts.
 
 ## THE CREDITS
 
-See `NOTICE.md`.
+**Mavis**, powered by **minimax m3**, is the developer of the code.  The
+human behind the project is **vaskes**.  Who did what, and who owns what, is
+in `NOTICE.md`.
