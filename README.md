@@ -124,6 +124,12 @@ Three things in that recipe are not obvious:
 The census gives the file of the keys (`docs/port/census/palette-keys.tsv`)
 and the palettes of the host.
 
+The census is only as complete as the playthrough that made it: a member
+that was never drawn is never measured.  The scenarios of
+`docs/port/playthrough/` (`level1.txt`, `level1-walk.txt`,
+`level1_click.txt`, `title-screen.txt`) are the ones the work has used; run
+them one by one and keep the census of the run that covers the most.
+
 ### 4. The assets of the port (one command)
 
     python3 tools/build_port_assets.py --iso-dir game/_iso/DATA
