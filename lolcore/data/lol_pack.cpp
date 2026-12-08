@@ -232,16 +232,15 @@ bool Pack::loadFile(const std::string &manifestPath, std::string *error) {
 
 const PackEntry *Pack::find(const std::string &member, uint32 frame,
 							const std::string &paletteKey) const {
-	// The picture under the key that is named, and the fallback of the
-	// member (the row with an empty key) when the member has no picture
-	// under that key.  The index of the pack holds both of them.
+	// The picture under the key that is named, and nothing else: the
+	// caller decides what the member is served with when it has no
+	// picture under that key (the picture of the member under the palette
+	// of the member, the fallback of the member).  The fallback of the
+	// member is the row with an empty key, and it is in the index like
+	// every other row.
 	std::unordered_map<std::string, const PackEntry *>::const_iterator it =
 		_index.find(packIndexKey(member, frame, paletteKey));
 	if (it != _index.end())
-		return it->second;
-
-	it = _fallback.find(packIndexKey(member, frame, std::string()));
-	if (it != _fallback.end())
 		return it->second;
 
 	return nullptr;

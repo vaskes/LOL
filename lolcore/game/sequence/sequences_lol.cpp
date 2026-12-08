@@ -297,7 +297,14 @@ void LoLEngine::showIntro() {
 				palNextFadeStep = _host->getMillis() + ((_tim->_palDelayAcc >> 8) * _tickLength);
 				_tim->_palDelayAcc &= 0xFF;
 
-				if (!_screen->fadePalStep(_screen->getPalette(0), _tim->_palDiff)) {
+				if (_screen->trueColour()) {
+					// The wave W37: the port has no palette, and the
+					// fade of the palette of the game is the mix of
+					// the frame of the start of the fade with the
+					// frame of the end of it.
+					if (!_screen->stepPaletteFadeOfGame())
+						_tim->_palDiff = 0;
+				} else if (!_screen->fadePalStep(_screen->getPalette(0), _tim->_palDiff)) {
 					_screen->setScreenPalette(_screen->getPalette(0));
 					_tim->_palDiff = 0;
 				}
@@ -1180,7 +1187,14 @@ void LoLEngine::showOutro(int character, bool maxDifficulty) {
 				palNextFadeStep = _host->getMillis() + ((_tim->_palDelayAcc >> 8) * _tickLength);
 				_tim->_palDelayAcc &= 0xFF;
 
-				if (!_screen->fadePalStep(_screen->getPalette(0), _tim->_palDiff)) {
+				if (_screen->trueColour()) {
+					// The wave W37: the port has no palette, and the
+					// fade of the palette of the game is the mix of
+					// the frame of the start of the fade with the
+					// frame of the end of it.
+					if (!_screen->stepPaletteFadeOfGame())
+						_tim->_palDiff = 0;
+				} else if (!_screen->fadePalStep(_screen->getPalette(0), _tim->_palDiff)) {
 					_screen->setScreenPalette(_screen->getPalette(0));
 					_tim->_palDiff = 0;
 				}

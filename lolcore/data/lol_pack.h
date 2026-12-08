@@ -114,8 +114,9 @@ public:
 	 *
 	 * The picture under the key that is named is the one that was baked
 	 * with that palette.  The member has no picture under that key when
-	 * the key is not known: the picture that is the fallback of the member
-	 * (the row with an empty key) is the one that is served then.
+	 * the key is not known: the lookup returns nothing then, and the
+	 * caller decides what the member is served with (the picture of the
+	 * member under the palette of the member, the fallback of the member).
 	 */
 	const PackEntry *find(const std::string &member, uint32 frame,
 	                       const std::string &paletteKey) const;

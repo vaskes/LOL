@@ -1684,6 +1684,72 @@ void Screen::publishPaletteKey() {
 	recolourScreen();
 }
 
+void Screen::startPaletteFadeOfGame(int diff) {
+	// The wave W37: the game of 1994 ramps the palette of the screen
+	// towards the palette it has loaded, and the port has no palette.
+	// The true colour path ramps the frame of the screen instead: the
+	// frame of the start of the fade is mixed with the frame of the end
+	// of it.
+	if (!_trueColour)
+		return;
+
+	// The fade of a palette that was not loaded is the ramp of the text
+	// of the dialogue: the port has no palette, and the text of the
+	// dialogue simply appears (the decision of the operator of 7.12).
+	if (_paletteKeyPending.empty()) {
+		_tcFadeNum = 0;
+		_tcFadeSnapshotValid = false;
+		return;
+	}
+
+	// The frame of the start of the fade: the colours of the frame before
+	// the palette of the screen changed are the colours the fade starts
+	// from.
+	snapshotFrame();
+
+	// The palette of the screen is the palette of the end of the fade: the
+	// key of the palette that the game has loaded is published, and the
+	// figures of the screen are drawn again with the picture of the pack
+	// that was baked with it.
+	publishPaletteKey();
+
+	// The number of the steps of the fade: the number of the steps of the
+	// 8 bit path, so that the two paths take the same time and the
+	// counter of the frames of the host counts the same moments.
+	const int maxDiff = fadeMaxDiff();
+	_tcFadeNum = (diff > 0) ? ((maxDiff + diff - 1) / diff) : 0;
+	_tcFadeStep = 0;
+
+	if (_tcFadeNum == 0) {
+		// The fade is over at once: the frame of the screen is the frame
+		// of the end of the fade.
+		_tcFadeSnapshotValid = false;
+	}
+}
+
+bool Screen::stepPaletteFadeOfGame() {
+	if (!_trueColour)
+		return false;
+
+	if (_tcFadeNum <= 0)
+		return false;
+
+	if (_tcFadeStep < _tcFadeNum) {
+		_tcFadeStep++;
+		presentTrueColour();
+	}
+
+	if (_tcFadeStep >= _tcFadeNum) {
+		// The fade is over: the frame of the screen is the frame of the
+		// end of the fade.
+		_tcFadeNum = 0;
+		_tcFadeSnapshotValid = false;
+		return false;
+	}
+
+	return true;
+}
+
 void Screen::recolourScreen() {
 	// The palette of the screen has changed.  The figures of the pack are
 	// drawn again with the pictures that were baked with it, and the

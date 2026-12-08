@@ -939,6 +939,27 @@ public:
 	void publishPaletteKey();
 
 	/**
+	 * The fade of the palette of the game (the wave W37): the game of 1994
+	 * ramps the palette of the screen towards the palette it has loaded
+	 * (the opcode of the TIM that ramps the palette), and the port has no
+	 * palette.  The true colour path ramps the frame of the screen
+	 * instead: the frame of the start of the fade is mixed with the frame
+	 * of the end of it, and the key of the palette that the game has
+	 * loaded is published at the start of the fade.
+	 *
+	 * @param diff  the difference of the colours of one step of the fade
+	 */
+	void startPaletteFadeOfGame(int diff);
+
+	/**
+	 * One step of the fade of the palette of the game: the frame of the
+	 * screen is mixed with the frame of the start of the fade.
+	 *
+	 * @return true while the fade is not over
+	 */
+	bool stepPaletteFadeOfGame();
+
+	/**
 	 * The fade to the black: the frame of the screen is mixed with the
 	 * black, and the palette of the screen after the fade is the black
 	 * one.  The game of 1994 fades to the black with the palette of the

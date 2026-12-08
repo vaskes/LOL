@@ -2494,6 +2494,11 @@ int LoLEngine::tlol_setupPaletteFade(const TIM *tim, const uint16 *param) {
 	debugC(3, kDebugLevelScriptFuncs, "LoLEngine::tlol_setupPaletteFade(%p, %p) (%d)", (const void *)tim, (const void *)param, param[0]);
 	_screen->getFadeParams(_screen->getPalette(0), param[0], _tim->_palDelayInc, _tim->_palDiff);
 	_tim->_palDelayAcc = 0;
+
+	// The wave W37: the port has no palette, and the fade of the palette
+	// of the game is the mix of the frame of the start of the fade with
+	// the frame of the end of it.
+	_screen->startPaletteFadeOfGame(_tim->_palDiff);
 	return 1;
 }
 
@@ -2516,6 +2521,11 @@ int LoLEngine::tlol_setupPaletteFadeEx(const TIM *tim, const uint16 *param) {
 
 	_screen->getFadeParams(_screen->getPalette(0), param[0], _tim->_palDelayInc, _tim->_palDiff);
 	_tim->_palDelayAcc = 0;
+
+	// The wave W37: the port has no palette, and the fade of the palette
+	// of the game is the mix of the frame of the start of the fade with
+	// the frame of the end of it.
+	_screen->startPaletteFadeOfGame(_tim->_palDiff);
 	return 1;
 }
 
