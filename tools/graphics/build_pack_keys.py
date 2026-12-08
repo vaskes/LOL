@@ -228,6 +228,12 @@ def main(argv=None):
         else json.load(open(args.index))
     layer_prefixes = []
     for extra in args.extra_pak_dir:
+        if not os.path.isdir(extra):
+            # A CD without the layer of the language is a CD of another
+            # edition: the pack is baked out of the common layer then.
+            print("the layer of the language is not there: %s (it is skipped)"
+                  % extra)
+            continue
         merge_layer(index, extra)
         layer_prefixes.append(os.path.basename(os.path.normpath(extra)).upper() + "/")
 
@@ -331,6 +337,12 @@ def main(argv=None):
     # the picture of the member is not the picture the game drew.
     census_keys_of = {}
     if args.keys_from:
+        if not os.path.isfile(args.keys_from):
+            print("ERROR: the file of the keys of the palettes is not there: %s"
+                  % args.keys_from, file=sys.stderr)
+            print("       the census of the draws makes it (the recipe is in "
+                  "the README of the kit)", file=sys.stderr)
+            return 2
         with open(args.keys_from, "r") as handle:
             for line in handle:
                 line = line.rstrip("\n")

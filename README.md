@@ -166,6 +166,10 @@ Two things in that recipe are not obvious:
   file of `--dump-progress` is the *journal* of the playthrough.
 
 The census gives the file of the keys of the palettes
+(docs/port/census/2026-12-07/palette-keys.tsv).  The kit carries this
+file of the census of the wave W34 as the default, so the step 4 of the
+recipe can run without the census; a census of your own run writes over
+it.
 (`docs/port/census/2026-12-07/palette-keys.tsv`).
 
 ### 3b. The map of the scenes (once)
@@ -181,10 +185,12 @@ belongs to, and the map of the scenes says which member is of which scene:
 
     python3 tools/build_port_assets.py --iso-dir game/_iso/DATA
 
-Twelve steps: the pack of the colours, the index of the graphics, the fonts,
-the cinematics, the text, the blocks, the walls, the maps, the transparency,
-the decorations, the text of the cinematics and the list of the files of the
-game.  The result is the pack of the PNGs (`game/graphics/png/`) and the
+Twelve steps: the maps of the levels, the pack of the colours, the index of
+the graphics, the fonts, the cinematics, the text, the blocks, the walls,
+the transparency, the decorations, the text of the cinematics and the list
+of the files of the game.  The map of the levels comes first: the pack of
+the colours holds the picture of a member under the palette of the scene
+the member belongs to, and the map is where the palette of the scene is.  The result is the pack of the PNGs (`game/graphics/png/`) and the
 tables of the game as JSON (`port/data/`).
 
 The census of the step 3 and the map of the step 3b are the inputs of this

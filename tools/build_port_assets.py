@@ -84,7 +84,18 @@ PACK_ASSETS = ()
 # Every step holds the tool, the arguments (the placeholders are filled in
 # with the paths of the run) and the assets it produces.  A step that
 # produces a tree says so.
+# The map of the levels (W18) is built before the pack of the colours
+# (W34): the pack of the colours holds the picture of a member under the
+# palette of the scene the member belongs to, and the map of the levels is
+# where the palette of the scene is.  The pack needs the map, the map does
+# not need the pack.
 STEPS = [
+    {
+        "name": "the maps of the levels (W18)",
+        "tool": "tools/build_port_maps.py",
+        "args": ["--pak-dir", "{iso}", "--out", "{data}/maps.json"],
+        "assets": ["{data}/maps.json"],
+    },
     {
         "name": "the pack of the colours (W34)",
         "tool": "tools/graphics/build_pack_keys.py",
@@ -135,12 +146,6 @@ STEPS = [
         "tool": "tools/build_port_wll.py",
         "args": ["--pak-dir", "{iso}", "--out", "{data}/walls.json"],
         "assets": ["{data}/walls.json"],
-    },
-    {
-        "name": "the maps of the levels (W18)",
-        "tool": "tools/build_port_maps.py",
-        "args": ["--pak-dir", "{iso}", "--out", "{data}/maps.json"],
-        "assets": ["{data}/maps.json"],
     },
     {
         "name": "the transparency of the levels (W19)",
@@ -340,7 +345,10 @@ def manifest_of(root, canonical):
         name = item["tree"]
         full = os.path.join(root, name)
         if not os.path.isdir(full):
-            print("the tree of the assets is not there: %s" % name, file=sys.stderr)
+            # The tree is not built by the pipeline: it is a translation or
+            # a rendering, and the recipe of it is in the README of the kit.
+            print("the tree of the assets is not there: %s (%s)" %
+                  (name, item["reason"]), file=sys.stderr)
             return None
         count, digest = digest_tree(full)
         trees[name] = {
@@ -518,10 +526,13 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--iso-dir", default="game/_iso/DATA",
                         help="the directory of the files of the CD")
-    parser.add_argument("--layer-dir", default="game/_iso/DATA/ENG",
-                        help="the layer of the language")
-    parser.add_argument("--extra-pak-dir", default="extracted/data/eng",
-                        help="the directory of the layer of the language of the pack")
+    parser.add_argument("--layer-dir", default=None,
+                        help="the layer of the language (the ENG layer of the "
+                             "tree of the files of the CD by default)")
+    parser.add_argument("--extra-pak-dir", default=None,
+                        help="the directory of the layer of the language of "
+                             "the pack (the ENG layer of the tree of the "
+                             "files of the CD by default)")
     parser.add_argument("--keys", default="docs/port/census/2026-12-07/palette-keys.tsv",
                         help="the file of the keys of the palettes that the census of the draws has seen")
     parser.add_argument("--palette-dir", default="docs/port/census/palettes",
@@ -548,6 +559,13 @@ def main(argv=None):
 
     root = REPO
     manifest_path = os.path.join(root, args.manifest)
+
+    # The layer of the language of the game lives inside the tree of the
+    # files of the CD: the tree that is given by --iso-dir carries it, and
+    # the tools of the pipeline are told where the CD is.  A layer that is
+    # named by hand wins over the one of the tree.
+    layer_dir = args.layer_dir or os.path.join(args.iso_dir, "ENG")
+    extra_dir = args.extra_pak_dir or os.path.join(args.iso_dir, "ENG")
     canonical = {"data": args.data_dir, "pack": args.pack_dir}
 
     if args.check:
@@ -576,8 +594,8 @@ def main(argv=None):
             work = work or tempfile.mkdtemp(prefix="assets-")
             values = {
                 "iso": args.iso_dir,
-                "layer": args.layer_dir,
-                "extra": args.extra_pak_dir,
+                "layer": layer_dir,
+                "extra": extra_dir,
                 "keys": args.keys,
                 "palettes": args.palette_dir,
                 "data": os.path.join(work, "data"),
@@ -592,8 +610,8 @@ def main(argv=None):
             # the paths of the tree of the port
             values = {
                 "iso": args.iso_dir,
-                "layer": args.layer_dir,
-                "extra": args.extra_pak_dir,
+                "layer": layer_dir,
+                "extra": extra_dir,
                 "keys": args.keys,
                 "palettes": args.palette_dir,
                 "data": os.path.join(work, "data"),
@@ -603,8 +621,8 @@ def main(argv=None):
         else:
             values = {
                 "iso": args.iso_dir,
-                "layer": args.layer_dir,
-                "extra": args.extra_pak_dir,
+                "layer": layer_dir,
+                "extra": extra_dir,
                 "keys": args.keys,
                 "palettes": args.palette_dir,
                 "data": args.data_dir,
