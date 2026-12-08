@@ -183,12 +183,26 @@ void WSAMovie_v1::displayFrame(int frameNum, int pageNum, int x, int y, uint16 f
 	else
 		dst = _screen->getPageRect(_drawPage, _x, _y, _width, _height);
 
+	// The delta of a movie that is not an XOR movie is the picture of
+	// the frame: it is written over the picture of the frame before.
+	// The delta of an XOR movie is the difference between the two
+	// pictures.
+	//
+	// The measure of the wave W37: the pictures of the pack were the
+	// differences between the pictures (the XOR of the deltas was always
+	// on), and the frames of the cinematics were a mess of colours on
+	// the screen.  The original game writes the picture of the frame over
+	// the picture of the frame before, and the XOR is only for the movies
+	// that carry the flag (WSAMovie_v1::displayFrame,
+	// WSAMovie_v1::processFrame).
+	const bool noXor = (_flags & WF_XOR) == 0;
+
 	if (_currentFrame == _numFrames) {
 		if (!(_flags & WF_NO_FIRST_FRAME)) {
 			if (_flags & WF_OFFSCREEN_DECODE)
-				Screen::decodeFrameDelta(dst, _deltaBuffer);
+				Screen::decodeFrameDelta(dst, _deltaBuffer, noXor);
 			else
-				Screen::decodeFrameDeltaPage(dst, _deltaBuffer, _width, (_flags & WF_XOR) == 0);
+				Screen::decodeFrameDeltaPage(dst, _deltaBuffer, _width, noXor);
 		}
 		_currentFrame = 0;
 	}
@@ -260,10 +274,11 @@ void WSAMovie_v1::processFrame(int frameNum, uint8 *dst) {
 	assert(frameNum <= _numFrames);
 	const uint8 *src = _frameData + _frameOffsTable[frameNum];
 	Screen::decodeFrame4(src, _deltaBuffer, _deltaBufferSize);
+	const bool noXor = (_flags & WF_XOR) == 0;
 	if (_flags & WF_OFFSCREEN_DECODE)
-		Screen::decodeFrameDelta(dst, _deltaBuffer);
+		Screen::decodeFrameDelta(dst, _deltaBuffer, noXor);
 	else
-		Screen::decodeFrameDeltaPage(dst, _deltaBuffer, _width, false);
+		Screen::decodeFrameDeltaPage(dst, _deltaBuffer, _width, noXor);
 }
 
 #pragma mark -

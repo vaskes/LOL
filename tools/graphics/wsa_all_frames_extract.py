@@ -249,7 +249,12 @@ def extract_all_frames(data, default_palette=None):
         delta_buffer = decode_frame4(compressed, max(header["delta_buf_size"], pixel_count * 2))
         if len(delta_buffer) == 0:
             delta_buffer = compressed
-        decode_frame_delta(frame_buffer, delta_buffer, no_xor=False)
+        # The delta of a member that is not an XOR movie is the picture
+        # of the frame: it is written over the picture of the frame before.
+        # The delta of an XOR movie (the flag 2 of the header) is the
+        # difference between the two pictures.
+        no_xor = not (header["flags"] & 0x02)
+        decode_frame_delta(frame_buffer, delta_buffer, no_xor=no_xor)
         frames.append(bytes(frame_buffer))
 
     return header, frames, palette
