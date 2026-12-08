@@ -44,15 +44,12 @@ pack as soon as the game published a palette:
   wave W34), so the fallback of the door was a **transparent** picture:
   the door of the keep was invisible;
 * the guard uses the slots 55..60, so its fallback was magenta in them
-  too: the guard had the colours of the fallback;
-* the prologue publishes `own:BACKGRND.CPS`, and the pack held no
-  picture of the members of the prologue under it: the animation of the
-  charge and the portraits of the heroes were served with the fallback.
+  too: the guard had the colours of the fallback.
 
 The census of the run of the keep has 673 draws and 61 pairs of a member
 and a key (the old one had 569 draws and 45 pairs).
 
-## The fix
+## The fix of the pack
 
 * the draw of the redraw is traced (`Screen::drawPackFigureGeometry`),
   so the census of the draws sees the palettes that the game publishes
@@ -75,18 +72,30 @@ no draw of the scene of the keep that the pack cannot serve: the door,
 the guard and the towers of the keep are drawn with the palette of the
 scene and with the palette of the guard.
 
-## The black screen of the prologue is a defect of its own
+## The black screen of the prologue: the copy of a page
 
 The prologue is the screen of the choice of the hero: the portraits are
 loaded on the page 2, the background on the page 4, the animation of the
 charge on the page 2, and the pages are composed into the page 0
 (`COPY: src 2 dst 0`) **before** the game publishes the palette of the
 screen.  The copy carries the colours of the palette that was in force
-at the copy (the black one), and the redraw of the figures paints the
-pages 2 and 4 again, not the page 0 that the game composed.  The
-prologue is black in the true colour path for that reason: the
-composition of the pages is made before the palette is published, and the
-true colour of the composition is not made again after the redraw.
+at the copy (the black one), and the true colour path repaints the
+composed page with the pictures of the pack when the palette is
+published.  The repaint needs two things for every pixel of the screen:
+the figure that wrote it and the place of the pixel in the picture of the
+figure.
+
+The copy of a page copied the colours, the mask of the figures and the
+figures, but it did not make the map of the places of the pixels when
+the page held no figure of the pack of its own — and the page that holds
+the composition of the scene holds none.  The map was empty, the
+repaint of the screen returned without doing anything, and the
+composition kept the colours of the black palette of the start of the
+game: the portrait of the virgin, the title of the game and the screen of
+the choice of the hero were black.
+
+The copy makes the map now (`Screen::copyTrueColour`), and the screens
+that the game composes out of other pages are in colour.
 
 The magenta of the palette is not the reason: `CHARGEN.WSA`,
 `CHAR.CPS` and `FACE05.SHP` use no slot that `BACKGRND.CPS` leaves
@@ -95,7 +104,7 @@ all.  The door (`KEEPDOOR.SHP`) and the guard (`GUARD.SHP`) do use
 them, and their fallback is magenta — that is the magenta that the wave
 W34 made transparent.
 
-## The recipe
+## The recipe of the census
 
     LOL_CENSUS=1 build100/bin/lolcore --path=. --lang=en \
         --input=docs/port/playthrough/level1_click.txt \
