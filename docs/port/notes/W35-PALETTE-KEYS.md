@@ -118,3 +118,21 @@ W34 made transparent.
 The run of the census uses the pack (no `--no-pack`): the figures of the
 screen are drawn again when the game publishes a palette, and the census
 must see that draw.
+
+## The acceptance of the wave
+
+The run of the census of the keep (9000 frames, the true colour path):
+
+* the census of the draws finds 673 draws, and the pack serves every one
+  of them: no draw of the scene of the keep falls back on the fallback of
+  the pack;
+* the door of the keep has a picture under the three palettes of the
+  scene (`KEEP|own:PLAYFLD.CPS`, `cleared|own:PLAYFLD.CPS` and
+  `own:GUARD.WSA|own:PLAYFLD.CPS`), and the guard and the towers of the
+  keep have them too;
+* the screen of the choice of the hero is in colour (107 colours, the
+  portraits and the wall of the keep), and the title of the game is in
+  colour (115 colours);
+* the scene of the keep is in colour (116 colours), the door is on the
+  screen (the dark opening at the top of the keep), and the guard is in
+  his colours (122 colours).
