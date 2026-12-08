@@ -159,12 +159,3 @@ as the landscape of ScummVM 2026.1.0.
   page is made before the publication of the key of the palette, so the
   page that is on the screen keeps the picture of the old key until the
   next copy of the page.
-
-The wave W38: the delta of a frame of a WSA is the difference between the
-picture of the frame and the picture that was under the frame.  The port
-wrote the delta over the page as it was, so the logo of the prologue came
-out grey with purple specks instead of gold.  The proof: the delta of
-the first frame of SUNRISE.WSA, XORed over the landscape of SUNRISE.CPS,
-gives the logo of the original game (the difference from the reference of
-ScummVM 2026.1.0 is 13.8 per channel over the pixels of the logo, against
-69.2 for the delta written as it is).

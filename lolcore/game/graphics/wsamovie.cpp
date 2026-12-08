@@ -195,15 +195,7 @@ void WSAMovie_v1::displayFrame(int frameNum, int pageNum, int x, int y, uint16 f
 	// the picture of the frame before, and the XOR is only for the movies
 	// that carry the flag (WSAMovie_v1::displayFrame,
 	// WSAMovie_v1::processFrame).
-	//
-	// The wave W38: the delta of a movie that is drawn into the page is
-	// the difference between the picture of the frame and the picture that
-	// was under the frame (the landscape of the scene): it is XORed over
-	// the page.  The delta of a movie that is decoded off-screen is the
-	// picture of the frame itself (the buffer of the off-screen is empty),
-	// and it is written over the buffer as it is - except for the movies
-	// that carry the flag of the XOR.
-	const bool noXor = (_flags & WF_OFFSCREEN_DECODE) ? ((_flags & WF_XOR) == 0) : false;
+	const bool noXor = (_flags & WF_XOR) == 0;
 
 	if (_currentFrame == _numFrames) {
 		if (!(_flags & WF_NO_FIRST_FRAME)) {
@@ -282,8 +274,7 @@ void WSAMovie_v1::processFrame(int frameNum, uint8 *dst) {
 	assert(frameNum <= _numFrames);
 	const uint8 *src = _frameData + _frameOffsTable[frameNum];
 	Screen::decodeFrame4(src, _deltaBuffer, _deltaBufferSize);
-	// The wave W38: the note of the flag of the XOR is in displayFrame.
-	const bool noXor = (_flags & WF_OFFSCREEN_DECODE) ? ((_flags & WF_XOR) == 0) : false;
+	const bool noXor = (_flags & WF_XOR) == 0;
 	if (_flags & WF_OFFSCREEN_DECODE)
 		Screen::decodeFrameDelta(dst, _deltaBuffer, noXor);
 	else
@@ -485,13 +476,6 @@ int WSAMovie_v2::open(const char *filename, int unk1, Palette *palBuf) {
 			if (!(unk1 & 2))
 				_flags |= WF_OFFSCREEN_DECODE;
 			_currentFrame = _numFrames;
-			// The wave W38: the picture of a movie that is drawn into the
-			// page is the delta of the frame XORed over the page, and the
-			// pack holds the delta of the frame alone.  The true colour
-			// takes the figure of the pack, and the figure of the pack is
-			// the picture of the delta: the movie of such a kind is still
-			// taken out of the pack, until the composition of the true
-			// colour takes the page (the next step of the wave W38).
 			_packOnly = true;
 
 			// The palette of the member: the file of the original game
