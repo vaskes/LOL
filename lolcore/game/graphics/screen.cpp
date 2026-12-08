@@ -1575,6 +1575,58 @@ void Screen::copyTrueColour(int srcPage, int dstPage, int x1, int y1, int x2, in
 // because the fade of the frame uses it before it is defined.
 static inline uint8 mixChannel(int src, int tgt, int num, int den);
 
+// The table of the colours of the game: the colour of every entry of the
+// palette of the game.  The table holds the colours in 6 bits, the way
+// the palette of the screen holds them: the expansion of the port is
+// (v * 0xFF) / 0x3F, and the colours are baked in 8 bits.
+static std::vector<uint8> colourTableOf(const lol::JSONValue *colours) {
+	std::vector<uint8> table(768, 0);
+	if (!colours || !colours->isArray())
+		return table;
+
+	const int numColours = 256;
+	int index = 0;
+	for (const auto &item : colours->items()) {
+		if (index >= numColours)
+			break;
+
+		if (!item || !item->isArray() || item->items().size() < 3)
+			continue;
+
+		const std::vector<std::unique_ptr<lol::JSONValue>> &parts = item->items();
+
+		table[index * 3 + 0] = (uint8)(((uint32)parts[0]->asNumber() * 0x3F + 127) / 0xFF);
+		table[index * 3 + 1] = (uint8)(((uint32)parts[1]->asNumber() * 0x3F + 127) / 0xFF);
+		table[index * 3 + 2] = (uint8)(((uint32)parts[2]->asNumber() * 0x3F + 127) / 0xFF);
+		index++;
+	}
+
+	return table;
+}
+
+void Screen::setColourTableForKey() {
+	// The table of the colours of the game is the table of the key of the
+	// palette that is in force: the primitives of the game (the text of
+	// the dialogue, the logo of the title screen) are drawn with the
+	// colours of the palette of the screen.
+	if (_tcTables.empty()) {
+		if (!_tcTableDefault.empty())
+			_tcTable = _tcTableDefault;
+		return;
+	}
+
+	std::map<std::string, std::vector<uint8>>::const_iterator it = _tcTables.find(_paletteKey);
+	if (it != _tcTables.end()) {
+		_tcTable = it->second;
+		return;
+	}
+
+	// The key that is in force is not known: the table of the default key
+	// is the table of the runtime.
+	if (!_tcTableDefault.empty())
+		_tcTable = _tcTableDefault;
+}
+
 const uint8 *Screen::primitiveColours() const {
 	// The table of the colours of the game: the palette of the screen is
 	// the table, and the table holds the colours of the game in 6 bits.
@@ -1672,6 +1724,11 @@ void Screen::publishPaletteKey() {
 	_paletteKeyPrev = _paletteKey;
 	_paletteKey = target;
 	_paletteKeyUpper = _paletteKeyUpperPending;
+
+	// The table of the colours of the game follows the key of the palette
+	// that is in force: the primitives of the game are drawn with the
+	// colours of that palette.
+	setColourTableForKey();
 	_paletteKeyPending.clear();
 	_paletteKeyUpperPending = _paletteKeyUpper;
 
@@ -1759,10 +1816,22 @@ void Screen::recolourScreen() {
 	// Every pixel of the screen knows the figure that wrote it and the
 	// place of the pixel in the picture of the figure: the colour of the
 	// pixel is the colour of that place of the picture of the figure.
+	//
+	// The pages of the screen share their buffers (the page 0 and the page
+	// 1 are the same buffer), and every buffer holds its own copy of the
+	// figures of the pack: the copy of a page is a copy of the figures
+	// too.  The colours of every buffer must be brought back to the
+	// pictures of the key that is in force, or the copy of a page that is
+	// made after the change of the key brings the colours of the old key
+	// back to the screen.
 	if (!_trueColour)
 		return;
 
-	const int buffer = _pageMapping[0];
+	for (int buffer = 0; buffer < SCREEN_PAGE_NUM; buffer += 2)
+		recolourBuffer(buffer);
+}
+
+void Screen::recolourBuffer(int buffer) {
 	const std::vector<uint8> &mask = _tcMask[buffer];
 	const std::vector<int> &writers = _tcWriter[buffer];
 	const std::vector<uint32> &srcs = _tcSrc[buffer];
@@ -1921,39 +1990,32 @@ bool Screen::loadPrimitives(const std::string &path, std::string *error) {
 	}
 
 	// The wave W34: the table of the colours of the game is not the
-	// palette of the screen: the game of 1994 changes the palette of the
-	// screen (the fade to the black, the ramp of the text of the
+	// palette of the screen: the game of 1994 changes the palette of
+	// the screen (the fade to the black, the ramp of the text of the
 	// dialogue), and the table must not change with it.
-	std::vector<uint8> table(768, 0);
-	uint8 *dst = table.data();
-	const int numColours = 256;
-	for (int i = 0; i < numColours; i++) {
-		dst[i * 3 + 0] = 0;
-		dst[i * 3 + 1] = 0;
-		dst[i * 3 + 2] = 0;
-	}
+	//
+	// The table of every key of the palette is baked: the primitives of
+	// the game (the text of the dialogue, the logo of the title screen)
+	// are drawn with the colours of the palette that is in force, and the
+	// palette of the screen changes during the game.  The runtime takes
+	// the table of the key that is in force.
+	_tcTables.clear();
+	const lol::JSONValue *tables = document->member("colours_by_key");
+	if (tables && tables->isObject()) {
+		for (const auto &entry : tables->members()) {
+			if (!entry.second || !entry.second->isArray())
+				continue;
 
-	int index = 0;
-	for (const auto &item : colours->items()) {
-		if (index >= numColours)
-			break;
-
-		if (!item || !item->isArray() || item->items().size() < 3)
-			continue;
-
-		const std::vector<std::unique_ptr<lol::JSONValue>> &parts = item->items();
-
-		// The table holds the colours of the game in 6 bits, the way the
-		// palette of the screen holds them: the expansion of the port is
-		// (v * 0xFF) / 0x3F, and the colours are baked in 8 bits.
-		dst[index * 3 + 0] = (uint8)(((uint32)parts[0]->asNumber() * 0x3F + 127) / 0xFF);
-		dst[index * 3 + 1] = (uint8)(((uint32)parts[1]->asNumber() * 0x3F + 127) / 0xFF);
-		dst[index * 3 + 2] = (uint8)(((uint32)parts[2]->asNumber() * 0x3F + 127) / 0xFF);
-		index++;
+			const std::vector<uint8> table = colourTableOf(entry.second.get());
+			if (!table.empty())
+				_tcTables[entry.first] = table;
+		}
 	}
 
 	// The table of the colours of the game is the table of the runtime.
-	_tcTable = table;
+	_tcTableDefault = colourTableOf(colours);
+	_tcTable = _tcTableDefault;
+	setColourTableForKey();
 
 	// The fades: the biggest difference of the channels of the two
 	// palettes of every fade of the game.
@@ -1967,8 +2029,8 @@ bool Screen::loadPrimitives(const std::string &path, std::string *error) {
 		}
 	}
 
-	fprintf(stderr, "PRIM: the table of the colours of the game is read: %d colours, %d fades\n",
-			index, (int)_fadeMaxDiff.size());
+	fprintf(stderr, "PRIM: the table of the colours of the game is read: %d colours, %d keys, %d fades\n",
+			(int)(_tcTableDefault.size() / 3), (int)_tcTables.size(), (int)_fadeMaxDiff.size());
 	return true;
 }
 
@@ -3137,6 +3199,11 @@ void Screen::fadePalette(const Palette &pal, int delay, const UpdateFunctor *upF
 	// The palette of the screen is the palette of the end of the fade.
 	_paletteKeyPrev = sourceKey;
 	_paletteKey = targetKey;
+
+	// The table of the colours of the game follows the key of the palette
+	// that is in force: the primitives of the game are drawn with the
+	// colours of that palette.
+	setColourTableForKey();
 	if (toBlack) {
 		// The fade to the black: the palette of the screen is the black
 		// one, and the upper half of it is the black one too.

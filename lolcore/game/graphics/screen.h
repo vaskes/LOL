@@ -976,6 +976,23 @@ public:
 	/** Draw the figures of the pack again with the picture of the new key. */
 	void redrawFigures();
 
+	/**
+	 * The colours of the figures of one buffer of the pages are brought
+	 * back to the pictures of the key of the palette that is in force.
+	 *
+	 * @param buffer  the number of the buffer (the pages 0 and 1 share
+	 *                the buffer 0, the pages 2 and 3 the buffer 2, ...)
+	 */
+	void recolourBuffer(int buffer);
+
+	/**
+	 * The table of the colours of the game follows the key of the palette
+	 * that is in force: the primitives of the game are drawn with the
+	 * colours of the palette of the screen, and the palette of the screen
+	 * changes during the game.
+	 */
+	void setColourTableForKey();
+
 	// The colours of the screen are the colours of the pictures of the
 	// figures that are in force now: every pixel of the screen knows the
 	// figure that wrote it and the place of the pixel in the picture of
@@ -1453,7 +1470,14 @@ protected:
 	// of the screen at the frame of the measurement.  The table is not
 	// the palette of the screen: the game of 1994 changes the palette
 	// of the screen, and the table must not change with it.
+	//
+	// The table of every key of the palette is baked: the primitives of
+	// the game (the text of the dialogue, the logo of the title screen)
+	// are drawn with the colours of the palette that is in force, and the
+	// palette of the screen changes during the game.
 	std::vector<uint8> _tcTable;
+	std::map<std::string, std::vector<uint8>> _tcTables;
+	std::vector<uint8> _tcTableDefault;
 
 	// The figures of the pack that the writers of the pixels name.
 	struct TcWriter {

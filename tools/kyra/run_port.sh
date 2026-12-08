@@ -61,7 +61,7 @@ if [ -f "$PACK_MANIFEST" ] && [ -f "$ROOT/$PACK_TOOL" ]; then
 	PACK_COMMIT=$(git -C "$ROOT" log -1 --format=%H -- "$PACK_TOOLS" 2>/dev/null)
 	if [ -n "$PACK_BUILT" ] && [ -n "$PACK_COMMIT" ] && [ "$PACK_BUILT" != "$PACK_COMMIT" ]; then
 		echo "run_port.sh: the pack of the PNGs is stale (the tool is $PACK_COMMIT, the pack was made by $PACK_BUILT): it is made again" >&2
-		if python3 "$ROOT/$PACK_TOOL" --pak-dir "$ROOT/game/_iso/DATA" --extra-pak-dir "$ROOT/game/_iso/DATA/ENG" --out "$ROOT/game/graphics/png" --primitives-out "$ROOT/port/data/primitives.json" --scene-map "$ROOT/tools/graphics/scene_map.tsv" --keys-from "$ROOT/docs/port/census/2026-12-07/palette-keys.tsv" --scene-keys-from "$ROOT/docs/port/census/2026-12-07/scene-keys.tsv"; then
+		if python3 "$ROOT/$PACK_TOOL" --pak-dir "$ROOT/game/_iso/DATA" --extra-pak-dir "$ROOT/game/_iso/DATA/ENG" --out "$ROOT/game/graphics/png" --primitives-out "$ROOT/port/data/primitives.json" --scene-map "$ROOT/tools/graphics/scene_map.tsv" --keys-from "$ROOT/docs/port/census/2026-12-07/palette-keys.tsv" --scene-keys-from "$ROOT/docs/port/census/2026-12-07/scene-keys.tsv" --primitives-key "$(cat "$ROOT/docs/port/census/2026-12-07/primitives-key.txt")"; then
 			echo "run_port.sh: the pack of the PNGs is made again" >&2
 		else
 			echo "run_port.sh: the pack of the PNGs could not be made again" >&2

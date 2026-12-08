@@ -581,11 +581,23 @@ def main(argv=None):
               file=sys.stderr)
 
     colours = palette_of_bytes(table_pal)
+
+    # The table of the colours of the game for every key of the palette:
+    # the primitives of the game (the text of the dialogue, the logo of
+    # the title screen) are drawn with the colours of the palette that is
+    # in force, and the palette of the screen changes during the game.
+    # The runtime takes the table of the key that is in force.
+    colours_by_key = {}
+    for key in key_names:
+        colours_by_key[key] = [[r, g, b] for r, g, b in
+                               palette_of_bytes(key_palette(palettes, key))]
+
     primitives = {
-        "version": 1,
+        "version": 2,
         "tool": TOOL_NAME,
         "tool_commit": tool_commit,
         "colours": [[r, g, b] for r, g, b in colours],
+        "colours_by_key": colours_by_key,
         "fades": fades,
     }
     directory = os.path.dirname(args.primitives_out)
