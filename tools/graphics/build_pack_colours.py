@@ -214,6 +214,35 @@ def fix_palette(colors, used):
             moved += len(earlier)
     return out, moved
 
+# The key colour of the tools of Westwood: the slots of a palette that the
+# picture does not use are filled with it.  A picture of the pack carries it
+# where the palette of the picture holds no colour of the pixel, and the
+# pixel is not a pixel of the figure there.
+KEY_COLOUR = (255, 0, 255)
+
+
+def drop_key_colour(rgba):
+    """The pixels of the key colour become transparent pixels.
+
+    A pixel whose colour is the key colour has no colour in the palette of
+    the picture: the palette of the member was not the palette of the draw,
+    and the slot of the pixel is a slot that the artists of 1994 left as the
+    key colour.  The pixel is dropped: the alpha is 0 and the colour is the
+    black of the index 0, so a draw that writes every pixel of a frame
+    (the plot 0 and the plot 1) writes the black of the index 0 there, and
+    a draw that skips the transparent pixels (the plot 4, the plot 5 and the
+    shapes) keeps the picture that was under the pixel.
+    """
+    out = bytearray(rgba)
+    key = bytes(KEY_COLOUR)
+    pos = out.find(key)
+    while pos != -1:
+        if pos % 4 == 0:
+            out[pos:pos + 4] = b"\x00\x00\x00\x00"
+        pos = out.find(key, pos + 1)
+    return bytes(out)
+
+
 def frame_rgba(pixels, width, height, palette):
     """The RGB of every pixel under the palette, the A is the mask."""
     rgba = bytearray(width * height * 4)
@@ -227,7 +256,7 @@ def frame_rgba(pixels, width, height, palette):
         rgba[o + 1] = g
         rgba[o + 2] = b
         rgba[o + 3] = 255
-    return bytes(rgba)
+    return drop_key_colour(rgba)
 
 
 def member_own_palette(raw):
@@ -278,7 +307,7 @@ def frame_rgba_full(pixels, width, height, palette):
         rgba[o + 1] = g
         rgba[o + 2] = b
         rgba[o + 3] = 255
-    return bytes(rgba)
+    return drop_key_colour(rgba)
 
 
 def decode_bitmap(raw):

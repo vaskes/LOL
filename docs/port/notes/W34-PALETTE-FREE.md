@@ -125,3 +125,34 @@ The gates of the wave:
   colours of the game and of the table of the fades;
 * tools/graphics/census_keys.py — the census of the keys of the palette
   that the draws of a run have seen.
+
+## The key colour of 1994 (8 December 2026)
+
+The palettes of the members of 1994 hold the key colour of the tools of
+Westwood (255, 0, 255) in the slots that the picture of the member does not
+use: the upper half of the palette of PIGGY.WSA (the slots 157..254), of
+BRIDGE.WSA (113..254), of TENT.WSA and of TENT2.WSA, the slots 192..195 of
+the palette of PLAYFLD.CPS, and the slots 51..63 and 118..127 of the palette
+of BACKGRND.CPS (the palette of the fallback of the pack).
+
+A picture of the pack is baked under the palette of its key, and the pixels
+whose slot is a slot of the key colour were carried as opaque magenta: 5808
+rows of the manifest, 5.9 million pixels. The oracle of 1994 (the 8 bit path
+of the port with the palettes of the game, --no-pack) draws no magenta at
+all: at the frame 1200 the pack path had 313 magenta pixels and the oracle
+none.
+
+drop_key_colour (tools/graphics/build_pack_colours.py) drops them now: the
+alpha of the pixel is 0 and its colour is the black of the index 0, so the
+plots that skip the transparent pixels (the shapes, the plot 4 and the plot 5
+of a WSA) keep the picture that was under the pixel, and the plots that write
+every pixel (the plot 0 and the plot 1 of a WSA, a bitmap of the game) write
+the black of the index 0. The runtime of the port is not changed.
+
+The canon is the same: the frame 8772 is 47cf613c8a59ed778e763698859b7484
+with the pack of the key colour and with the pack before it.
+
+The magenta that the port still draws is not in the pack: the text of the
+game is drawn with the table of the colours of the game
+(port/data/primitives.json), whose entries 192..195 are the key colour of
+the palette of the last key of the run.
