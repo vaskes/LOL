@@ -102,7 +102,9 @@ STEPS = [
         "args": ["--pak-dir", "{iso}", "--extra-pak-dir", "{extra}",
                  "--out", "{pack}", "--primitives-out", "{data}/primitives.json",
                  "--scene-map", "tools/graphics/scene_map.tsv",
-                 "--keys-from", "{keys}"],
+                 "--keys-from", "{keys}",
+                 "--primitives-key", "{primitives_key}",
+                 "--census-log", "{census_log}"],
         "assets": ["{data}/primitives.json"],
         "trees": ["{pack}"],
     },
@@ -535,6 +537,13 @@ def main(argv=None):
                              "files of the CD by default)")
     parser.add_argument("--keys", default="docs/port/census/2026-12-07/palette-keys.tsv",
                         help="the file of the keys of the palettes that the census of the draws has seen")
+    parser.add_argument("--primitives-key", default=None,
+                        help="the key of the palette of the screen at the end of the run: the table of the colours of the primitives is baked from it")
+    parser.add_argument("--primitives-key-file",
+                        default="docs/port/census/2026-12-07/primitives-key.txt",
+                        help="the file of that key (the first line of it)")
+    parser.add_argument("--census-log", default=None,
+                        help="the log of the run of the census: the last fade of it names the key of the palette of the screen")
     parser.add_argument("--palette-dir", default="docs/port/census/palettes",
                         help="the directory of the palettes")
     parser.add_argument("--data-dir", default="port/data",
@@ -566,6 +575,20 @@ def main(argv=None):
     # named by hand wins over the one of the tree.
     layer_dir = args.layer_dir or os.path.join(args.iso_dir, "ENG")
     extra_dir = args.extra_pak_dir or os.path.join(args.iso_dir, "ENG")
+
+    # The key of the palette of the screen at the end of the run: the table
+    # of the colours of the primitives is baked from it.  The file of the
+    # wave holds it, and the log of a run of the census names it too (the
+    # last fade of the run names the key the screen goes to).
+    primitives_key = args.primitives_key or ""
+    if not primitives_key and args.primitives_key_file and os.path.exists(args.primitives_key_file):
+        with open(args.primitives_key_file, "r") as handle:
+            for line in handle:
+                line = line.strip()
+                if line:
+                    primitives_key = line
+                    break
+    census_log = args.census_log or ""
     canonical = {"data": args.data_dir, "pack": args.pack_dir}
 
     if args.check:
@@ -597,6 +620,8 @@ def main(argv=None):
                 "layer": layer_dir,
                 "extra": extra_dir,
                 "keys": args.keys,
+                "primitives_key": primitives_key,
+                "census_log": census_log,
                 "palettes": args.palette_dir,
                 "data": os.path.join(work, "data"),
                 "pack": os.path.join(work, "png"),
@@ -613,6 +638,8 @@ def main(argv=None):
                 "layer": layer_dir,
                 "extra": extra_dir,
                 "keys": args.keys,
+                "primitives_key": primitives_key,
+                "census_log": census_log,
                 "palettes": args.palette_dir,
                 "data": os.path.join(work, "data"),
                 "pack": os.path.join(work, "png"),
@@ -624,6 +651,8 @@ def main(argv=None):
                 "layer": layer_dir,
                 "extra": extra_dir,
                 "keys": args.keys,
+                "primitives_key": primitives_key,
+                "census_log": census_log,
                 "palettes": args.palette_dir,
                 "data": args.data_dir,
                 "pack": args.pack_dir,

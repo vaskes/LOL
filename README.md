@@ -166,11 +166,16 @@ Two things in that recipe are not obvious:
   file of `--dump-progress` is the *journal* of the playthrough.
 
 The census gives the file of the keys of the palettes
-(docs/port/census/2026-12-07/palette-keys.tsv).  The kit carries this
+(`docs/port/census/2026-12-07/palette-keys.tsv`).  The kit carries this
 file of the census of the wave W34 as the default, so the step 4 of the
 recipe can run without the census; a census of your own run writes over
 it.
-(`docs/port/census/2026-12-07/palette-keys.tsv`).
+
+The kit carries the key of the palette of the screen at the end of the
+run as well (`docs/port/census/2026-12-07/primitives-key.txt`): the table
+of the colours of the primitives is baked from it.  The log of the run of
+the census names that key too (the last fade of the run names the key the
+screen goes to), and the pipeline takes it with `--census-log`.
 
 ### 3b. The map of the scenes (once)
 
@@ -196,7 +201,10 @@ tables of the game as JSON (`port/data/`).
 The census of the step 3 and the map of the step 3b are the inputs of this
 step: the keys of the palettes live in `docs/port/census/` and the map of
 the scenes in `tools/graphics/scene_map.tsv`, and the defaults of the
-pipeline point there.  The first step of the pipeline is the pack of the
+pipeline point there.  The key of the palette of the screen at the end of
+the run is the third input: the pipeline reads it from
+`docs/port/census/2026-12-07/primitives-key.txt`, or from the log of a run
+of the census with `--census-log`.  The first step of the pipeline is the pack of the
 colours: it bakes a picture of every member for every palette the member
 is drawn under, and it writes the table of the colours of the primitives of
 the game (`port/data/primitives.json`) — the port has no palette of its

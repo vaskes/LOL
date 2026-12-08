@@ -9,6 +9,7 @@ docs/port/census/*
 !docs/port/census/2026-12-07/
 docs/port/census/2026-12-07/*
 !docs/port/census/2026-12-07/palette-keys.tsv
+!docs/port/census/2026-12-07/primitives-key.txt
 docs/port/scripts
 
 # the tables of the game are made by the pipeline
