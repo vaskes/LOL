@@ -1,0 +1,131 @@
+#!/bin/bash
+# The build of a runnable tree of the port out of a copy of the game.
+#
+#   tools/build_from_iso.sh [ROOT] [DIR_WITH_THE_CD_IMAGE]
+#
+# ROOT is the tree of the port (by default the tree of this script).
+# DIR_WITH_THE_CD_IMAGE is the folder with the files of the CD image of 1994
+# (the folder DATA/ of the disc: the containers of the common layer and the
+# layer of the language).  It is optional when the copy of the game is
+# already in the tree (game/_iso/DATA).
+#
+# The steps of the script:
+#   1. the copy of the game is put in place (game/_iso/DATA);
+#   2. the tree of the source is made (source/data): the names of the files
+#      of the disc are in upper case, the layer of the language is read out
+#      of the path of a file, so the tree of the source is in lower case;
+#   3. the manifest of the members is built and the members are extracted
+#      (extracted/): the engine reads the game out of this tree;
+#   4. the scripts of the game are translated into Lua (docs/port/scripts);
+#   5. the tables of the engine are built (port/data/static-data-v2.json);
+#   6. the headless host is built (build100/bin/lolcore);
+#   7. the census of the draws is measured: the game is played, the palette
+#      under which every figure reaches the screen is written down, and the
+#      keys of the palettes are read out of the log of the run;
+#   8. the assets of the port are baked: the pack of the PNGs (the palette of
+#      every figure is baked into its picture) and the tables of the game.
+#
+# The sound of the game is not a part of the script: the renderers of the
+# music and the ROMs of the MT-32 are not a part of the kit (see the README
+# of the kit for the commands of the sound).
+set -u
+
+ROOT=${1:-$(cd "$(dirname "$0")/.." && pwd)}
+ISO=${2:-}
+cd "$ROOT" || exit 1
+
+fail() {
+    echo "build_from_iso.sh: $*" >&2
+    exit 1
+}
+
+step() {
+    echo
+    echo "=== $* ==="
+}
+
+JOBS=${JOBS:-$(nproc 2>/dev/null || echo 4)}
+
+step "1. the copy of the game"
+if [ -n "$ISO" ]; then
+    [ -d "$ISO" ] || fail "no such folder: $ISO"
+    mkdir -p game/_iso
+    cp -rn "$ISO"/. game/_iso/ 2>/dev/null || true
+    echo "the copy of the game: $ISO -> game/_iso"
+fi
+[ -d game/_iso/DATA ] || fail "there is no game/_iso/DATA: the files of the CD image are not in the tree"
+
+step "2. the tree of the source"
+python3 tools/make_source_tree.py --iso-dir game/_iso/DATA --out source/data || fail "the tree of the source failed"
+
+step "3. the manifest of the members and the extraction"
+# The tables of the decoder of the text of the game are read out of the
+# source of the engine of ScummVM (tools/decode_text.py): the source is not
+# a part of the kit, and the player gives it (SCUMMVM_SRC).
+if [ -n "${SCUMMVM_SRC:-}" ] && [ ! -e scummvm-2026.4.0 ]; then
+    ln -s "$SCUMMVM_SRC" scummvm-2026.4.0
+fi
+[ -f scummvm-2026.4.0/engines/kyra/engine/util.cpp ] || fail "the source of ScummVM 2026.4.0 is not in the tree: the tables of the decoder of the text are read out of it (put the source in the tree or give SCUMMVM_SRC)"
+if [ ! -f extracted/manifest.json ]; then
+    python3 tools/build_manifest.py || fail "the build of the manifest failed"
+fi
+CLASSES=$(python3 -c "import json;print(' '.join(sorted({r['class'] for r in json.load(open('extracted/manifest.json'))})))")
+if [ "$(cat extracted/.classes 2>/dev/null)" != "$CLASSES" ]; then
+    for cls in $CLASSES; do
+        python3 tools/extract.py "$cls" > /dev/null || fail "the extraction of the class $cls failed"
+    done
+    echo "$CLASSES" > extracted/.classes
+else
+    echo "the extraction is done already"
+fi
+echo "the tree of the game: $(du -sh extracted | cut -f1)"
+
+step "4. the scripts of the game"
+if [ ! -f docs/port/scripts/LEVEL1.INI.lua ]; then
+    python3 tools/script_lua.py --repo . --script ALL --out docs/port/scripts || fail "the translation of the scripts failed"
+fi
+echo "the scripts of the game: $(ls docs/port/scripts 2>/dev/null | wc -l) files"
+
+step "5. the tables of the engine"
+python3 tools/kyra/make_kyra_json.py \
+    --names docs/port/notes/table-names.json \
+    --out port/data/static-data-v2.json || fail "the build of the tables of the engine failed"
+echo "the tables of the engine: $(wc -c < port/data/static-data-v2.json) bytes"
+
+step "6. the headless host"
+make -f lolcore/Makefile BUILD=build100 -j"$JOBS" || fail "the build of the host failed"
+[ -x build100/bin/lolcore ] || fail "there is no build100/bin/lolcore"
+
+step "7. the census of the draws"
+if [ ! -f docs/port/census/palette-keys.tsv ]; then
+    rm -rf census-palettes
+    mkdir -p census-palettes
+    LOL_CENSUS=1 build100/bin/lolcore --path=. --lang=en --no-pack --virtual-clock \
+        --input=docs/port/playthrough/census.txt --quit-frames=20000 --quit-iterations=700000 \
+        --dump-palette=census-palettes/pal \
+        --dump-progress=census-journal.txt \
+        --trace-input > census.log 2>&1 || fail "the run of the census failed (see census.log)"
+    python3 tools/graphics/analyze_draw_census.py \
+        --log census.log --palette-dir census-palettes \
+        --pak-dir game/_iso/DATA --journal census-journal.txt \
+        --out docs/port/census || fail "the census of the draws failed"
+    # the census of the pack: the keys of the scenes are added to the keys of
+    # the draws, and the file of the keys (one key per member) is written.
+    python3 tools/graphics/pack_keys.py \
+        --census docs/port/census --scenes tools/graphics/pack_scenes.tsv \
+        --out docs/port/census || fail "the census of the pack failed"
+    python3 tools/graphics/palette_keys.py \
+        --census docs/port/census --out docs/port/census/palette-keys.tsv \
+        || fail "the keys of the palettes failed"
+fi
+echo "the keys of the palettes: $(grep -c '' docs/port/census/palette-keys.tsv) rows"
+echo "the palettes of the host: $(ls docs/port/census/palettes | wc -l) files"
+
+step "8. the assets of the port"
+python3 tools/build_port_assets.py --iso-dir game/_iso/DATA \
+    --extra-pak-dir extracted/data/eng || fail "the pipeline of the assets failed"
+echo "the pack of the PNGs: $(grep -c '' game/graphics/png/manifest.tsv) rows of the manifest"
+
+echo
+echo "the tree is ready:"
+echo "  build100/bin/lolcore --path=. --lang=en --interactive --window=800x600"

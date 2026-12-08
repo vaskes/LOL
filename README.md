@@ -128,6 +128,29 @@ so on.  The tools walk that tree, so nothing else has to be arranged.
 
 ### 2. The build
 
+The whole build of a runnable tree out of your copy of the CD is one
+command:
+
+    tools/build_from_iso.sh . /path/to/the/files/of/the/CD
+
+It does the steps 3 to 7 of this file in one go: the tree of the source of
+the game (the names of the files of the disc are in upper case, the layer of
+the language is read out of the path of a file, so the tree of the source is
+in lower case), the manifest of the members and the extraction of them, the
+translation of the scripts of the game into Lua, the tables of the engine,
+the headless host, the census of the draws with the keys of the palettes,
+and the pack of the PNGs.
+
+Two things are not a part of the kit, and the player gives them:
+
+* the copy of the game: the folder `DATA/` of the disc (the argument of the
+  script) or the tree `game/_iso/DATA` of the tree;
+* the source of ScummVM 2026.4.0: the tables of the decoder of the text of
+  the game are read out of the engine of it (`tools/decode_text.py`).  Put
+  the source in the tree, or give the path in the variable `SCUMMVM_SRC`.
+
+The steps below are the same steps, one by one.
+
 The headless host:
 
     make -f lolcore/Makefile BUILD=build100
@@ -160,6 +183,13 @@ the census reads them.
         --pak-dir game/_iso/DATA --journal census-journal.txt \
         --out docs/port/census
 
+    python3 tools/graphics/pack_keys.py \
+        --census docs/port/census --scenes tools/graphics/pack_scenes.tsv \
+        --out docs/port/census
+
+    python3 tools/graphics/palette_keys.py \
+        --census docs/port/census --out docs/port/census/palette-keys.tsv
+
 Three things in that recipe are not obvious:
 
 * **`LOL_CENSUS=1`** — without it the log of the run does not talk about
@@ -174,7 +204,9 @@ Three things in that recipe are not obvious:
   looks for the dumps named `pal.NNN` in the directory of `--palette-dir`.
 
 The census gives the file of the keys (`docs/port/census/palette-keys.tsv`)
-and the palettes of the host.
+and the palettes of the host: the first tool writes the census of the draws,
+the second one adds the keys of the screens of the acceptance to it, and the
+third one writes the file of the keys (one key per member).
 
 The census is only as complete as the playthrough that made it: a member
 that was never drawn is never measured.  The scenarios of

@@ -1,0 +1,51 @@
+# The scenario of the census of the draws.
+#
+# It is the playthrough to the first level (docs/port/playthrough/level1.txt)
+# with one change: the intro of the game is not skipped.  The intro is the
+# part of the game in which the palettes of the prologue are published, and
+# the figures of the prologue (the logo of Westwood, the sun that rises) are
+# drawn under them: without the intro the census has no key for them, and
+# the pack of the PNGs bakes them under the palette of the default scene.
+#
+# The first wait is long enough for the whole intro: the events of a script
+# are placed at the iterations of the engine, and the intro is played before
+# the title screen.  The rest of the scenario is the scenario of the first
+# level: the title of the game is skipped with a click, the menu is picked,
+# the hero is chosen and the level is entered.
+#
+# The format: one event per line, '#' starts a comment.  See the file of the
+# playthrough of the first level for the format.
+
+# The title of the game is skipped with a click, the way a player does it.
+# The click lands on the title screen, it does not choose anything.
+wait 500000
+mouse move 170 31
+mouse down
+mouse up
+
+# The title menu. The first item of the menu is the text at
+# x=152..195, y=144..151, so the click that picks it is (170,147).
+wait 12000
+mouse move 170 147
+mouse down
+mouse up
+
+# The choice of the hero: Conrad is the fourth preview, x=271..302,
+# y=127..158, so the click that picks him is (287,142).
+wait 6000
+mouse move 287 142
+mouse down
+mouse up
+
+# The info of the hero: the left button accepts, x=88..128, y=180..194,
+# so the click that accepts is (100,187).
+wait 6000
+mouse move 100 187
+mouse down
+mouse up
+
+# The dialogue of the level: the space stops the speech, so the game does
+# not wait for the voice to end.
+wait 900
+key 32
+wait 40000

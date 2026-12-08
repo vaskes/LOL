@@ -62,8 +62,14 @@ def sha256_file(path):
 def iso_record():
     """ISO: whole disk image. LFS-smudged to real bytes; extraction is
     in-place (a disk image is not an archive to unpack; one asset = one file
-    = the .ISO itself, living at its source path)."""
+    = the .ISO itself, living at its source path).
+
+    The copy of the game may be given unpacked (the folder DATA/ of the disc
+    is enough for the pipeline): the record of the image of the disc is then
+    not a part of the manifest."""
     path = ISO_PATH
+    if not os.path.exists(path):
+        return None
     size = os.path.getsize(path)
     return {
         "source_path": os.path.relpath(ISO_PATH, REPO).replace(os.sep, "/"),
@@ -133,7 +139,9 @@ def main():
                     rec["text_output_path"] = f"extracted/text/{layer}.json"
                 records.append(rec)
 
-    records.append(iso_record())
+    record = iso_record()
+    if record is not None:
+        records.append(record)
 
     # pass 2: hash pak member blocks
     by_pak = {}
