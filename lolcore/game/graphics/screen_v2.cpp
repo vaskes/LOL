@@ -499,6 +499,19 @@ void Screen_v2::checkedPageUpdate(int srcPage, int dstPage) {
 
 	if (updated)
 		addDirtyRect(0, 0, 320, 200);
+
+	// The pack of the PNGs: the figures of the pack that the source page
+	// holds go with the copy of the page of the indices.  The
+	// cinematics of the intro and of the prologue are drawn into the page
+	// 8 and shown by the copy of it into the page of the screen: without
+	// the figures of the pack the cinematics are the black of the palette
+	// of the screen.
+	if (_trueColour) {
+		bool moved = copyTrueColourFigures(srcPage, dstPage);
+		moved = copyTrueColourFigures(srcPage, 0) || moved;
+		if (moved)
+			addDirtyRect(0, 0, 320, 200);
+	}
 }
 
 } // End of namespace Kyra

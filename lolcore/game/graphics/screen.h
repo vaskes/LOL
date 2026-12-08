@@ -720,6 +720,22 @@ public:
 	                     int w, int h, bool transparent);
 
 	/**
+	 * Copy the figures of the pack of the source page into the
+	 * destination page.
+	 *
+	 * The figures of the pack are the pixels of the screen: a page that
+	 * is copied into another page takes the figures of the pack it holds
+	 * with it.  The pixels that the two pages hold alike are left alone,
+	 * and the pixels that the source page holds no figure of the pack in
+	 * take the figure of the destination page away.
+	 *
+	 * @param srcPage the page the figures come from
+	 * @param dstPage the page the figures go to
+	 * @return true when a figure of the pack moved
+	 */
+	bool copyTrueColourFigures(int srcPage, int dstPage);
+
+	/**
 	 * Forget the figures of the pack that a page holds.
 	 *
 	 * The page is cleared, so the figures that were on it are gone with
@@ -1510,6 +1526,14 @@ protected:
 	// of the screen.  The port holds no colour of a palette anywhere.
 	std::string _paletteKey;
 	std::string _paletteKeyPrev;
+
+	// The key of the palette of the scene: the key that was in force
+	// when the game faded the screen to the black.  The fade to the
+	// black is not the end of the scene: the figures of the scene come
+	// back with the key of the scene when the screen comes back from
+	// the black.
+	std::string _paletteKeyScene;
+	std::string _paletteKeySceneUpper;
 
 	// The key of the palette that was loaded and is not published yet:
 	// the palette of the screen is published at the start of the fade,

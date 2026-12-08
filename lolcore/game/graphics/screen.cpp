@@ -1412,6 +1412,79 @@ void Screen::clearTrueColour(int pageNum) {
 	std::fill(_tcSrc[buffer].begin(), _tcSrc[buffer].end(), 0xFFFFFFFF);
 }
 
+bool Screen::copyTrueColourFigures(int srcPage, int dstPage) {
+	// The figures of the pack are the pixels of the screen: a page that
+	// is copied into another page takes the figures of the pack it holds
+	// with it.
+	if (!_trueColour)
+		return false;
+
+	if (srcPage < 0 || srcPage >= SCREEN_PAGE_NUM || dstPage < 0 || dstPage >= SCREEN_PAGE_NUM)
+		return false;
+
+	const int srcBuffer = _pageMapping[srcPage];
+	const int dstBuffer = _pageMapping[dstPage];
+	const std::vector<uint8> &srcPixels = _tcPixels[srcBuffer];
+	const std::vector<uint8> &srcMask = _tcMask[srcBuffer];
+	const std::vector<int> &srcWriters = _tcWriter[srcBuffer];
+	const std::vector<uint32> &srcSrcs = _tcSrc[srcBuffer];
+	std::vector<uint8> &dstPixels = _tcPixels[dstBuffer];
+	std::vector<uint8> &dstMask = _tcMask[dstBuffer];
+	std::vector<int> &dstWriters = _tcWriter[dstBuffer];
+	std::vector<uint32> &dstSrcs = _tcSrc[dstBuffer];
+	if (srcMask.empty())
+		return false;
+
+	// The frame of the destination may be empty: the page that holds
+	// the memory of the scroll of the scene holds no figure of the pack,
+	// and its frame is made when the scroll writes into it.
+	if (dstMask.empty()) {
+		dstPixels.assign(trueColourCells() * 4, 0);
+		dstMask.assign(trueColourCells(), 0);
+		dstWriters.assign(trueColourCells(), -1);
+		dstSrcs.assign(trueColourCells(), 0xFFFFFFFF);
+	}
+
+	bool moved = false;
+	const size_t cells = (size_t)SCREEN_W * _screenHeight;
+	for (size_t i = 0; i < cells; i++) {
+		if (i >= srcMask.size() || i >= dstMask.size())
+			break;
+
+		const bool srcHas = srcMask[i] != 0;
+		const bool dstHas = dstMask[i] != 0;
+		bool same = (srcHas == dstHas);
+		if (same && srcHas) {
+			same = srcPixels.size() >= (i + 1) * 4 && dstPixels.size() >= (i + 1) * 4 &&
+			       memcmp(&srcPixels[i * 4], &dstPixels[i * 4], 4) == 0;
+		}
+		if (same)
+			continue;
+
+		moved = true;
+		if (srcHas) {
+			if (srcPixels.size() >= (i + 1) * 4 && dstPixels.size() >= (i + 1) * 4)
+				memcpy(&dstPixels[i * 4], &srcPixels[i * 4], 4);
+			dstMask[i] = srcMask[i];
+			if (!srcWriters.empty() && !dstWriters.empty() &&
+			    (int)srcWriters.size() > (int)i && (int)dstWriters.size() > (int)i)
+				dstWriters[i] = srcWriters[i];
+			if (!srcSrcs.empty() && !dstSrcs.empty() &&
+			    (int)srcSrcs.size() > (int)i && (int)dstSrcs.size() > (int)i)
+				dstSrcs[i] = srcSrcs[i];
+		} else {
+			// The source page holds no figure of the pack here: the
+			// figure that the destination held is gone.
+			dstMask[i] = 0;
+			if (!dstWriters.empty() && (int)dstWriters.size() > (int)i)
+				dstWriters[i] = -1;
+			if (!dstSrcs.empty() && (int)dstSrcs.size() > (int)i)
+				dstSrcs[i] = 0xFFFFFFFF;
+		}
+	}
+
+	return moved;
+}
 void Screen::copyTrueColour(int srcPage, int dstPage, int x1, int y1, int x2, int y2,
                             int w, int h, bool transparent) {
 	if (!_trueColour)
@@ -2967,10 +3040,28 @@ void Screen::fadePalette(const Palette &pal, int delay, const UpdateFunctor *upF
 	// game of 1994 draws the screen with the palette it publishes.
 	const bool toBlack = (_tcFadeMode == 2);
 	const std::string sourceKey = _paletteKey;
-	const std::string targetKey = toBlack
-	                              ? composePaletteKey("boot", "boot")
-	                              : (_paletteKeyPending.empty() ? _paletteKey
-	                                                           : _paletteKeyPending);
+	const std::string blackKey = composePaletteKey("boot", "boot");
+	// The key of the screen at the end of the fade: the black one when
+	// the fade goes to the black, the key that the game has loaded when
+	// there is one, and the key of the scene when the screen comes back
+	// from the black.  The fade to the black is not the end of the scene,
+	// and the figures of the scene come back with the key of the scene.
+	bool sceneRestored = false;
+	std::string targetKey;
+	if (toBlack) {
+		targetKey = blackKey;
+		if (_paletteKey != blackKey) {
+			_paletteKeyScene = _paletteKey;
+			_paletteKeySceneUpper = _paletteKeyUpper;
+		}
+	} else if (!_paletteKeyPending.empty()) {
+		targetKey = _paletteKeyPending;
+	} else if (_paletteKey == blackKey && !_paletteKeyScene.empty()) {
+		targetKey = _paletteKeyScene;
+		sceneRestored = true;
+	} else {
+		targetKey = _paletteKey;
+	}
 
 	// The frame of the start of the fade: the colours of the frame before
 	// the palette of the screen changed are the colours the fade starts
@@ -2986,6 +3077,10 @@ void Screen::fadePalette(const Palette &pal, int delay, const UpdateFunctor *upF
 		_paletteKeyUpper = "boot";
 	} else if (!_paletteKeyPending.empty()) {
 		_paletteKeyUpper = _paletteKeyUpperPending;
+	} else if (sceneRestored) {
+		// The scene comes back from the black: the upper half of the
+		// palette of the screen is the one of the scene.
+		_paletteKeyUpper = _paletteKeySceneUpper;
 	}
 	_paletteKeyPending.clear();
 	_paletteKeyUpperPending = _paletteKeyUpper;
