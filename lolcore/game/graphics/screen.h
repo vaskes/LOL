@@ -589,13 +589,6 @@ public:
 	bool loadPack(const std::string &manifestPath, std::string *error = nullptr);
 
 	/**
-	 * Read the palettes the pack was baked with: a picture of the pack holds
-	 * the colour of its pixels, and the runtime turns the colour back into
-	 * the index of the palette of the screen with them.
-	 */
-	bool loadPackPalettes(const std::string &path, std::string *error = nullptr);
-
-	/**
 	 * Put one frame of the pack on the surface of the host.
 	 *
 	 * @param member  the name of the member of the game
@@ -646,7 +639,8 @@ public:
 	                    bool skipTransparent = false,
 	                    const char **why = nullptr,
                     int plotFunc = 0, const uint8 *unkPtr1 = nullptr,
-                    const uint8 *unkPtr2 = nullptr);
+                    const uint8 *unkPtr2 = nullptr,
+	                    int srcX = 0, int srcY = 0);
 
 	/**
 	 * The geometry of the draw of 1994, for a figure of the pack that the
@@ -746,6 +740,22 @@ public:
 	 * @param w, h     the size of the rectangle
 	 */
 	void clearTrueColourRect(int pageNum, int x, int y, int w, int h);
+
+	/**
+	 * The grid of the game: the checkerboard of a colour of the table of the
+	 * colours of the game, over a rectangle of a page.
+	 *
+	 * The grid of 1994 is drawn into the page of the indices; the true
+	 * colour path draws it into the frame of the page as well, so that the
+	 * frame and the page are the same picture.  The grid is remembered, so
+	 * that it is drawn again when the key of the palette changes.
+	 *
+	 * @param pageNum  the page of the screen
+	 * @param x, y     the place of the rectangle on the page
+	 * @param w, h     the size of the rectangle
+	 * @param col      the entry of the table of the colours of the game
+	 */
+	void drawTrueColourGrid(int pageNum, int x, int y, int w, int h, int col);
 
 	/**
 	 * The number of the cells of the true colour frame of a page.
@@ -858,7 +868,101 @@ public:
 	 * @param frame   the number of the frame inside the member
 	 * @return the member of the pack, or null when the figure is not there
 	 */
-	const lol::PackEntry *findPackFigure(const std::string &member, uint32 frame) const;
+	const lol::PackEntry *findPackFigure(const std::string &member, uint32 frame,
+	                                      const std::string &paletteKey) const;
+
+	/**
+	 * Put a bitmap of the game (a CPS) on the frame of the true colour path
+	 * of a page.
+	 *
+	 * @param member  the name of the member of the game
+	 * @param dstPage  the page the bitmap is put on
+	 * @param why      the reason why the bitmap was not drawn, when there is one
+	 * @return true when the bitmap was drawn
+	 */
+	bool drawPackBitmap(const std::string &member, int dstPage, const char **why);
+
+	/**
+	 * The key of the palette that is in force: the name of the picture of the
+	 * pack that the figures of the game are drawn with.  The port holds no
+	 * colour of a palette anywhere: the key is a name and nothing else.
+	 *
+	 * @param key  the name of the palette of the game, or "own:MEMBER"
+	 */
+	void setPaletteKey(const std::string &key);
+
+	/**
+	 * The lower half of the palette of the screen comes from the source of
+	 * the key, and the upper half of the palette of the screen does not
+	 * change: the game of 1994 loads the palette of a scene (the .VCN of
+	 * the level) into the lower half of the palette of the game, and the
+	 * upper half of the palette of the game is the one that was there.
+	 */
+	void setPaletteKeyLower(const std::string &key);
+
+	/**
+	 * The lower half of the palette of the game (the table of the colours
+	 * of the game) comes from the source of the key: the .VCN of the level
+	 * is loaded into the lower half of the palette of the game, and the
+	 * upper half of the palette of the game is the one that was there.
+	 */
+	void setPaletteKeyTableLower(const std::string &key);
+
+	/**
+	 * The name of the key of a picture of the pack: the source of the
+	 * lower half of the palette of the screen and the source of the upper
+	 * half of it.
+	 */
+	static std::string composePaletteKey(const std::string &lower, const std::string &upper);
+
+	/**
+	 * Publish the key of the palette that was loaded: the palette of the
+	 * screen is the palette of the key, and the figures of the pack are
+	 * drawn again with the picture that was baked with it.
+	 */
+	void publishPaletteKey();
+
+	/**
+	 * The fade to the black: the frame of the screen is mixed with the
+	 * black, and the palette of the screen after the fade is the black
+	 * one.  The game of 1994 fades to the black with the palette of the
+	 * slot 1 (the palette that was cleared before the fade).
+	 *
+	 * @param delay  the delay of the fade
+	 * @param upFunc the function that is called at every step of the fade
+	 */
+	void fadeToBlackPalette(int delay, const UpdateFunctor *upFunc = 0);
+
+	/** The frame of the screen as it is before the key of the palette changes. */
+	void snapshotFrame();
+
+	/** Draw the figures of the pack again with the picture of the new key. */
+	void redrawFigures();
+
+	// The colours of the screen are the colours of the pictures of the
+	// figures that are in force now: every pixel of the screen knows the
+	// figure that wrote it and the place of the pixel in the picture of
+	// the figure.
+	void recolourScreen();
+
+	/** The size of the fade of the game: the biggest difference of the
+	 * channels of the two palettes of the fade. */
+	int fadeMaxDiff() const;
+
+	/**
+	 * Read the table of the colours of the game and the table of the fades.
+	 *
+	 * @param path  the path of the table
+	 * @param error the reason of the failure, when there is one
+	 * @return true when the table was read
+	 */
+	bool loadPrimitives(const std::string &path, std::string *error = nullptr);
+
+	/** The table of the colours of the game: the colour of every entry. */
+	const uint8 *primitiveColours() const;
+
+	/** One channel of one entry of the table of the colours of the game. */
+	uint8 primitiveColour(int index, int channel) const;
 
 	/**
 	 * True when the pack holds the copy of the member that the engine reads.
@@ -1048,6 +1152,15 @@ public:
 	// the palette goes to the host: this is the publication N
 	void publishPalette(const uint8 *colors, int start, int count);
 	int palettePubIndex() const { return _palettePubIndex; }
+
+	// The digests of the palettes of the screen and of the scene (in the 8
+	// bit form the host gets).  The census of the draws names the scene of
+	// a figure by the digest of the palette of the scene: the palette of a
+	// scene is the palette of the bitmap of the scene, and the bitmap of
+	// the game carries that palette in its own file.
+	uint32 scenePaletteHash() const;
+	uint32 screenPaletteHash() const;
+	uint32 effectivePaletteHash() const;
 
 	// mouse handling
 	void hideMouse();
@@ -1276,6 +1389,26 @@ protected:
 	std::vector<uint8> _tcMask[SCREEN_PAGE_NUM];
 	std::vector<int> _tcWriter[SCREEN_PAGE_NUM];
 	std::vector<std::string> _tcWriterNames;
+
+	// The source of every pixel of the true colour frame: the place of
+	// the pixel in the picture of the figure that wrote it.  The picture
+	// of the figure is fetched again when the palette of the screen
+	// changes, and the colour of the pixel is the colour of the pixel of
+	// the picture that is in force now.
+	std::vector<uint32> _tcSrc[SCREEN_PAGE_NUM];
+
+	// The table of the colours of the game: the colours of the palette
+	// of the screen at the frame of the measurement.  The table is not
+	// the palette of the screen: the game of 1994 changes the palette
+	// of the screen, and the table must not change with it.
+	std::vector<uint8> _tcTable;
+
+	// The figures of the pack that the writers of the pixels name.
+	struct TcWriter {
+		std::string member;
+		uint32 frame;
+	};
+	std::vector<TcWriter> _tcWriterFigures;
 	std::vector<uint8> _tcSurface;
 	std::map<std::string, lol::PngImage> _tcPictures;
 
@@ -1284,12 +1417,6 @@ protected:
 	uint32 _tcFiguresDrawn;
 	uint32 _tcFiguresDrawnLast;
 
-	// The number of the pixels of the figures of the pack whose colour is
-	// not one of the base palette of the scene: a figure with a palette of
-	// its own (a WSA member).  Such a pixel cannot take the colour of the
-	// ramped palette, so it falls back to the numeric ramp.
-	uint32 _tcFiguresNoEntry;
-
 	// The census of the pack (the wave W9-CONNECT): the number of the draws
 	// of the game, by the reason why the figure of the pack was not drawn
 	// for them.  The figure of the pack is drawn only when the draw of 1994
@@ -1297,28 +1424,31 @@ protected:
 	// not do yet.
 	std::map<std::string, uint32> _packCensus;
 
-	// The index of the entry of the palette for every pixel of the frame of
-	// the pack: the pack carries the colour of the pixel, and the index of
-	// the entry of that colour is what the palette of the screen is made of.
-	std::vector<uint8> _tcIndex[SCREEN_PAGE_NUM];
-
-	// The map from the colour of the base palette of the scene to the index
-	// of its entry: the figures of the pack carry the colour of the entry
-	// of the palette of the scene, and the index of the entry is found by
-	// the colour.
-	void buildSceneIndex(const uint8 *palette8);
-	int tcRgbIndexOf(const std::string &member, uint32 rgb) const;
-	std::map<uint32, int> _tcSceneIndex;
-
-	// A figure of the pack that was drawn: the index of the colour of a
-	// figure is found in the palette of the scene, so the figures are drawn
-	// again when the palette of the scene changes.
+	// A figure of the pack that was drawn: the picture of a figure is the
+	// picture that was baked with the palette of the scene, so the figures
+	// are drawn again when the palette of the scene changes.
 	struct TcFigure {
 		int pageNum;
 		std::string member;
 		uint32 frame;
 		int x, y, w, h;
 		bool opaque;
+		bool bitmap;
+		int plotFunc;
+		const uint8 *unkPtr1;
+		const uint8 *unkPtr2;
+		bool geometry;      // the figure is drawn with the geometry of 1994
+		PackGeometry geo;   // the geometry of the draw of 1994
+		// The part of the picture of the pack that is drawn: the frame
+		// of the animation can be cut by the window of the screen.
+		int srcX = 0;
+		int srcY = 0;
+		// The grid of the game: the checkerboard of a colour of the table
+		// of the colours of the game, over a rectangle of a page.  The grid
+		// is not a figure of the pack, but it is drawn again when the key
+		// of the palette changes, like a figure is.
+		bool grid = false;
+		uint8 gridCol = 0;
 	};
 	std::vector<TcFigure> _tcFigures;
 
@@ -1335,10 +1465,6 @@ protected:
 	// The flag of a fade: a palette that the game publishes and not a
 	// step of a fade is the palette of the scene.
 	bool _inFade;
-	// The palette of the scene in 8 bits: the frame is composed with it
-	// and with the ramp of the fade over it.
-	uint8 _scenePalette8[256 * 3];
-
 	// The ramp of the fade of the frame: the palette of the screen fades
 	// by an additive ramp (one constant per step, aa1a80b8), so the colours
 	// of the frame move towards the target by the same constant.
@@ -1346,20 +1472,56 @@ protected:
 	int _tcFadeDir;
 
 	// The fade of the frame of the true colour path: the palette of the
-	// screen is NOT ramped, the frame is mixed between the two ends of
-	// the fade, per pixel.  The two ends are the palette of the screen
-	// at the start of the fade and the palette the fade goes to, both
-	// in the 8 bit form the frame is composed with.
-	uint8 _tcFadeSrcPal8[256 * 3];
-	uint8 _tcFadeTgtPal8[256 * 3];
+	// screen is NOT ramped, the frame is mixed between the frame of the
+	// start of the fade and the frame of the end of it, per pixel.
 	// The number of the steps of the fade and the step that is done:
 	// the share of the fade that is done is the step over the number.
 	int _tcFadeNum;
 	int _tcFadeStep;
 
+	// The frame of the start of the fade: the colours of the frame before
+	// the key of the palette changed.
+	std::vector<uint8> _tcFadeSnapshot;
+	bool _tcFadeSnapshotValid;
+
+	// The kind of the fade: 0 is the fade of the palette (the frame of
+	// the start of the fade and the frame of the end of it), 1 is the
+	// fade from the black and 2 is the fade to the black.
+	int _tcFadeMode;
+
+	// The key of the palette that is in force and the key it was before:
+	// the name of the file of the palette of the game, the name of the
+	// member that carries a palette of its own, or the name of the palette
+	// of the screen.  The port holds no colour of a palette anywhere.
+	std::string _paletteKey;
+	std::string _paletteKeyPrev;
+
+	// The key of the palette that was loaded and is not published yet:
+	// the palette of the screen is published at the start of the fade,
+	// the way the game of 1994 publishes it.
+	std::string _paletteKeyPending;
+
+	// The source of the upper half of the palette of the screen: the
+	// upper half of the palette of the last member that was loaded into
+	// the palette of the game.  The key of the palette of the screen
+	// names the two sources: the source of the lower half and the source
+	// of the upper half.
+	std::string _paletteKeyUpper;
+	std::string _paletteKeyUpperPending;
+
+	// The source of the upper half of the palette of the game: the upper
+	// half of the palette of the last member that was loaded into the
+	// palette of the game.  The fade to the black changes the palette of
+	// the screen and not the palette of the game.
+	std::string _paletteKeyTable;
+
+	// The size of every fade of the game: the biggest difference of the
+	// channels of the two palettes of the fade, by the pair of the keys.
+	std::map<std::string, int> _fadeMaxDiff;
+
 	// The frame of the dump of the steps of the fade (the acceptance of
 	// the fade reads the dumps).
-	std::vector<uint8> _tcFadeFrame;
+	std::vector<uint8> _tcFadeDump;
 
 	void dumpFadeFrame(uint32 seq, int step);
 

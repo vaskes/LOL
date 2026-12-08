@@ -140,47 +140,42 @@ Both take a while, and both need the libraries of the step 0.
 
 ### 3. The census of the draws (once)
 
-The pack of the pictures is baked in true colour, and a figure that does not
-carry a palette of its own is baked with the palette of the scene in which
-the game drew it.  Which palette that is, is measured by running the game:
-the run of the path of 1994 (the path that reads the original files and
-draws with the palette of the game) writes the log and the palettes, and
-the census reads them.
-
-    mkdir -p census-palettes
+The pack of the pictures is baked in true colour, and the picture of a
+member is the picture that the game drew with the palette that was in force
+at that moment.  The palette itself is not in the port: the **key** of the
+palette is the *name* of its source (the file of the palette of the scene,
+the member that carries a palette of its own, the black palette of the
+start of the game), and the census of the draws gives the pairs of the
+member and of the key.
 
     LOL_CENSUS=1 build100/bin/lolcore --path=. --lang=en --no-pack \
-        --input=docs/port/playthrough/level1.txt \
-        --dump-palette=census-palettes/pal \
+        --input=docs/port/playthrough/level1_click.txt \
         --dump-progress=census-journal.txt \
         --trace-input > census.log 2>&1
 
-    python3 tools/graphics/analyze_draw_census.py \
-        --log census.log --palette-dir census-palettes \
-        --pak-dir game/_iso/DATA --journal census-journal.txt \
-        --out docs/port/census
+    python3 tools/graphics/census_keys.py census.log \
+        docs/port/census/2026-12-07/palette-keys.tsv
 
-Three things in that recipe are not obvious:
+Two things in that recipe are not obvious:
 
 * **`LOL_CENSUS=1`** — without it the log of the run does not talk about
   the palettes (the lines `CENSUS:` are written only when the variable is
-  set), and the census has no palette keys to read.
+  set), and the census has no keys to read.
 * **the log is the output of the run** (`> census.log 2>&1`): the lines
-  `DRAW:`, `CENSUS:`, `PALPUB:` and `PAL:` are written to the error
-  stream of the port.  The file of `--dump-progress` is the *journal* of the
-  playthrough, and it goes to `--journal`.
-* **the prefix of the palette dumps is `census-palettes/pal`**: the host
-  writes every publication of the palette as `<prefix>.NNN`, and the census
-  looks for the dumps named `pal.NNN` in the directory of `--palette-dir`.
+  `DRAW:` and `CENSUS:` are written to the error stream of the port.  The
+  file of `--dump-progress` is the *journal* of the playthrough.
 
-The census gives the file of the keys (`docs/port/census/palette-keys.tsv`)
-and the palettes of the host.
+The census gives the file of the keys of the palettes
+(`docs/port/census/2026-12-07/palette-keys.tsv`).
 
-The census is only as complete as the playthrough that made it: a member
-that was never drawn is never measured.  The scenarios of
-`docs/port/playthrough/` (`level1.txt`, `level1-walk.txt`,
-`level1_click.txt`, `title-screen.txt`) are the ones the work has used; run
-them one by one and keep the census of the run that covers the most.
+### 3b. The map of the scenes (once)
+
+A member that no run has drawn is baked with the palette of the scene it
+belongs to, and the map of the scenes says which member is of which scene:
+
+    python3 tools/graphics/scene_map.py --pak-dir game/_iso/DATA \
+        --extra-pak-dir game/_iso/DATA/ENG --maps port/data/maps.json \
+        --out tools/graphics/scene_map.tsv
 
 ### 4. The assets of the port (one command)
 
@@ -192,9 +187,15 @@ the decorations, the text of the cinematics and the list of the files of the
 game.  The result is the pack of the PNGs (`game/graphics/png/`) and the
 tables of the game as JSON (`port/data/`).
 
-The census of the step 3 is the input of this step: the keys of the palettes
-and the palettes of the members live in `docs/port/census/`, and the
-defaults of the pipeline point there.
+The census of the step 3 and the map of the step 3b are the inputs of this
+step: the keys of the palettes live in `docs/port/census/` and the map of
+the scenes in `tools/graphics/scene_map.tsv`, and the defaults of the
+pipeline point there.  The first step of the pipeline is the pack of the
+colours: it bakes a picture of every member for every palette the member
+is drawn under, and it writes the table of the colours of the primitives of
+the game (`port/data/primitives.json`) — the port has no palette of its
+own, and the primitives of the game (the text, the frame of the dialogue,
+the grid of the buttons) are drawn with the colours of that table.
 
 The manifest of the assets (`port/data/assets.json`) carries the digest of
 every file it built and the tool that built it.  The pipeline can check the

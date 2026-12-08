@@ -158,9 +158,19 @@ int Screen_v2::findLeastDifferentColor(const uint8 *paletteEntry, const Palette 
 void Screen_v2::getFadeParams(const Palette &pal, int delay, int &delayInc, int &diff) {
 	int maxDiff = 0;
 	diff = 0;
-	for (int i = 0; i < pal.getNumColors() * 3; ++i) {
-		diff = ABS(pal[i] - (*_screenPalette)[i]);
-		maxDiff = MAX(maxDiff, diff);
+
+	if (_trueColour) {
+		// The wave W34: the port has no palette.  The size of the fade is
+		// read out of the baked table of the fades: the table holds the
+		// biggest difference of the channels of the two palettes of the
+		// fade (the palette the fade starts from and the palette the fade
+		// goes to), in 6 bits, the way the game of 1994 counts it.
+		maxDiff = fadeMaxDiff();
+	} else {
+		for (int i = 0; i < pal.getNumColors() * 3; ++i) {
+			diff = ABS(pal[i] - (*_screenPalette)[i]);
+			maxDiff = MAX(maxDiff, diff);
+		}
 	}
 
 	delayInc = delay << 8;

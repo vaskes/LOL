@@ -2146,7 +2146,11 @@ int LoLEngine::olol_findInventoryItem(EMCState *script) {
 
 int LoLEngine::olol_restoreFadePalette(EMCState *script) {
 	debugC(3, kDebugLevelScriptFuncs, "LoLEngine::olol_restoreFadePalette(%p)", (const void *)script);
-	_screen->getPalette(0).copy(_screen->getPalette(1), 0, _flags.use16ColorMode ? 16 : 128);
+	// The wave W34: the port has no palette.  The table of the colours
+	// of the game is the palette of the screen, and the restore of the
+	// faded palette must not write into the table.
+	if (!_screen->trueColour())
+		_screen->getPalette(0).copy(_screen->getPalette(1), 0, _flags.use16ColorMode ? 16 : 128);
 	_screen->fadePalette(_screen->getPalette(0), 10);
 	_screen->_fadeFlag = 0;
 	return 1;
@@ -2497,6 +2501,12 @@ int LoLEngine::tlol_loadPalette(const TIM *tim, const uint16 *param) {
 	debugC(3, kDebugLevelScriptFuncs, "LoLEngine::tlol_loadPalette(%p, %p) (%d)", (const void *)tim, (const void *)param, param[0]);
 	const char *palFile = (const char *)(tim->text + READ_LE_UINT16(tim->text + (param[0] << 1)));
 	_screen->loadPalette(palFile, _screen->getPalette(0));
+	
+	// The wave W34: the port has no palette.  The picture of the pack that
+	// the figures of the game are drawn with is the picture that was baked
+	// with the palette of this file, and the key of it is the name of the
+	// file.
+	_screen->setPaletteKey(palFile);
 	return 1;
 }
 
@@ -2717,6 +2727,11 @@ int LoLEngine::tlol_fadeInScene(const TIM *tim, const uint16 *param) {
 	lol::String filename = lol::String(sceneFile) + ".CPS";
 	_screen->loadBitmap(filename.c_str(), 7, 5, &_screen->getPalette(0));
 
+	// The wave W34: the bitmap carries a palette of its own, and the
+	// palette of the screen is that palette: the key of the picture of
+	// the pack is the name of the member.
+	_screen->setPaletteKey(std::string("own:") + filename.c_str());
+
 	uint8 *overlay = 0;
 	if (!_flags.use16ColorMode) {
 		filename.clear();
@@ -2760,6 +2775,11 @@ int LoLEngine::tlol_fadeInPalette(const TIM *tim, const uint16 *param) {
 
 	Palette pal(_screen->getPalette(0).getNumColors());
 	_screen->loadBitmap(bitmap, 3, 3, &pal);
+
+	// The wave W34: the palette of the screen is the palette of the
+	// bitmap after the fade: the key of the picture of the pack is
+	// the name of the member.
+	_screen->setPaletteKey(std::string("own:") + bitmap);
 
 	if (_flags.use16ColorMode) {
 		_screen->getPalette(0).clear();

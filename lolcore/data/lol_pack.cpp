@@ -88,44 +88,7 @@ std::string columnText(const std::vector<std::string> &columns, int index) {
 }
 
 /** The value of a base64 string, empty when the string is not one. */
-std::vector<uint8_t> decodeBase64(const std::string &text) {
-	static const char *alphabet =
-		"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-
-	std::vector<uint8_t> out;
-	out.reserve(text.size() / 4 * 3);
-
-	uint32 buffer = 0;
-	int bits = 0;
-	for (size_t i = 0; i < text.size(); i++) {
-		const char c = text[i];
-		if (c == '=' || c == '\n' || c == '\r')
-			continue;
-
-		const char *at = strchr(alphabet, c);
-		if (!at)
-			return std::vector<uint8_t>();
-
-		buffer = (buffer << 6) | (uint32)(at - alphabet);
-		bits += 6;
-		if (bits >= 8) {
-			bits -= 8;
-			out.push_back((uint8)((buffer >> bits) & 0xFF));
-		}
-	}
-
-	return out;
-}
-
 /** The name of a member of the game in the spelling of the pack. */
-std::string upperName(const std::string &name) {
-	std::string out = name;
-	for (size_t i = 0; i < out.size(); i++)
-		if (out[i] >= 'a' && out[i] <= 'z')
-			out[i] = (char)(out[i] - 'a' + 'A');
-	return out;
-}
-
 /** The number of the column with this name, or -1 when the manifest has no such column. */
 int columnIndex(const std::vector<std::string> &header, const char *name) {
 	for (size_t i = 0; i < header.size(); i++) {
@@ -136,6 +99,19 @@ int columnIndex(const std::vector<std::string> &header, const char *name) {
 }
 
 } // namespace
+
+// The name of a picture in the index of the pack: the member, the frame
+// and the key of the palette of the picture.
+static std::string packIndexKey(const std::string &member, uint32 frame, const std::string &paletteKey) {
+	std::string result;
+	result.reserve(member.size() + paletteKey.size() + 16);
+	result += member;
+	result += '\x01';
+	result += std::to_string(frame);
+	result += '\x01';
+	result += paletteKey;
+	return result;
+}
 
 std::string PackEntry::key() const {
 	std::string result = member;
@@ -200,6 +176,7 @@ bool Pack::load(ReadStream &stream, const std::string &root, std::string *error)
 		entry.width = columnUint(columns, columnIndex(header, "width"));
 		entry.height = columnUint(columns, columnIndex(header, "height"));
 		entry.sha256Png = columnText(columns, columnIndex(header, "sha256_png"));
+	entry.paletteKey = columnText(columns, columnIndex(header, "palette_key"));
 		entry.scene = columnText(columns, columnIndex(header, "scene"));
 		entry.x = columnInt(columns, columnIndex(header, "x"));
 		entry.y = columnInt(columns, columnIndex(header, "y"));
@@ -223,6 +200,19 @@ bool Pack::load(ReadStream &stream, const std::string &root, std::string *error)
 		return false;
 	}
 
+	// The index of the pack: the picture of a member and a frame under a key
+	// of the palette, and the fallback of the member (the row with an empty
+	// key) for the members that have no picture under the key that is named.
+	_index.clear();
+	_fallback.clear();
+	for (size_t i = 0; i < _entries.size(); i++) {
+		const PackEntry &entry = _entries[i];
+		_index.insert(std::make_pair(packIndexKey(entry.member, entry.frame, entry.paletteKey), &entry));
+
+		if (entry.paletteKey.empty())
+			_fallback.insert(std::make_pair(packIndexKey(entry.member, entry.frame, std::string()), &entry));
+	}
+
 	return true;
 }
 
@@ -240,110 +230,20 @@ bool Pack::loadFile(const std::string &manifestPath, std::string *error) {
 	return load(stream, std::string(root.c_str()), error);
 }
 
-bool Pack::loadPalettes(ReadStream &stream, std::string *error) {
-	_memberPalette.clear();
-	_palettes.clear();
-	_paletteIndexes.clear();
+const PackEntry *Pack::find(const std::string &member, uint32 frame,
+							const std::string &paletteKey) const {
+	// The picture under the key that is named, and the fallback of the
+	// member (the row with an empty key) when the member has no picture
+	// under that key.  The index of the pack holds both of them.
+	std::unordered_map<std::string, const PackEntry *>::const_iterator it =
+		_index.find(packIndexKey(member, frame, paletteKey));
+	if (it != _index.end())
+		return it->second;
 
-	std::string text;
-	if (!readAll(stream, text)) {
-		if (error)
-			*error = "the table of the palettes could not be read";
-		return false;
-	}
+	it = _fallback.find(packIndexKey(member, frame, std::string()));
+	if (it != _fallback.end())
+		return it->second;
 
-	std::string parseError;
-	std::unique_ptr<JSONValue> document =
-		JSONValue::parse((const char *)text.data(), text.size(), parseError);
-	if (!document || !document->isObject()) {
-		if (error)
-			*error = "the table of the palettes could not be read: " + parseError;
-		return false;
-	}
-
-	const JSONValue *palettes = document->member("palettes");
-	if (palettes && palettes->isObject()) {
-		for (const auto &entry : palettes->members()) {
-			if (!entry.second || !entry.second->isString())
-				continue;
-
-			std::vector<uint8_t> palette = decodeBase64(entry.second->asString());
-			if (palette.size() >= 768)
-				_palettes[entry.first] = palette;
-		}
-	}
-
-	const JSONValue *members = document->member("members");
-	if (members && members->isObject()) {
-		for (const auto &entry : members->members()) {
-			if (!entry.second || !entry.second->isString())
-				continue;
-
-			_memberPalette[upperName(entry.first)] = entry.second->asString();
-		}
-	}
-
-	if (_memberPalette.empty()) {
-		if (error)
-			*error = "the table of the palettes has no member";
-		return false;
-	}
-
-	return true;
-}
-
-bool Pack::loadPalettesFile(const std::string &path, std::string *error) {
-	Path file(path.c_str());
-	FileReadStream stream(file);
-	if (stream.size() == 0) {
-		if (error)
-			*error = "the table of the palettes " + path + " could not be opened";
-		return false;
-	}
-
-	return loadPalettes(stream, error);
-}
-
-int Pack::paletteIndex(const std::string &member, uint32 rgb) const {
-	std::map<std::string, std::string>::const_iterator it =
-		_memberPalette.find(upperName(member));
-	if (it == _memberPalette.end())
-		return -1;
-
-	std::map<std::string, std::map<uint32, int> >::const_iterator index =
-		_paletteIndexes.find(it->second);
-	if (index == _paletteIndexes.end()) {
-		// The map of the palette is made once: the index of a colour is
-		// the first entry of the palette that has it.
-		std::map<std::string, std::vector<uint8_t> >::const_iterator palette =
-			_palettes.find(it->second);
-		if (palette == _palettes.end())
-			return -1;
-
-		std::map<uint32, int> entries;
-		for (size_t i = 0; i + 2 < palette->second.size(); i += 3) {
-			const uint32 color = ((uint32)palette->second[i] << 16) |
-							 ((uint32)palette->second[i + 1] << 8) |
-							 (uint32)palette->second[i + 2];
-			if (entries.find(color) == entries.end())
-				entries[color] = (int)(i / 3);
-		}
-		index = _paletteIndexes.insert(std::make_pair(it->second, entries)).first;
-	}
-
-	std::map<uint32, int>::const_iterator entry = index->second.find(rgb);
-	if (entry == index->second.end())
-		return -1;
-
-	return entry->second;
-}
-
-const PackEntry *Pack::find(const std::string &member, uint32 frame) const {
-	for (size_t i = 0; i < _entries.size(); i++) {
-		const PackEntry &entry = _entries[i];
-		if (entry.member == member && entry.frame == frame)
-			return &entry;
-	}
 	return nullptr;
 }
 

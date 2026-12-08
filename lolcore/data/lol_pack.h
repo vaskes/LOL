@@ -1,11 +1,19 @@
 /*
  * lolcore — the index of the pack of the PNGs.
  *
- * The pack holds the graphics of the game as pictures of the plane of the
- * indices: the red channel of a picture is the index of the entry of the
- * palette of the screen, and the alpha says if the pixel is drawn at all.
- * The colour of a pixel is therefore the colour the palette of the screen
- * has at the time of the draw, not the colour the picture was baked with.
+ * The pack holds the graphics of the game as pictures in true colour: the
+ * RGB of a picture is the colour of the pixel, and the alpha says if the
+ * pixel is drawn at all.
+ *
+ * The colour of a picture is the colour the pixel had at the moment the
+ * game drew the member: the picture is baked with the palette that was in
+ * force then, and the pack holds no palette at all.  A member that is
+ * drawn under more than one palette is in the pack once per palette, and
+ * the column "palette_key" of the manifest names the palette of every
+ * picture: the key is the name of the file of the palette of the game, the
+ * name of the member that carries a palette of its own, or the name of the
+ * palette of the screen.  The key is a name and not a palette: the port
+ * carries no colour of a palette anywhere.
  *
  * The manifest of the pack is a table of tab separated values.  Its header
  * names the columns, so a column that is not there is simply not read and a
@@ -25,6 +33,7 @@
 #include <cstdint>
 #include <map>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 namespace lol {
@@ -51,6 +60,14 @@ struct PackEntry {
 
 	/** The digest of the picture. */
 	std::string sha256Png;
+
+	/**
+	 * The key of the palette the picture was baked with: the name of the
+	 * palette of the game, the name of the member that carries a palette
+	 * of its own, or an empty string for the picture that is the fallback
+	 * of the member.
+	 */
+	std::string paletteKey;
 
 	/** The scene of the screenshot the member was taken from. */
 	std::string scene;
@@ -93,25 +110,15 @@ public:
 	bool loadFile(const std::string &manifestPath, std::string *error = nullptr);
 
 	/**
-	 * Read the table of the palettes the pack was baked with.
+	 * The picture of a member and a frame under a palette.
 	 *
-	 * The table is a JSON document with the palettes (256 colours each) and
-	 * the palette of every member of the pack.  A picture of the pack holds
-	 * the colour of its pixels and not the index of the palette of the
-	 * screen, so the runtime turns a colour back into an index with the
-	 * palette the picture was baked with.
+	 * The picture under the key that is named is the one that was baked
+	 * with that palette.  The member has no picture under that key when
+	 * the key is not known: the picture that is the fallback of the member
+	 * (the row with an empty key) is the one that is served then.
 	 */
-	bool loadPalettes(ReadStream &stream, std::string *error = nullptr);
-
-	/** The same, for a table that is a file on the disk of the host. */
-	bool loadPalettesFile(const std::string &path, std::string *error = nullptr);
-
-	/**
-	 * The index of the entry of the palette of a member that has this
-	 * colour, or -1 when the member has no palette or the colour is not
-	 * one of the entries of its palette.
-	 */
-	int paletteIndex(const std::string &member, uint32 rgb) const;
+	const PackEntry *find(const std::string &member, uint32 frame,
+	                       const std::string &paletteKey) const;
 
 	/** The number of the members of the pack. */
 	size_t size() const { return _entries.size(); }
@@ -148,14 +155,13 @@ private:
 	std::string _root;
 	std::vector<PackEntry> _entries;
 
-	/** The palette of every member of the pack: the name of the palette. */
-	std::map<std::string, std::string> _memberPalette;
-
-	/** The palettes of the pack, by name: 256 colours of 3 bytes. */
-	std::map<std::string, std::vector<uint8_t> > _palettes;
-
-	/** The index of the entry of every palette, by the colour of the entry. */
-	mutable std::map<std::string, std::map<uint32, int> > _paletteIndexes;
+	// The index of the pack: the picture of a member and a frame under a key
+	// of the palette is found without a walk over every row of the manifest.
+	// The walk is the cost of every draw of a figure of the pack, and the
+	// figures are drawn again and again (the redraw of the figures when the
+	// key of the palette changes).
+	std::unordered_map<std::string, const PackEntry *> _index;
+	std::unordered_map<std::string, const PackEntry *> _fallback;
 };
 
 } // namespace lol

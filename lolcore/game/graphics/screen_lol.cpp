@@ -237,6 +237,11 @@ void Screen_LoL::drawGridBox(int x, int y, int w, int h, int col) {
 	uint8 *p = getPagePtr(_curPage) + y * 320 + x;
 	bool oddWidth = w & 1;
 
+	// The wave W34: the size of the grid is the size of the rectangle of
+	// the grid of 1994: the loop below eats the size of the line.
+	const int gridW = w;
+	const int gridH = h;
+
 	w >>= 1;
 	int w2 = w;
 
@@ -257,6 +262,10 @@ void Screen_LoL::drawGridBox(int x, int y, int w, int h, int col) {
 		p += pitch;
 		w = w2;
 	}
+
+	// The wave W34: the grid is drawn into the frame of the true colour path
+	// as well, so that the frame and the page are the same picture.
+	drawTrueColourGrid(_curPage, x, y, gridW, gridH, col);
 }
 
 void Screen_LoL::fadeClearSceneWindow(int delay) {
@@ -269,6 +278,11 @@ void Screen_LoL::fadeClearSceneWindow(int delay) {
 	} else {
 		Palette tpal(getPalette(0).getNumColors());
 		tpal.copy(getPalette(0), 128);
+
+		// The wave W34: the scene window is cleared: the lower half of
+		// the palette of the screen is the black one, and the upper half
+		// of it is the one that is in force.
+		setPaletteKeyLower("cleared");
 
 		loadSpecialColors(tpal);
 		fadePalette(tpal, delay);
@@ -863,50 +877,87 @@ void Screen_LoL::loadSpecialColors(Palette &dst) {
 	if (_use16ColorMode)
 		return;
 
+	// The wave W34: the port has no palette.  The table of the colours of
+	// the game is the palette of the screen, and the special colours are
+	// copied out of it.
+	if (_trueColour) {
+		dst.copy(getPalette(0), 192, 4);
+		return;
+	}
+
 	dst.copy(*_screenPalette, 192, 4);
 }
 
 void Screen_LoL::copyColor(int dstColorIndex, int srcColorIndex) {
-	uint8 *s = _screenPalette->getData() + srcColorIndex * 3;
-	uint8 *d = _screenPalette->getData() + dstColorIndex * 3;
-	memcpy(d, s, 3);
+	// The wave W34: the port has no palette.  The table of the colours of
+	// the game is the palette of the screen, and the copy of a colour is a
+	// change of the table: the copy of a colour is the way the game gives
+	// the colour of the text to the special entry 192, and the text of the
+	// dialogue and of the messages is drawn with that entry.
+	// The wave W34: the table of the colours of the game is the table
+	// of the runtime, and not the palette of the screen: the game of 1994
+	// changes the palette of the screen, and the table of the colours of
+	// the game must not change with it.
+	uint8 *table = _trueColour ? (_tcTable.empty() ? nullptr : _tcTable.data())
+	                          : getPalette(0).getData();
+	if (!table)
+		return;
+
+	const uint8 *s = table + srcColorIndex * 3;
+	uint8 *d = table + dstColorIndex * 3;
 
 	uint8 ci[3];
-	ci[0] = (d[0] << 2) | (d[0] & 3);
-	ci[1] = (d[1] << 2) | (d[1] & 3);
-	ci[2] = (d[2] << 2) | (d[2] & 3);
-
-	// The census of the text (the wave W33): the copy of a colour is the
-	// way the game gives the colour of the text to the special entry 192,
-	// and the palette of 8 bits that the frame of the pack is composed
-	// with must follow the copy.
-	if (censusText()) {
-		lol::logInfo("COPYCOLOR: colour %d <- %d palette8 %d %d %d\n",
-		        dstColorIndex, srcColorIndex,
-		        _screenPalette8[dstColorIndex * 3 + 0], _screenPalette8[dstColorIndex * 3 + 1],
-		        _screenPalette8[dstColorIndex * 3 + 2]);
+	if (_trueColour) {
+		// The table holds the colours of the game in 6 bits: the copy of a
+		// colour copies the colour of the table as it is.
+		ci[0] = s[0];
+		ci[1] = s[1];
+		ci[2] = s[2];
+	} else {
+		ci[0] = (s[0] << 2) | (s[0] & 3);
+		ci[1] = (s[1] << 2) | (s[1] & 3);
+		ci[2] = (s[2] << 2) | (s[2] & 3);
 	}
 
-	// The true colour path (the wave W33): the frame of the pack is
-	// composed with the palette of 8 bits, and the copy of a colour is a
-	// change of the palette of the screen.  The copy is how the game gives
-	// the colour of the text to the special entry 192, so that the text of
-	// the dialogue and of the messages fades out without the rest of the
-	// screen.  Without this the palette of 8 bits keeps the colour of the
-	// entry 192 of the scene (black), and the text is black on the box of
-	// the dialogue: it is not seen.
-	//
-	// The palette of the scene is not touched: the colours of the scene
-	// are the colours of the figures of the pack, and the copy of the
-	// colour of the text is not a colour of the scene.
-	memcpy(_screenPalette8 + dstColorIndex * 3, ci, 3);
+	memcpy(d, ci, 3);
 
-	publishPalette(ci, dstColorIndex, 1);
+	// The census of the text (the wave W33): the copy of a colour is the
+	// way the game gives the colour of the text to the special entry 192.
+	if (censusText()) {
+		lol::logInfo("COPYCOLOR: colour %d <- %d colour %d %d %d\n",
+				dstColorIndex, srcColorIndex, ci[0], ci[1], ci[2]);
+	}
+
+	// The 8 bit path: the palette of the screen is the palette of the
+	// host, and the copy is published to it.
+	if (!_trueColour) {
+		memcpy(_screenPalette->getData() + dstColorIndex * 3, ci, 3);
+		publishPalette(ci, dstColorIndex, 1);
+	}
 }
 
 bool Screen_LoL::fadeColor(int dstColorIndex, int srcColorIndex, uint32 elapsedTicks, uint32 totalTicks) {
 	if (_use16ColorMode)
 		return false;
+
+	// The wave W34: the port has no palette, and the fade of the colour of
+	// the text is not shown: the text of the dialogue simply disappears
+	// (the decision of the operator of 7.12).
+	//
+	// The frames of the host must count the same moments as in the path of
+	// 1994: the game of 1994 presents the frame at every step of the fade
+	// of the colour of the text, and the counter of the frames of the
+	// host counts the moments of the game.  The frame is presented here
+	// too, and the colours of it do not change.
+	if (_trueColour) {
+		if (elapsedTicks < totalTicks) {
+			_paletteChanged = true;
+			updateScreen();
+			return true;
+		}
+
+		return false;
+	}
 
 	const uint8 *dst = _screenPalette->getData() + 3 * dstColorIndex;
 	const uint8 *src = _screenPalette->getData() + 3 * srcColorIndex;

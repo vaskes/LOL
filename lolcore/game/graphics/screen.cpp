@@ -42,6 +42,7 @@
 #include "game/resource/resource.h"
 
 #include "data/lol_graphics_index.h"
+#include "game/resource/lol_json.h"
 #include "data/lol_settings.h"
 #include "platform/lol_endian.h"
 #include "platform/lol_stream.h"
@@ -107,6 +108,13 @@ Screen::Screen(KyraEngine_v1 *vm, lol::Host *system, const ScreenDim *dimTable, 
 	// the pack of the PNGs in true colour: it is not read until the run
 	// asks for it, and the surface of the host is 8 bit until then
 	_trueColour = false;
+
+	// The wave W34: the palette of the screen when the game starts is the
+	// black one, and the key of the black palette is "boot": the pictures
+	// of the pack that are baked with it are the black ones.
+	_paletteKey = "boot";
+	_paletteKeyUpper = "boot";
+	_paletteKeyTable = "boot";
 	_hostWidth = SCREEN_W;
 	_hostHeight = SCREEN_H;
 	_packFramePending = false;
@@ -118,16 +126,13 @@ Screen::Screen(KyraEngine_v1 *vm, lol::Host *system, const ScreenDim *dimTable, 
 	_tcFadeDir = 0;
 	_tcFiguresDrawn = 0;
 	_tcFiguresDrawnLast = 0;
-	_tcFiguresNoEntry = 0;
 	_inFade = false;
-	memset(_scenePalette8, 0, sizeof(_scenePalette8));
 	_tcFadeDiff = 0;
 	_tcFadeSteps = 0;
 	_tcFadeNum = 0;
 	_tcFadeStep = 0;
-	memset(_tcFadeSrcPal8, 0, sizeof(_tcFadeSrcPal8));
-	memset(_tcFadeTgtPal8, 0, sizeof(_tcFadeTgtPal8));
-	_tcFadeFrame.clear();
+	_tcFadeSnapshotValid = false;
+	_tcFadeDump.clear();
 	for (int i = 0; i < SCREEN_PAGE_NUM; i++) {
 		_tcPixels[i].clear();
 		_tcMask[i].clear();
@@ -469,26 +474,37 @@ bool Screen::loadPack(const std::string &manifestPath, std::string *error) {
 // The palettes the pack was baked with: a picture of the pack holds the
 // colour of its pixels and not the index of the palette of the screen, so
 // the runtime turns a colour back into an index with them.
-bool Screen::loadPackPalettes(const std::string &path, std::string *error) {
-	std::string message;
-	if (!_pack.loadPalettesFile(path, &message)) {
-		if (error)
-			*error = message;
-		return false;
-	}
-
-	fprintf(stderr, "PACK: the palettes of the pack are read\n");
-	return true;
-}
-
-
 // A figure of the pack is a picture in true colour: the colour of its
 // pixels is the colour of the picture, and the pack holds no palette and
 // no variant of a figure per palette.  The picture of a figure is found by
 // the member of the pack it comes from and by its frame.
 
-const lol::PackEntry *Screen::findPackFigure(const std::string &member, uint32 frame) const {
-	return _pack.find(member, frame);
+const lol::PackEntry *Screen::findPackFigure(const std::string &member, uint32 frame,
+											  const std::string &paletteKey) const {
+	// The picture of a member is the picture that was baked with the
+	// palette that was in force when the member was drawn.  The key of
+	// that palette is the name of the picture: the port holds no colour of
+	// a palette anywhere.
+	const lol::PackEntry *entry = _pack.find(member, frame, paletteKey);
+	if (entry)
+		return entry;
+
+	// The member carries a palette of its own (a WSA with a palette in it,
+	// a bitmap of the game): the picture of the member is the picture that
+	// was baked with that palette.
+	entry = _pack.find(member, frame, "own:" + member);
+	if (entry)
+		return entry;
+
+	// The fallback of the member: the picture that was baked with the
+	// palette of the game that the port carries.  The draw that
+	// falls back is a draw whose colour is not the colour of the
+	// game: the measure of the wave counts them.
+	const lol::PackEntry *fallback = _pack.find(member, frame, "");
+	if (fallback)
+		fprintf(stderr, "PACKFALL: member %s frame %d key %s\n",
+		        member.c_str(), (int)frame, paletteKey.c_str());
+	return fallback;
 }
 
 bool Screen::packServesMember(const std::string &member) const {
@@ -530,7 +546,7 @@ void Screen::setPackFrameRequest(const std::string &member, uint32 frame, const 
 
 
 bool Screen::drawPackFrame(const std::string &member, uint32 frame,
-						int x, int y, std::string *error) {
+							int x, int y, std::string *error) {
 	if (!_trueColour) {
 		if (error)
 			*error = "the pack of the PNGs is not read";
@@ -538,14 +554,14 @@ bool Screen::drawPackFrame(const std::string &member, uint32 frame,
 	}
 
 	// The pack holds the picture of the figure in true colour: the picture
-	// is found by the member of the pack and by its frame, and the pack
-	// holds no palette.
-	const lol::PackEntry *entry = findPackFigure(member, frame);
+	// is found by the member of the pack, by its frame and by the key of
+	// the palette that was in force when the figure was drawn.
+	const lol::PackEntry *entry = findPackFigure(member, frame, _paletteKey);
 
 	if (!entry) {
 		if (error)
 			*error = "the member " + member + " frame " + std::to_string(frame) +
-					" is not in the pack";
+					 " is not in the pack";
 		return false;
 	}
 
@@ -578,7 +594,7 @@ bool Screen::drawPackFrame(const std::string &member, uint32 frame,
 		}
 	}
 
-	// The frame of the true colour path is put on the surface of the host.
+	// The frame of the pack is put on the surface of the host.
 	_host->copyRectToScreen(_tcSurface.data(), SCREEN_W * 4, 0, _yTransOffs,
 							SCREEN_W, _screenHeight - _yTransOffs);
 	return true;
@@ -592,6 +608,12 @@ int Screen::tcWriterId(const std::string &member, uint32 frame) {
 		if (_tcWriterNames[i] == name)
 			return (int)i;
 	_tcWriterNames.push_back(name);
+
+	TcWriter writer;
+	writer.member = member;
+	writer.frame = frame;
+	_tcWriterFigures.push_back(writer);
+
 	return (int)_tcWriterNames.size() - 1;
 }
 
@@ -600,7 +622,8 @@ bool Screen::drawPackFigure(int pageNum, const std::string &member, uint32 frame
 							bool skipTransparent,
 							const char **why,
 							int plotFunc, const uint8 *unkPtr1,
-							const uint8 *unkPtr2) {
+							const uint8 *unkPtr2,
+							int srcX, int srcY) {
 	if (!_trueColour) {
 		if (why)
 			*why = "the pack is not read";
@@ -613,7 +636,15 @@ bool Screen::drawPackFigure(int pageNum, const std::string &member, uint32 frame
 		return false;
 	}
 
-	const lol::PackEntry *entry = findPackFigure(member, frame);
+	// The census of the draws: the key of the palette that is in force
+	// under the draw of the figure.
+	traceDraw(member.c_str(), (int)frame);
+
+	// The pack holds the picture of the member in true colour: the picture
+	// that was baked with the palette that was in force when the member was
+	// drawn.  The key of the palette is the name of the picture of the
+	// pack: the port holds no colour of a palette anywhere.
+	const lol::PackEntry *entry = findPackFigure(member, frame, _paletteKey);
 	if (!entry) {
 		if (why)
 			*why = "the pack has no figure of it";
@@ -622,15 +653,18 @@ bool Screen::drawPackFigure(int pageNum, const std::string &member, uint32 frame
 
 	const int writerId = tcWriterId(member, frame);
 
-	// The size of the picture of the pack is the size of the frame.
-	if ((int)entry->width != w || (int)entry->height != h) {
+	// The size of the picture of the pack is the size of the frame.  The
+	// frame of the animation can be cut by the window of the screen: the
+	// part of the picture that is drawn is then a part of it, and the place
+	// of the part is the place of the frame in the picture.
+	if ((int)entry->width < w + srcX || (int)entry->height < h + srcY) {
 		if (why)
 			*why = "the size of the figure is not the size of the shape";
 		return false;
 	}
 	// The picture of the pack is decoded once and kept: the animation that
 	// is drawn again and again must not decode its picture again.
-	const std::string cacheKey = entry->key();
+	const std::string cacheKey = entry->key() + "|" + entry->paletteKey;
 	std::map<std::string, lol::PngImage>::iterator it = _tcPictures.find(cacheKey);
 	if (it == _tcPictures.end()) {
 		lol::PngImage image;
@@ -644,7 +678,7 @@ bool Screen::drawPackFigure(int pageNum, const std::string &member, uint32 frame
 	}
 
 	const lol::PngImage &image = it->second;
-	if (image.width != w || image.height != h)
+	if (image.width < w + srcX || image.height < h + srcY)
 		return false;
 
 	// The frame of the page: the picture of the pack and the mask of the
@@ -653,21 +687,29 @@ bool Screen::drawPackFigure(int pageNum, const std::string &member, uint32 frame
 	const int buffer = _pageMapping[pageNum];
 	std::vector<uint8> &pixels = _tcPixels[buffer];
 	std::vector<uint8> &mask = _tcMask[buffer];
-	std::vector<uint8> &indexes = _tcIndex[buffer];
 	std::vector<int> &writers = _tcWriter[buffer];
+	std::vector<uint32> &srcs = _tcSrc[buffer];
 	if (pixels.empty()) {
 		pixels.assign(trueColourCells() * 4, 0);
 		mask.assign(trueColourCells(), 0);
-		indexes.assign(trueColourCells(), 0);
 	}
 	if (writers.size() < pixels.size())
 		writers.assign(pixels.size(), -1);
+	if (srcs.size() < pixels.size())
+		srcs.assign(pixels.size(), 0xFFFFFFFF);
 
 	// The figure covers what it writes and nothing else: the draw of 1994
-	// keeps what was under the pixels of the index 0 of the shape.  The
-	// mask of the figures of the pack must follow: the figure that was
-	// there is gone.
-	clearTrueColourRect(pageNum, x, y, w, h);
+	// keeps what was under the pixels of the index 0 of the shape, and the
+	// frame of the true colour path keeps what was under them too.  The
+	// pixels that the shape skips are the transparent pixels of the
+	// picture of the pack, and they are not written at all: the figure
+	// that was under them is still the figure of the screen.
+	//
+	// The rectangle of the figure is not cleared: the clear would take the
+	// mask of the pixels that the figure does not write, and the pixels
+	// that were under them would fall back on the colour of the table of
+	// the colours of the game instead of the colour of the figure that
+	// was under them.
 
 	for (int row = 0; row < h; row++) {
 		const int py = y + row;
@@ -678,83 +720,59 @@ bool Screen::drawPackFigure(int pageNum, const std::string &member, uint32 frame
 			if (px < 0 || px >= SCREEN_W)
 				continue;
 
-			// The page of 8 bit indices holds the index of the colour of
-			// every pixel of the figure, the way the path of 1994 holds it.
-			// The copy of a page compares the index of the page with the
-			// index of the figure, and the figure is lost when the two do
-			// not agree.
 			uint8 *page = getPagePtr(pageNum);
-			const uint8 *src = &image.pixels[((size_t)row * image.width + col) * 4];
+			const uint8 *src = &image.pixels[((size_t)(row + srcY) * image.width + (col + srcX)) * 4];
 			const size_t at = (size_t)py * SCREEN_W + px;
 
-			// The index of the colour of the pixel: the picture of the
-			// pack holds the colour and not the index, and the index is
-			// found with the palette the picture was baked with.
-			int idx;
-			if (src[3] != 255) {
-				// The transparent pixel of the pack: the pixel of the index
-				// 0 of the figure of 1994.  The draw of 1994 writes it or
-				// does not write it, and the draw of the pack must do the
-				// same: the run of the index 0 of a shape is a run of
-				// skipped pixels, and the plot 4 and the plot 5 of a WSA
-				// write the pixels that are not transparent.
-				if (skipTransparent)
-					continue;
-				// The plot that writes every pixel writes it too, with
-				// the colour of the index 0 of the palette of the screen.
-				idx = 0;
-			} else {
-				const uint32 rgb = ((uint32)src[0] << 16) | ((uint32)src[1] << 8) |
-								(uint32)src[2];
-				idx = tcRgbIndexOf(member, rgb);
-				if (idx == 0 && !opaque)
-					// The plot of the draw does not write the pixels of the
-					// index 0: the page keeps what was under them.
-					continue;
-			}
-
-			// The table of the transparency of the draw of 1994: it can
-			// change the index of the pixel (the plot 1, 4 and 5).  The
-			// index of the picture is the index of 1994, and the table is
-			// applied to it the way the draw of 1994 applies it.
-			if (unkPtr1 && idx >= 0 && (plotFunc == 1 || plotFunc == 5)) {
-				const uint8 t = unkPtr1[idx];
-				if (t != 0xFF) {
-					const uint8 dest = page ? page[at] : 0;
-					idx = unkPtr2[dest + (t << 8)];
-				}
-			}
+			// The transparent pixel of the pack: the pixel of the index 0 of
+			// the figure of 1994.  The draw of 1994 writes it or does not
+			// write it, and the draw of the pack must do the same: the run
+			// of the index 0 of a shape is a run of skipped pixels, and the
+			// plot 4 and the plot 5 of a WSA write the pixels that are not
+			// transparent.
+			const bool transparent = (src[3] != 255);
+			if (transparent && skipTransparent)
+				continue;
 
 			// The picture of the pack is in true colour: the colour of the
-			// pixel is the colour of the picture.
+			// pixel is the colour of the picture.  The palette of the scene
+			// was applied to the picture when it was baked.
 			uint8 *dst = &pixels[at * 4];
 			dst[0] = src[0];
 			dst[1] = src[1];
 			dst[2] = src[2];
 			dst[3] = 255;
 
-			if (idx >= 0) {
-				indexes[at] = (uint8)idx;
-				mask[at] = 1;
-				if (page)
-					page[at] = (uint8)idx;
-			} else {
-				mask[at] = 2;
-			}
+			mask[at] = 1;
+
+			// The page of the indices of 1994: the pack holds no palette,
+			// so the page holds no index of the figure.  The index 0 is the
+			// transparent one in the page of 1994, and the copies of the
+			// page keep the picture under the pixels that are transparent.
+			if (page)
+				page[at] = transparent ? 0 : 1;
+
 			writers[at] = writerId;
+			srcs[at] = (uint32)((row + srcY) << 16) | (uint32)(col + srcX);
 		}
 	}
 
-	// The figure is remembered: the index of the colour of a figure is
-	// found in the palette of the scene, and the figures are drawn again
-	// when the palette of the scene changes.
+	// The figure is remembered: the picture of a figure is the picture that
+	// was baked with the palette of the scene, and the figures are drawn
+	// again when the palette of the scene changes.
 	bool known = false;
 	for (size_t i = 0; i < _tcFigures.size(); i++) {
 		TcFigure &f = _tcFigures[i];
-		if (f.pageNum == pageNum && f.x == x && f.y == y && f.w == w && f.h == h) {
+		if (!f.grid && f.pageNum == pageNum && f.x == x && f.y == y && f.w == w && f.h == h) {
 			f.member = member;
 			f.frame = frame;
 			f.opaque = opaque;
+			f.bitmap = false;
+			f.plotFunc = plotFunc;
+			f.unkPtr1 = unkPtr1;
+			f.unkPtr2 = unkPtr2;
+			f.srcX = srcX;
+			f.srcY = srcY;
 			known = true;
 			break;
 		}
@@ -769,6 +787,12 @@ bool Screen::drawPackFigure(int pageNum, const std::string &member, uint32 frame
 		f.w = w;
 		f.h = h;
 		f.opaque = opaque;
+		f.bitmap = false;
+		f.plotFunc = plotFunc;
+		f.unkPtr1 = unkPtr1;
+		f.unkPtr2 = unkPtr2;
+		f.srcX = srcX;
+		f.srcY = srcY;
 		_tcFigures.push_back(f);
 	}
 
@@ -816,14 +840,14 @@ bool Screen::drawPackFigureGeometry(int pageNum, const std::string &member, uint
 		return false;
 	}
 
-	const lol::PackEntry *entry = findPackFigure(member, frame);
+	const lol::PackEntry *entry = findPackFigure(member, frame, _paletteKey);
 	if (!entry) {
 		if (why)
 			*why = "the pack has no figure of it";
 		return false;
 	}
 
-	const std::string cacheKey = entry->key();
+	const std::string cacheKey = entry->key() + "|" + entry->paletteKey;
 	std::map<std::string, lol::PngImage>::iterator it = _tcPictures.find(cacheKey);
 	if (it == _tcPictures.end()) {
 		lol::PngImage image;
@@ -839,6 +863,10 @@ bool Screen::drawPackFigureGeometry(int pageNum, const std::string &member, uint
 	}
 
 	const lol::PngImage &image = it->second;
+	// The writer of the pixels of the figure: the screen knows the
+	// figure that wrote every pixel of it.
+	const int writerId = tcWriterId(member, frame);
+
 	if (image.width != geo.srcW || image.height != geo.srcH) {
 		if (why)
 			*why = "the size of the figure is not the size of the shape";
@@ -860,29 +888,10 @@ bool Screen::drawPackFigureGeometry(int pageNum, const std::string &member, uint
 				// is skipped by the draw of 1994, so the figure of the pack
 				// must not write it either.
 				continue;
-			// The index of the colour of the pixel in the palette of the
-			// scene: the figure carries the colour, and the index of the
-			// entry of that colour is what the palette of the screen is
-			// made of.
-			const uint32 rgb = ((uint32)src[0] << 16) | ((uint32)src[1] << 8) |
-							(uint32)src[2];
-			const int i = tcRgbIndexOf(member, rgb);
-			if (i < 0) {
-				// The colour of a figure that carries a palette of its own.
-				pixelIndex[(size_t)row * geo.srcW + col] = -2;
-				continue;
-			}
-			if (i == 0 && !geo.opaque)
-				// The plot of the draw does not write the pixels of the
-				// index 0.
-				continue;
-			// The picture of the pack is baked with the table of the
-			// colours of the shape (the table of the monster): the index
-			// of the picture is the index of the palette of the screen,
-			// and the table of the shape must not be applied to it again.
-			// The table of the fading is applied to it, the way the draw
-			// of 1994 does it.
-			pixelIndex[(size_t)row * geo.srcW + col] = i;
+	// The pack holds no palette and no index: the colour of the pixel is
+	// the colour of the picture, and the tables of the fading of 1994
+	// (tables of indices) cannot be applied to it.
+	pixelIndex[(size_t)row * geo.srcW + col] = -3;
 		}
 	}
 
@@ -975,12 +984,16 @@ bool Screen::drawPackFigureGeometry(int pageNum, const std::string &member, uint
 	const int buffer = _pageMapping[pageNum];
 	std::vector<uint8> &pixels = _tcPixels[buffer];
 	std::vector<uint8> &mask = _tcMask[buffer];
-	std::vector<uint8> &indexes = _tcIndex[buffer];
+	std::vector<int> &writers = _tcWriter[buffer];
+	std::vector<uint32> &srcs = _tcSrc[buffer];
 	if (pixels.empty()) {
 		pixels.assign(trueColourCells() * 4, 0);
 		mask.assign(trueColourCells(), 0);
-		indexes.assign(trueColourCells(), 0);
 	}
+	if (writers.size() < pixels.size())
+		writers.assign(pixels.size(), -1);
+	if (srcs.size() < pixels.size())
+		srcs.assign(pixels.size(), 0xFFFFFFFF);
 	uint8 *page = getPagePtr(pageNum);
 
 	// The figure covers what it writes and nothing else: the draw of 1994
@@ -1003,7 +1016,11 @@ bool Screen::drawPackFigureGeometry(int pageNum, const std::string &member, uint
 		int cnt = geo.marginX;
 		int col = 0;
 		while (cnt > 0 && col < geo.srcW) {
-			if (pixelIndex[(size_t)srcRow * geo.srcW + col] >= 0) {
+			// The wave W34: the pack holds no index of the colour of a
+			// pixel, and the pixels of a figure are marked with -3: the
+			// margin counts every pixel the draw writes and not only the
+			// pixels that have an index.
+			if (pixelIndex[(size_t)srcRow * geo.srcW + col] != -1) {
 				--cnt;
 				++col;
 			} else {
@@ -1046,7 +1063,10 @@ bool Screen::drawPackFigureGeometry(int pageNum, const std::string &member, uint
 		const int step = geo.flipX ? -1 : 1;
 		int c = col;
 		while (dcol >= 0 && dcol < geo.destW && c < geo.srcW) {
-			if (pixelIndex[(size_t)srcRow * geo.srcW + c] >= 0) {
+			// The wave W34: the pixels of a figure are marked with -3 and
+			// not with an index: the counter of the scale counts every
+			// pixel the draw writes.
+			if (pixelIndex[(size_t)srcRow * geo.srcW + c] != -1) {
 				const int s = state + geo.scaleW;
 				const int n = s >> 8;
 				state = s & 0xFF;
@@ -1076,80 +1096,65 @@ bool Screen::drawPackFigureGeometry(int pageNum, const std::string &member, uint
 			if (px < 0 || px >= SCREEN_W)
 				continue;
 
-			int idx = pixelIndex[(size_t)srcRow * geo.srcW + srcCol];
-			if (idx == -1)
-				continue;
+	int idx = pixelIndex[(size_t)srcRow * geo.srcW + srcCol];
+	if (idx == -1)
+		continue;
 
-			const size_t at = (size_t)py * SCREEN_W + px;
+	const size_t at = (size_t)py * SCREEN_W + px;
 
-			if (idx == -2) {
-				// The colour of a figure that carries a palette of its own:
-				// the table of the overlay is a table of the indices of the
-				// palette of the scene, and it cannot be applied to it.
-				const uint8 *src = &image.pixels[((size_t)srcRow * geo.srcW + srcCol) * 4];
-				uint8 *dst = &pixels[at * 4];
-				dst[0] = src[0];
-				dst[1] = src[1];
-				dst[2] = src[2];
-				dst[3] = 255;
-				mask[at] = 2;
-				continue;
+	// The pixel of the figure: the colour of the pixel is the colour of
+	// the picture of the pack.  The rules of the plot of 1994 that need
+	// the index of the pixel (the tables of the fading, the pixel whose
+	// index is 255) cannot be applied to a picture that has no index.
+	const uint8 *src = &image.pixels[((size_t)srcRow * geo.srcW + srcCol) * 4];
+	uint8 *dst = &pixels[at * 4];
+	dst[0] = src[0];
+	dst[1] = src[1];
+	dst[2] = src[2];
+	dst[3] = 255;
+	
+	// The page of the indices of 1994: the pack holds no index of the
+	// figure, so the page holds the index 1 for the pixels of the
+	// figure.  The index 0 is the transparent one in the page of 1994.
+	if (page)
+		page[at] = 1;
+	mask[at] = 1;
+		writers[at] = writerId;
+		srcs[at] = (uint32)(srcRow << 16) | (uint32)srcCol;
+		}
+	}
+
+	// The figure is remembered: the picture of a figure is the picture
+	// that was baked with the palette of the screen, and the figures are
+	// drawn again when the palette of the screen changes.
+	{
+		bool known = false;
+		for (size_t i = 0; i < _tcFigures.size(); i++) {
+			TcFigure &f = _tcFigures[i];
+			if (f.pageNum == pageNum && f.geometry && f.member == member &&
+			    f.frame == frame && f.geo.destX == geo.destX && f.geo.destY == geo.destY) {
+				f.geo = geo;
+				known = true;
+				break;
 			}
-
-			// The rules of the plot of 1994:
-			//  - the plot 0 and the plot 4 write every pixel they get;
-			//  - the plot 1, the plot 5 and the plot 37 do not write the
-			//    pixel whose index is zero;
-			//  - the plot 1, the plot 5 and the plot 37 apply the table of
-			//    the fading to the index of the pixel;
-			//  - the plot 37 gives the pixel whose index is 255 the colour of
-			//    the background, faded by the table of the fading of the
-			//    background.
-			if (geo.plotType == 33) {
-				// The plot 33 (the spots of blood on the floor): the
-				// pixel whose index is 255 takes the fading of the
-				// background under the figure, and the other pixels
-				// take the fading of the shape.  The pixel is written
-				// when its index is not zero.
-				if (idx == 255) {
-					const uint8 under = page ? page[at] : 0;
-					idx = geo.bgTable ? geo.bgTable[under] : under;
-				} else {
-					if (geo.table && geo.level > 0)
-						for (int i = 0; i < geo.level; i++)
-							idx = geo.table[idx];
-					if (idx == 0)
-						continue;
-				}
-			} else if (geo.plotType == 37 && idx == 255) {
-				// The fading of the background: the pixel under the
-				// figure is the one of the game of 1994.
-				const uint8 under = page ? page[at] : 0;
-				idx = geo.bgTable ? geo.bgTable[under] : under;
-			} else if (geo.table && geo.level > 0 &&
-			           (geo.plotType == 1 || geo.plotType == 5 || geo.plotType == 37)) {
-				for (int i = 0; i < geo.level; i++)
-					idx = geo.table[idx];
-			}
-
-			// The shape of 1994 does not write the pixel whose index
-			// is zero (the plot 1, the plot 5 and the plot 37).
-			if ((geo.plotType == 1 || geo.plotType == 5 || geo.plotType == 37) &&
-			    idx == 0)
-				continue;
-
-			// The colour of the pixel is the entry of the palette of the
-			// screen at its index.
-			uint8 *dst = &pixels[at * 4];
-			dst[0] = _screenPalette8[idx * 3 + 0];
-			dst[1] = _screenPalette8[idx * 3 + 1];
-			dst[2] = _screenPalette8[idx * 3 + 2];
-			dst[3] = 255;
-
-			indexes[at] = (uint8)idx;
-			if (page)
-				page[at] = (uint8)idx;
-			mask[at] = 1;
+		}
+		if (!known) {
+			TcFigure f;
+			f.pageNum = pageNum;
+			f.member = member;
+			f.frame = frame;
+			f.x = geo.destX;
+			f.y = geo.destY;
+			f.w = geo.destW;
+			f.h = geo.destH;
+			f.opaque = geo.opaque;
+			f.bitmap = false;
+			f.plotFunc = geo.plotType;
+			f.unkPtr1 = nullptr;
+			f.unkPtr2 = nullptr;
+			f.geometry = true;
+			f.geo = geo;
+			_tcFigures.push_back(f);
 		}
 	}
 
@@ -1179,6 +1184,7 @@ void Screen::clearTrueColourRect(int pageNum, int x, int y, int w, int h) {
 	const int buffer = _pageMapping[pageNum];
 	std::vector<uint8> &mask = _tcMask[buffer];
 	std::vector<int> &writers = _tcWriter[buffer];
+	std::vector<uint32> &srcs = _tcSrc[buffer];
 	if (mask.empty())
 		return;
 
@@ -1193,9 +1199,130 @@ void Screen::clearTrueColourRect(int pageNum, int x, int y, int w, int h) {
 			mask[(size_t)py * SCREEN_W + px] = 0;
 			if (!writers.empty())
 				writers[(size_t)py * SCREEN_W + px] = -1;
+			if (!srcs.empty())
+				srcs[(size_t)py * SCREEN_W + px] = 0xFFFFFFFF;
 		}
 	}
 }
+
+// The grid of the game: the checkerboard of the colour of the table of the
+// colours of the game, over a rectangle of a page.  The draw of 1994 writes
+// the colour into the page of the indices; the true colour path writes it
+// into the frame of the page as well, so that the frame and the page are
+// the same picture.
+void Screen::drawTrueColourGrid(int pageNum, int x, int y, int w, int h, int col) {
+	if (!_trueColour)
+		return;
+
+	if (pageNum < 0 || pageNum >= SCREEN_PAGE_NUM)
+		return;
+
+	const int buffer = _pageMapping[pageNum];
+	std::vector<uint8> &pixels = _tcPixels[buffer];
+	std::vector<uint8> &mask = _tcMask[buffer];
+	std::vector<int> &writers = _tcWriter[buffer];
+	std::vector<uint32> &srcs = _tcSrc[buffer];
+	if (pixels.empty() || mask.empty())
+		return;
+
+	const uint8 *table = primitiveColours();
+	if (!table)
+		return;
+
+	// The colour of the grid is the colour of the entry of the table of the
+	// colours of the game.  The table holds the colours in 6 bits, the way
+	// the palette of the screen holds them.
+	const uint8 *entry = table + col * 3;
+	const uint8 r = (uint8)((entry[0] * 0xFF) / 0x3F);
+	const uint8 g = (uint8)((entry[1] * 0xFF) / 0x3F);
+	const uint8 b = (uint8)((entry[2] * 0xFF) / 0x3F);
+
+	// The checkerboard of the grid of 1994: the pixels of the odd lines are
+	// shifted by one pixel, and the last pixel of a line of an odd width is
+	// a pixel of the grid only when the line starts on an even pixel.
+	const bool oddWidth = (w & 1) != 0;
+	const int half = w >> 1;
+	int shift = (y + x) & 1;
+
+	for (int row = 0; row < h; row++) {
+		const int py = y + row;
+
+		if (py >= 0 && py < _screenHeight) {
+			for (int i = 0; i < half; i++) {
+				const int px = x + shift + i * 2;
+				if (px < 0 || px >= SCREEN_W)
+					continue;
+
+				const size_t at = (size_t)py * SCREEN_W + px;
+				uint8 *dst = &pixels[at * 4];
+				dst[0] = r;
+				dst[1] = g;
+				dst[2] = b;
+				dst[3] = 255;
+				mask[at] = 1;
+
+				// The pixel of the grid is not the pixel of a figure of the
+				// pack: the recolouring of the screen must not touch it.
+				if (!writers.empty())
+					writers[at] = -1;
+				if (!srcs.empty())
+					srcs[at] = 0xFFFFFFFF;
+			}
+
+			if (oddWidth && shift == 0) {
+				const int px = x + w - 1;
+				if (px >= 0 && px < SCREEN_W) {
+					const size_t at = (size_t)py * SCREEN_W + px;
+					uint8 *dst = &pixels[at * 4];
+					dst[0] = r;
+					dst[1] = g;
+					dst[2] = b;
+					dst[3] = 255;
+					mask[at] = 1;
+					if (!writers.empty())
+						writers[at] = -1;
+					if (!srcs.empty())
+						srcs[at] = 0xFFFFFFFF;
+				}
+			}
+		}
+
+		shift ^= 1;
+	}
+
+	// The grid is remembered: the grid is drawn again when the key of the
+	// palette changes, like a figure of the pack is.
+	bool known = false;
+	for (size_t i = 0; i < _tcFigures.size(); i++) {
+		TcFigure &f = _tcFigures[i];
+		if (f.grid && f.pageNum == pageNum && f.x == x && f.y == y && f.w == w && f.h == h) {
+			f.gridCol = col;
+			known = true;
+			break;
+		}
+	}
+
+	if (!known) {
+		TcFigure f;
+		f.pageNum = pageNum;
+		f.member.clear();
+		f.frame = 0;
+		f.x = x;
+		f.y = y;
+		f.w = w;
+		f.h = h;
+		f.opaque = false;
+		f.bitmap = false;
+		f.plotFunc = 0;
+		f.unkPtr1 = nullptr;
+		f.unkPtr2 = nullptr;
+		f.geometry = false;
+		f.grid = true;
+		f.gridCol = col;
+		_tcFigures.push_back(f);
+	}
+}
+
 
 void Screen::copyTrueColourPixel(int srcPage, int srcFrom, int dstPage, int dstTo) {
 	// The figures of the pack are the pixels of the screen: the scroll of
@@ -1211,12 +1338,12 @@ void Screen::copyTrueColourPixel(int srcPage, int srcFrom, int dstPage, int dstT
 	const int dstBuffer = _pageMapping[dstPage];
 	std::vector<uint8> &srcPixels = _tcPixels[srcBuffer];
 	std::vector<uint8> &srcMask = _tcMask[srcBuffer];
-	std::vector<uint8> &srcIndexes = _tcIndex[srcBuffer];
 	std::vector<int> &srcWriters = _tcWriter[srcBuffer];
+	std::vector<uint32> &srcSrcs = _tcSrc[srcBuffer];
 	std::vector<uint8> &dstPixels = _tcPixels[dstBuffer];
 	std::vector<uint8> &dstMask = _tcMask[dstBuffer];
-	std::vector<uint8> &dstIndexes = _tcIndex[dstBuffer];
 	std::vector<int> &dstWriters = _tcWriter[dstBuffer];
+	std::vector<uint32> &dstSrcs = _tcSrc[dstBuffer];
 	if (srcMask.empty())
 		return;
 
@@ -1226,8 +1353,8 @@ void Screen::copyTrueColourPixel(int srcPage, int srcFrom, int dstPage, int dstT
 	if (dstMask.empty()) {
 		dstPixels.assign(trueColourCells() * 4, 0);
 		dstMask.assign(trueColourCells(), 0);
-		dstIndexes.assign(trueColourCells(), 0);
 		dstWriters.assign(trueColourCells(), -1);
+		dstSrcs.assign(trueColourCells(), 0xFFFFFFFF);
 	}
 
 	if (srcFrom < 0 || srcFrom >= (int)srcMask.size() || dstTo < 0 || dstTo >= (int)dstMask.size())
@@ -1237,11 +1364,14 @@ void Screen::copyTrueColourPixel(int srcPage, int srcFrom, int dstPage, int dstT
 		memcpy(&dstPixels[(size_t)dstTo * 4], &srcPixels[(size_t)srcFrom * 4], 4);
 
 	dstMask[dstTo] = srcMask[srcFrom];
-	dstIndexes[dstTo] = srcIndexes[srcFrom];
 
 	if (!srcWriters.empty() && !dstWriters.empty() &&
 	    (int)srcWriters.size() > srcFrom && (int)dstWriters.size() > dstTo)
 		dstWriters[dstTo] = srcWriters[srcFrom];
+
+	if (!srcSrcs.empty() && !dstSrcs.empty() &&
+	    (int)srcSrcs.size() > srcFrom && (int)dstSrcs.size() > dstTo)
+		dstSrcs[dstTo] = srcSrcs[srcFrom];
 }
 
 void Screen::copyTrueColourRow(int srcPage, int srcFrom, int dstPage, int dstTo, int w) {
@@ -1271,8 +1401,8 @@ void Screen::clearTrueColour(int pageNum) {
 	const int buffer = _pageMapping[pageNum];
 	std::fill(_tcPixels[buffer].begin(), _tcPixels[buffer].end(), 0);
 	std::fill(_tcMask[buffer].begin(), _tcMask[buffer].end(), 0);
-	std::fill(_tcIndex[buffer].begin(), _tcIndex[buffer].end(), 0);
 	std::fill(_tcWriter[buffer].begin(), _tcWriter[buffer].end(), -1);
+	std::fill(_tcSrc[buffer].begin(), _tcSrc[buffer].end(), 0xFFFFFFFF);
 }
 
 void Screen::copyTrueColour(int srcPage, int dstPage, int x1, int y1, int x2, int y2,
@@ -1291,16 +1421,15 @@ void Screen::copyTrueColour(int srcPage, int dstPage, int x1, int y1, int x2, in
 	const int dstBuffer = _pageMapping[dstPage];
 	std::vector<uint8> &srcPixels = _tcPixels[srcBuffer];
 	std::vector<uint8> &srcMask = _tcMask[srcBuffer];
-	std::vector<uint8> &srcIndexes = _tcIndex[srcBuffer];
 	std::vector<uint8> &dstPixels = _tcPixels[dstBuffer];
 	std::vector<uint8> &dstMask = _tcMask[dstBuffer];
-	std::vector<uint8> &dstIndexes = _tcIndex[dstBuffer];
 	std::vector<int> &srcWriters = _tcWriter[srcBuffer];
 	std::vector<int> &dstWriters = _tcWriter[dstBuffer];
+	const std::vector<uint32> &srcSrcs = _tcSrc[srcBuffer];
+	std::vector<uint32> &dstSrcs = _tcSrc[dstBuffer];
 	if (dstPixels.empty()) {
 		dstPixels.assign(trueColourCells() * 4, 0);
 		dstMask.assign(trueColourCells(), 0);
-		dstIndexes.assign(trueColourCells(), 0);
 	}
 	if (dstWriters.size() < dstPixels.size())
 		dstWriters.assign(dstPixels.size(), -1);
@@ -1345,17 +1474,349 @@ void Screen::copyTrueColour(int srcPage, int dstPage, int x1, int y1, int x2, in
 			// cleared there, or the stale figure is seen over the
 			// colour that the copy of the indices has put there.
 			const uint8 srcMaskValue = srcMask[(size_t)sy * SCREEN_W + sx];
-			const uint8 srcIndexValue = srcIndexes[(size_t)sy * SCREEN_W + sx];
-			const uint8 srcPageValue = page[(size_t)sy * SCREEN_W + sx];
-			if (srcMaskValue == 1 && srcPageValue != srcIndexValue)
-				dstMask[(size_t)dy * SCREEN_W + dx] = 0;
-			else
-				dstMask[(size_t)dy * SCREEN_W + dx] = srcMaskValue;
-			dstIndexes[(size_t)dy * SCREEN_W + dx] = srcIndexes[(size_t)sy * SCREEN_W + sx];
+			dstMask[(size_t)dy * SCREEN_W + dx] = srcMaskValue;
 			if (!srcWriters.empty() && !dstWriters.empty())
 				dstWriters[(size_t)dy * SCREEN_W + dx] = srcWriters[(size_t)sy * SCREEN_W + sx];
+
+			if (!srcSrcs.empty() && !dstSrcs.empty())
+				dstSrcs[(size_t)dy * SCREEN_W + dx] = srcSrcs[(size_t)sy * SCREEN_W + sx];
 		}
 	}
+}
+
+// The mix of the channels of the frame: the declaration is here
+// because the fade of the frame uses it before it is defined.
+static inline uint8 mixChannel(int src, int tgt, int num, int den);
+
+const uint8 *Screen::primitiveColours() const {
+	// The table of the colours of the game: the palette of the screen is
+	// the table, and the table holds the colours of the game in 6 bits.
+	//
+	// The table is not the palette of the screen: the game of 1994
+	// changes the palette of the screen, and the table of the colours of
+	// the game must not change with it.
+	if (_tcTable.empty())
+		return nullptr;
+
+	return _tcTable.data();
+}
+
+uint8 Screen::primitiveColour(int index, int channel) const {
+	const uint8 *table = primitiveColours();
+	if (!table || _palettes.empty() || !_palettes[0])
+		return 0;
+
+	if (index < 0 || index >= _palettes[0]->getNumColors())
+		return 0;
+
+	if (channel < 0 || channel > 2)
+		return 0;
+
+	return table[index * 3 + channel];
+}
+
+// The name of a key of the pack: the source of the lower half of the
+// palette of the screen and the source of the upper half of it.  The two
+// sources are the same when the whole palette of the screen is replaced by
+// the palette of one member.
+std::string Screen::composePaletteKey(const std::string &lower, const std::string &upper) {
+	if (lower.empty())
+		return upper;
+
+	if (upper.empty() || lower == upper)
+		return lower;
+
+	return lower + "|" + upper;
+}
+
+void Screen::setPaletteKey(const std::string &key) {
+	// The wave W34: the port has no palette.  The key is the name of the
+	// palette of a picture of the pack: the picture of a member that is
+	// drawn under this palette is the picture that was baked with it.
+	//
+	// The key is not published here: the palette of the screen is
+	// published at the start of the fade, the way the game of 1994
+	// publishes it.  The figures of the screen keep the colours of the
+	// palette that is in force until the fade.
+	if (key.empty())
+		return;
+
+	// The whole palette of the screen is the palette of the source: the
+	// lower half of it and the upper half of it.  The source is the
+	// palette of the game: the upper half of the palette of the game is
+	// the upper half of the source from now on.
+	_paletteKeyPending = composePaletteKey(key, key);
+	_paletteKeyUpperPending = key;
+	_paletteKeyTable = key;
+}
+
+void Screen::setPaletteKeyLower(const std::string &key) {
+	// The lower half of the palette of the screen is the palette of the
+	// source, and the upper half of the palette of the screen stays the
+	// one that is in force.
+	if (key.empty())
+		return;
+
+	_paletteKeyPending = composePaletteKey(key, _paletteKeyUpper);
+	_paletteKeyUpperPending = _paletteKeyUpper;
+}
+
+void Screen::setPaletteKeyTableLower(const std::string &key) {
+	// The lower half of the palette of the game is the palette of the
+	// source, and the upper half of the palette of the game is the one
+	// that was there.
+	if (key.empty())
+		return;
+
+	_paletteKeyPending = composePaletteKey(key, _paletteKeyTable);
+	_paletteKeyUpperPending = _paletteKeyTable;
+}
+
+void Screen::publishPaletteKey() {
+	// The palette of the screen is the palette of the key: the figures of
+	// the pack are drawn again with the picture that was baked with it.
+	if (_paletteKeyPending.empty())
+		return;
+
+	const std::string target = _paletteKeyPending;
+	if (target == _paletteKey)
+		return;
+
+	_paletteKeyPrev = _paletteKey;
+	_paletteKey = target;
+	_paletteKeyUpper = _paletteKeyUpperPending;
+	_paletteKeyPending.clear();
+	_paletteKeyUpperPending = _paletteKeyUpper;
+
+	redrawFigures();
+
+	// The colours of the screen are the colours of the pictures of the
+	// figures that are in force now: the screen is painted again with
+	// the pictures of the pack that were baked with the palette of the
+	// screen.
+	recolourScreen();
+}
+
+void Screen::recolourScreen() {
+	// The palette of the screen has changed.  The figures of the pack are
+	// drawn again with the pictures that were baked with it, and the
+	// colours of the screen are the colours of the pictures that are in
+	// force now.
+	//
+	// Every pixel of the screen knows the figure that wrote it and the
+	// place of the pixel in the picture of the figure: the colour of the
+	// pixel is the colour of that place of the picture of the figure.
+	if (!_trueColour)
+		return;
+
+	const int buffer = _pageMapping[0];
+	const std::vector<uint8> &mask = _tcMask[buffer];
+	const std::vector<int> &writers = _tcWriter[buffer];
+	const std::vector<uint32> &srcs = _tcSrc[buffer];
+	std::vector<uint8> &pixels = _tcPixels[buffer];
+	if (pixels.empty() || mask.empty() || writers.empty() || srcs.empty())
+		return;
+
+	// The picture of every figure of the screen is fetched once.
+	std::map<int, const lol::PngImage *> pictures;
+
+	for (size_t i = 0; i < pixels.size() / 4; i++) {
+		if (i >= mask.size() || !mask[i])
+			continue;
+
+		const int writerId = writers[i];
+		if (writerId < 0 || (size_t)writerId >= _tcWriterFigures.size())
+			continue;
+
+		const uint32 src = srcs[i];
+		if (src == 0xFFFFFFFF)
+			continue;
+
+		const int sx = (int)(src & 0xFFFF);
+		const int sy = (int)(src >> 16);
+
+		const lol::PngImage *image = nullptr;
+		std::map<int, const lol::PngImage *>::iterator it = pictures.find(writerId);
+		if (it == pictures.end()) {
+			const TcWriter &writer = _tcWriterFigures[writerId];
+			const lol::PackEntry *entry = findPackFigure(writer.member, writer.frame, _paletteKey);
+			if (entry) {
+				const std::string cacheKey = entry->key() + "|" + entry->paletteKey;
+				std::map<std::string, lol::PngImage>::iterator pit = _tcPictures.find(cacheKey);
+				if (pit == _tcPictures.end()) {
+					lol::PngImage loaded;
+					std::string error;
+					if (_pack.loadPixels(*entry, loaded, &error)) {
+						pit = _tcPictures.insert(std::make_pair(cacheKey, loaded)).first;
+					}
+				}
+				if (pit != _tcPictures.end())
+					image = &pit->second;
+			}
+			pictures.insert(std::make_pair(writerId, image));
+		} else {
+			image = it->second;
+		}
+
+		if (!image)
+			continue;
+
+		if (sx < 0 || sy < 0 || sx >= (int)image->width || sy >= (int)image->height)
+			continue;
+
+		const uint8 *src4 = &image->pixels[((size_t)sy * image->width + sx) * 4];
+		if (src4[3] != 255)
+			continue;
+
+		uint8 *dst = &pixels[i * 4];
+		dst[0] = src4[0];
+		dst[1] = src4[1];
+		dst[2] = src4[2];
+		dst[3] = 255;
+	}
+}
+
+void Screen::snapshotFrame() {
+	if (!getPagePtr(0))
+		return;
+
+	const size_t size = (size_t)SCREEN_W * _screenHeight * 4;
+	if (_tcFadeSnapshot.size() != size)
+		_tcFadeSnapshot.assign(size, 0);
+
+	composeTrueColour(_tcFadeSnapshot.data(), SCREEN_W * 4);
+	_tcFadeSnapshotValid = true;
+}
+
+void Screen::redrawFigures() {
+	// The figures of the pack are drawn again with the picture that was
+	// baked with the palette of the scene.  The figures are drawn in the
+	// order they were drawn in: the figure that is under another one must
+	// stay under it.
+	for (size_t i = 0; i < _tcFigures.size(); i++) {
+		// The figure is copied out of the list: the draw of the figure
+		// can change the list, and the reference would be lost.
+		const TcFigure f = _tcFigures[i];
+		const char *why = nullptr;
+
+		if (f.grid) {
+			// The grid of the game is drawn again with the figures: the
+			// grid is over the figure that it covers.
+			drawTrueColourGrid(f.pageNum, f.x, f.y, f.w, f.h, f.gridCol);
+			continue;
+		}
+
+		if (f.bitmap) {
+			drawPackBitmap(f.member, f.pageNum, &why);
+			continue;
+		}
+
+		if (f.geometry) {
+			drawPackFigureGeometry(f.pageNum, f.member, f.frame, f.geo, &why);
+			continue;
+		}
+
+		drawPackFigure(f.pageNum, f.member, f.frame, f.x, f.y, f.w, f.h, f.opaque,
+					   !f.opaque, &why, f.plotFunc, f.unkPtr1, f.unkPtr2,
+					   f.srcX, f.srcY);
+	}
+}
+
+int Screen::fadeMaxDiff() const {
+	// The biggest difference of the channels of the two palettes of the
+	// fade: the table of the fades holds it for the pairs of the keys that
+	// the game uses.  A pair that the table does not know takes the
+	// biggest difference a palette of the game can have.
+	const std::string pair = _paletteKeyPrev + "|" + _paletteKey;
+	std::map<std::string, int>::const_iterator it = _fadeMaxDiff.find(pair);
+	if (it != _fadeMaxDiff.end())
+		return it->second;
+
+	return 63;
+}
+
+bool Screen::loadPrimitives(const std::string &path, std::string *error) {
+	// The table of the colours of the game and the table of the fades: the
+	// port has no palette, and the primitives of the game (the text, the
+	// boxes, the lines) are drawn with the colours of the table.
+	std::vector<uint8_t> bytes;
+	if (!lol::hostOpenFile(lol::Path(path.c_str()), bytes) || bytes.empty()) {
+		if (error)
+			*error = "the table of the colours of the game could not be opened";
+		return false;
+	}
+
+	std::string text((const char *)bytes.data(), bytes.size());
+
+	std::string parseError;
+	std::unique_ptr<lol::JSONValue> document =
+		lol::JSONValue::parse(text.c_str(), text.size(), parseError);
+	if (!document || !document->isObject()) {
+		if (error)
+			*error = "the table of the colours of the game could not be read: " + parseError;
+		return false;
+	}
+
+	// The colours: the colour of every entry of the palette of the game.
+	// The palette of the screen is the table: the game writes the colour
+	// of the text and the colour of the dialogue into it.
+	const lol::JSONValue *colours = document->member("colours");
+	if (!colours || !colours->isArray()) {
+		if (error)
+			*error = "the table of the colours of the game has no colours";
+		return false;
+	}
+
+	// The wave W34: the table of the colours of the game is not the
+	// palette of the screen: the game of 1994 changes the palette of the
+	// screen (the fade to the black, the ramp of the text of the
+	// dialogue), and the table must not change with it.
+	std::vector<uint8> table(768, 0);
+	uint8 *dst = table.data();
+	const int numColours = 256;
+	for (int i = 0; i < numColours; i++) {
+		dst[i * 3 + 0] = 0;
+		dst[i * 3 + 1] = 0;
+		dst[i * 3 + 2] = 0;
+	}
+
+	int index = 0;
+	for (const auto &item : colours->items()) {
+		if (index >= numColours)
+			break;
+
+		if (!item || !item->isArray() || item->items().size() < 3)
+			continue;
+
+		const std::vector<std::unique_ptr<lol::JSONValue>> &parts = item->items();
+
+		// The table holds the colours of the game in 6 bits, the way the
+		// palette of the screen holds them: the expansion of the port is
+		// (v * 0xFF) / 0x3F, and the colours are baked in 8 bits.
+		dst[index * 3 + 0] = (uint8)(((uint32)parts[0]->asNumber() * 0x3F + 127) / 0xFF);
+		dst[index * 3 + 1] = (uint8)(((uint32)parts[1]->asNumber() * 0x3F + 127) / 0xFF);
+		dst[index * 3 + 2] = (uint8)(((uint32)parts[2]->asNumber() * 0x3F + 127) / 0xFF);
+		index++;
+	}
+
+	// The table of the colours of the game is the table of the runtime.
+	_tcTable = table;
+
+	// The fades: the biggest difference of the channels of the two
+	// palettes of every fade of the game.
+	_fadeMaxDiff.clear();
+	const lol::JSONValue *fades = document->member("fades");
+	if (fades && fades->isObject()) {
+		for (const auto &entry : fades->members()) {
+			if (!entry.second || !entry.second->isNumber())
+				continue;
+			_fadeMaxDiff[entry.first] = (int)entry.second->asNumber();
+		}
+	}
+
+	fprintf(stderr, "PRIM: the table of the colours of the game is read: %d colours, %d fades\n",
+			index, (int)_fadeMaxDiff.size());
+	return true;
 }
 
 void Screen::presentTrueColour() {
@@ -1369,17 +1830,41 @@ void Screen::presentTrueColour() {
 	if (getPagePtr(0) == nullptr)
 		return;
 
-
 	if (_tcSurface.empty())
 		_tcSurface.assign((size_t)SCREEN_W * _screenHeight * 4, 0);
 	composeTrueColour(_tcSurface.data(), SCREEN_W * 4);
+
+	// The fade of the frame: the frame of the start of the fade and the
+	// frame of the end of it are mixed, per pixel, by the share of the
+	// fade that is done.  The palette of the screen is not ramped any
+	// more: the port has no palette.
+	if (_tcFadeNum > 0 && _tcFadeSnapshotValid) {
+		const size_t count = MIN(_tcSurface.size(), _tcFadeSnapshot.size());
+		const int num = _tcFadeStep;
+		const int den = _tcFadeNum;
+		for (size_t i = 0; i + 3 < count; i += 4) {
+			int src[3];
+			int dst[3];
+			for (int c = 0; c < 3; c++) {
+				src[c] = _tcFadeSnapshot[i + c];
+				dst[c] = _tcSurface[i + c];
+				if (_tcFadeMode == 1)
+					src[c] = 0;
+				if (_tcFadeMode == 2)
+					dst[c] = 0;
+			}
+			_tcSurface[i + 0] = mixChannel(src[0], dst[0], num, den);
+			_tcSurface[i + 1] = mixChannel(src[1], dst[1], num, den);
+			_tcSurface[i + 2] = mixChannel(src[2], dst[2], num, den);
+		}
+	}
 
 	// The dump of the region is the state of the frame that is presented
 	// (the fade has its own frames, and they are not the frame of the
 	// screen).
 	dumpTrueColourRegion(_tcSurface.data());
 	_host->copyRectToScreen(_tcSurface.data(), SCREEN_W * 4, 0, _yTransOffs,
-	                        SCREEN_W, _screenHeight - _yTransOffs);
+							SCREEN_W, _screenHeight - _yTransOffs);
 	updateBackendScreen(true);
 }
 
@@ -1478,105 +1963,73 @@ static inline uint8 mixChannel(int src, int tgt, int num, int den) {
 // colour.  A colour that is in the palette of the scene more than once is
 // the first entry of it: the figures of the pack cannot tell the entries
 // of the same colour apart.
-void Screen::buildSceneIndex(const uint8 *palette8) {
-	_tcSceneIndex.clear();
-
-	for (int i = 0; i < 256; i++) {
-		const uint32 rgb = ((uint32)palette8[i * 3 + 0] << 16) |
-						((uint32)palette8[i * 3 + 1] << 8) |
-						(uint32)palette8[i * 3 + 2];
-		if (_tcSceneIndex.find(rgb) == _tcSceneIndex.end())
-			_tcSceneIndex[rgb] = i;
-	}
-}
-
 // The index of the entry of the base palette of the scene that has this
 // colour, or -1 when the colour is not one of the palette of the scene (the
 // colour of a figure that carries a palette of its own).
-int Screen::tcRgbIndexOf(const std::string &member, uint32 rgb) const {
-	// The picture of the pack holds the colour of its pixels and not the
-	// index of the palette of the screen.  The index is found with the
-	// palette the picture was baked with: the index of the colour is the
-	// index of the pixel of the figure of 1994.
-	const int index = _pack.paletteIndex(member, rgb);
-	if (index >= 0)
-		return index;
-
-	// The member has no palette in the pack: the palette of the scene is
-	// the fallback.
-	std::map<uint32, int>::const_iterator it = _tcSceneIndex.find(rgb);
-	if (it == _tcSceneIndex.end())
-		return -1;
-
-	return it->second;
-}
-
 void Screen::composeTrueColour(uint8 *dst, int pitch) {
 	const uint8 *page = getPagePtr(0);
 	const std::vector<uint8> &pixels = _tcPixels[0];
 	const std::vector<uint8> &mask = _tcMask[0];
+	const uint8 *table = primitiveColours();
 
-
-	// The palette the frame is composed with: the palette of the screen.
-	// In the fade of the true colour path the palette of the screen is
-	// NOT ramped: the frame is mixed, per pixel, between the frame of
-	// the source palette of the fade and the frame of its target
-	// palette.
-	const uint8 *srcPal = _screenPalette8;
-	const uint8 *tgtPal = _screenPalette8;
-	int mixNum = 1;
-	int mixDen = 1;
-	if (_tcFadeNum > 0) {
-		srcPal = _tcFadeSrcPal8;
-		tgtPal = _tcFadeTgtPal8;
-		mixNum = _tcFadeStep;
-		mixDen = _tcFadeNum;
+	// The wave W34: the instrument of the composition: how many pixels of
+	// the screen hold a figure of the pack, and how many the page holds.
+	if (getenv("LOL_TRACE_COMPOSE")) {
+		static int last = -1;
+		int count = 0;
+		for (size_t i = 0; i < mask.size() && i < (size_t)SCREEN_W * _screenHeight; i++)
+			if (mask[i])
+				count++;
+		if (count != last) {
+			last = count;
+			const std::vector<int> &writers = _tcWriter[0];
+			const int writer = (!writers.empty() && writers[0] >= 0 &&
+						(size_t)writers[0] < _tcWriterNames.size()) ? writers[0] : -1;
+			const char *name = (writer >= 0) ? _tcWriterNames[writer].c_str() : "-";
+			const int index = page ? page[0] : -1;
+			fprintf(stderr, "COMPOSE: the figures of the pack on the screen: %d, the key %s, the colour (0,0): %d %d %d, the index %d, the figure %s\n",
+					count, _paletteKey.c_str(), dst[0], dst[1], dst[2], index, name);
+		}
 	}
 
+	// The frame of the true colour path: the picture of the pack is drawn
+	// as it is.  The palette of the scene was applied to the picture when
+	// it was baked, so the colour of a pixel of the pack is the colour of
+	// the picture and nothing else: the frame is composed without a
+	// palette.
+	//
+	// The rest of the screen (the primitives of the game: the text, the
+	// boxes, the lines, the fills) is drawn with the baked table of the
+	// colours of the game: the table holds the colour of every entry of
+	// the palette of the game, and the game writes the colour of the text
+	// and the colour of the dialogue into it.
 	for (int y = 0; y < _screenHeight; y++) {
 		for (int x = 0; x < SCREEN_W; x++) {
 			uint8 *out = dst + (size_t)y * pitch + (size_t)x * 4;
 			const size_t index = (size_t)y * SCREEN_W + x;
+			uint8 r, g, b;
 
 			if (!mask.empty() && mask[index]) {
 				// The pixel of a figure of the pack: its colour is the
-				// entry of the palette of the index of its colour in
-				// the palette the figure was baked with.
-				if (mask[index] == 1) {
-					const uint8 idx = _tcIndex[0][index];
-					out[0] = mixChannel(srcPal[idx * 3 + 0], tgtPal[idx * 3 + 0], mixNum, mixDen);
-					out[1] = mixChannel(srcPal[idx * 3 + 1], tgtPal[idx * 3 + 1], mixNum, mixDen);
-					out[2] = mixChannel(srcPal[idx * 3 + 2], tgtPal[idx * 3 + 2], mixNum, mixDen);
-					out[3] = 255;
-					continue;
-				} else {
-					// A figure with a palette of its own: its colour is
-					// not an entry of the palette it was baked with, so
-					// the numeric ramp is the fallback.
-					int r = pixels[index * 4 + 0];
-					int g = pixels[index * 4 + 1];
-					int b = pixels[index * 4 + 2];
-					if (_tcFadeSteps != 0) {
-						const int off = _tcFadeSteps * _tcFadeDiff;
-						r = rampFigure(r, off, _tcFadeDir);
-						g = rampFigure(g, off, _tcFadeDir);
-						b = rampFigure(b, off, _tcFadeDir);
-					}
-					out[0] = (uint8)r;
-					out[1] = (uint8)g;
-					out[2] = (uint8)b;
-					_tcFiguresNoEntry++;
-				}
-				out[3] = 255;
-				continue;
+				// colour of the picture of the pack.
+				r = pixels[index * 4 + 0];
+				g = pixels[index * 4 + 1];
+				b = pixels[index * 4 + 2];
+			} else {
+				// The rest of the screen: the entry of the table of the
+				// colours of the game.  The table holds the colours of the
+				// game in 6 bits, the way the palette of the screen holds
+				// them: the expansion of the port is (v * 0xFF) / 0x3F.
+				const uint8 color = page ? page[index] : 0;
+				const uint8 *entry = table + color * 3;
+				r = (uint8)((entry[0] * 0xFF) / 0x3F);
+				g = (uint8)((entry[1] * 0xFF) / 0x3F);
+				b = (uint8)((entry[2] * 0xFF) / 0x3F);
 			}
 
-			// The rest of the screen: the entry of the palette of the
-			// scene that the page holds.
-			const uint8 color = page[index];
-			out[0] = mixChannel(srcPal[color * 3 + 0], tgtPal[color * 3 + 0], mixNum, mixDen);
-			out[1] = mixChannel(srcPal[color * 3 + 1], tgtPal[color * 3 + 1], mixNum, mixDen);
-			out[2] = mixChannel(srcPal[color * 3 + 2], tgtPal[color * 3 + 2], mixNum, mixDen);
+			out[0] = r;
+			out[1] = g;
+			out[2] = b;
 			out[3] = 255;
 		}
 	}
@@ -1622,8 +2075,8 @@ void Screen::dumpPageRegion() {
 		for (int x = x0; x < x1; x++) {
 			const uint8 index = page[(size_t)y * SCREEN_W + x];
 			fprintf(handle, "%d %d index %d rgb %d %d %d\n", x, y, index,
-			        _screenPalette8[index * 3 + 0], _screenPalette8[index * 3 + 1],
-			        _screenPalette8[index * 3 + 2]);
+			        primitiveColour(index, 0), primitiveColour(index, 1),
+			        primitiveColour(index, 2));
 		}
 	}
 	fclose(handle);
@@ -1650,10 +2103,8 @@ void Screen::dumpTrueColourRegion(const uint8 *composed) {
 		for (int x = x0; x < x1; x++) {
 			const size_t index = (size_t)y * SCREEN_W + x;
 			const uint8 m = _tcMask[0].empty() ? 0 : _tcMask[0][index];
-			const uint8 i = _tcIndex[0].empty() ? 0 : _tcIndex[0][index];
 			const uint8 p = getPagePtr(0)[index];
 			row.push_back(m);
-			row.push_back(i);
 			row.push_back(p);
 			row.push_back((uint8)composed[(size_t)index * 4 + 0]);
 			row.push_back((uint8)composed[(size_t)index * 4 + 1]);
@@ -1672,10 +2123,9 @@ void Screen::dumpTrueColourRegion(const uint8 *composed) {
 		for (int x = x0; x < x1; x++) {
 			const size_t index = (size_t)y * SCREEN_W + x;
 			const uint8 m = _tcMask[0].empty() ? 0 : _tcMask[0][index];
-			const uint8 i = _tcIndex[0].empty() ? 0 : _tcIndex[0][index];
 			const uint8 p = getPagePtr(0)[index];
 			const int writer = _tcWriter[0].empty() ? -1 : _tcWriter[0][index];
-			fprintf(handle, "%d %d mask %d index %d page %d rgb %d %d %d writer %s\n", x, y, m, i, p,
+			fprintf(handle, "%d %d mask %d page %d rgb %d %d %d writer %s\n", x, y, m, p,
 			        composed[(size_t)index * 4 + 0], composed[(size_t)index * 4 + 1], composed[(size_t)index * 4 + 2],
 			        (writer >= 0 && writer < (int)_tcWriterNames.size()) ? _tcWriterNames[writer].c_str() : "-");
 		}
@@ -1713,10 +2163,10 @@ void Screen::dumpFadeFrame(uint32 seq, int step) {
 		return;
 
 	const size_t size = (size_t)SCREEN_W * _screenHeight * 4;
-	if (_tcFadeFrame.size() != size)
-		_tcFadeFrame.assign(size, 0);
+	if (_tcFadeDump.size() != size)
+		_tcFadeDump.assign(size, 0);
 
-	composeTrueColour(_tcFadeFrame.data(), SCREEN_W * 4);
+	composeTrueColour(_tcFadeDump.data(), SCREEN_W * 4);
 
 	char name[64];
 	snprintf(name, sizeof(name), "fade_%u_%d.ppm", seq, step);
@@ -1729,7 +2179,7 @@ void Screen::dumpFadeFrame(uint32 seq, int step) {
 	fprintf(handle, "P6\n%d %d\n255\n", SCREEN_W, _screenHeight);
 	for (int y = 0; y < _screenHeight; ++y) {
 		for (int x = 0; x < SCREEN_W; ++x) {
-			const uint8 *pixel = &_tcFadeFrame[((size_t)y * SCREEN_W + x) * 4];
+			const uint8 *pixel = &_tcFadeDump[((size_t)y * SCREEN_W + x) * 4];
 			fwrite(pixel, 1, 3, handle);
 		}
 	}
@@ -1797,16 +2247,24 @@ int Screen::updateScreen() {
 		}
 
 		bool needRealUpdate = _forceFullUpdate || !_dirtyRects.empty() || _paletteChanged;
+		// The figures of the pack are drawn on the surface of the host and
+		// not on the page of the indices, so the dirty rectangles of the
+		// page do not say that the screen has changed.  The draw of a
+		// figure is a change of the screen, and the screen is presented
+		// then: the counter of the frames of the host counts the moments
+		// of the game, and the two paths must count the same moments, or
+		// the same limit of the frames is not the same moment of the
+		// game.
+		const bool figuresChanged = _tcFiguresDrawn != _tcFiguresDrawnLast;
 		_paletteChanged = false;
-		if (needRealUpdate && getPagePtr(0) != nullptr) {
+		if ((needRealUpdate || figuresChanged) && getPagePtr(0) != nullptr) {
 			presentTrueColour();
 			_forceFullUpdate = false;
 			_dirtyRects.clear();
-			if (_tcFiguresDrawn != _tcFiguresDrawnLast) {
+			if (figuresChanged) {
 				_tcFiguresDrawnLast = _tcFiguresDrawn;
-				fprintf(stderr, "PACKFIG: %u figures out of the pack, %u pictures of the pack, %u pixels of the figures with a colour of their own\n",
-				        (unsigned)_tcFiguresDrawn, (unsigned)_tcPictures.size(),
-				        (unsigned)_tcFiguresNoEntry);
+				fprintf(stderr, "PACKFIG: %u figures out of the pack, %u pictures of the pack\n",
+				        (unsigned)_tcFiguresDrawn, (unsigned)_tcPictures.size());
 			}
 		}
 
@@ -2084,6 +2542,61 @@ void Screen::clearCurPage() {
 	clearTrueColour(_curPage);
 }
 
+// The cut of the frame of the animation: the frame of 1994 is cut by the
+// window of the screen, and the part of the frame that is cut is not
+// drawn.  The cut of the top and of the left moves the place of the frame
+// in the picture of the pack.
+static void clipWsaRect(const ScreenDim *dim, int &x, int &y, int &w, int &h,
+                         int &srcX, int &srcY) {
+	srcX = 0;
+	srcY = 0;
+
+	const int dimX1 = dim->sx << 3;
+	const int dimX2 = dimX1 + (dim->w << 3);
+	const int dimY1 = dim->sy;
+	const int dimY2 = dimY1 + dim->h;
+
+	int temp = y - dimY1;
+	if (temp < 0) {
+		temp += h;
+		if (temp <= 0) {
+			w = 0;
+			h = 0;
+			return;
+		}
+
+		const int full = h;
+		h = temp;
+		y += full - h;
+		srcY = full - h;
+	}
+
+	temp = dimY2 - y;
+	if (temp <= 0) {
+		w = 0;
+		h = 0;
+		return;
+	}
+	if (temp < h)
+		h = temp;
+
+	temp = x - dimX1;
+	if (temp < 0) {
+		srcX = -temp;
+		x += temp;
+		w -= temp;
+	}
+
+	temp = dimX2 - x;
+	if (temp <= 0) {
+		w = 0;
+		h = 0;
+		return;
+	}
+	if (temp < w)
+		w = temp;
+}
+
 void Screen::copyWsaRect(int x, int y, int w, int h, int dimState, int plotFunc, const uint8 *src,
 						int unk1, const uint8 *unkPtr1, const uint8 *unkPtr2) {
 	// the census of the draws (the wave W9): the animation of the moment
@@ -2098,12 +2611,18 @@ void Screen::copyWsaRect(int x, int y, int w, int h, int dimState, int plotFunc,
 	if (_trueColour) {
 		if (!_wsaMember.empty()) {
 			const ScreenDim *wsaDim = getScreenDim(dimState);
-			const int wsaDimX1 = wsaDim->sx << 3;
-			const int wsaDimX2 = wsaDimX1 + (wsaDim->w << 3);
-			const int wsaDimY1 = wsaDim->sy;
-			const int wsaDimY2 = wsaDimY1 + wsaDim->h;
-			const bool wholeFrame = x >= wsaDimX1 && x + w <= wsaDimX2 &&
-			                        y >= wsaDimY1 && y + h <= wsaDimY2;
+
+			// The frame of 1994 is cut by the window of the screen: the part
+			// of the frame that is cut is not drawn.  The true colour path
+			// cuts the picture of the pack the same way.
+			int clipX = x;
+			int clipY = y;
+			int clipW = w;
+			int clipH = h;
+			int clipSrcX = 0;
+			int clipSrcY = 0;
+			clipWsaRect(wsaDim, clipX, clipY, clipW, clipH, clipSrcX, clipSrcY);
+			bool wholeFrame = clipW > 0 && clipH > 0;
 			// The plot 0 writes every pixel of the frame: the picture of
 			// the pack is opaque there, and the pixels of the index 0 are
 			// the colour of the index 0 of the palette of the screen.  The
@@ -2172,10 +2691,12 @@ void Screen::copyWsaRect(int x, int y, int w, int h, int dimState, int plotFunc,
 			else {
 				if (getenv("LOL_TRACE_DRAW"))
 					fprintf(stderr, "WSA: member %s frame %d plot %d at %d,%d %dx%d whole %d opaque %d page %d\n",
-					        _wsaMember.c_str(), _wsaFrame, plotFunc, x, y, w, h,
+					        _wsaMember.c_str(), _wsaFrame, plotFunc, clipX, clipY, clipW, clipH,
 					        wholeFrame ? 1 : 0, opaquePlot ? 1 : 0, _curPage);
-				packDrawn = drawPackFigure(_curPage, _wsaMember.c_str(), _wsaFrame, x, y, w, h,
-					opaquePlot, !opaquePlot, &why, packPlot, unkPtr1, unkPtr2);
+				packDrawn = drawPackFigure(_curPage, _wsaMember.c_str(), _wsaFrame,
+					                          clipX, clipY, clipW, clipH,
+					opaquePlot, !opaquePlot, &why, packPlot, unkPtr1, unkPtr2,
+					                          clipSrcX, clipSrcY);
 			}
 
 			// The frame that was drawn out of the pack is a change of the
@@ -2390,30 +2911,92 @@ void Screen::setPagePixelImpl(int pageNum, int x, int y, uint8 color) {
 }
 
 void Screen::fadeFromBlack(int delay, const UpdateFunctor *upFunc) {
+	// The wave W34: the port has no palette, and the fade to the black
+	// is a mix of the frame with the black.
+	_tcFadeMode = 1;
 	fadePalette(getPalette(0), delay, upFunc);
+	_tcFadeMode = 0;
+}
+
+void Screen::fadeToBlackPalette(int delay, const UpdateFunctor *upFunc) {
+	// The wave W34: the game of 1994 fades to the black with the palette
+	// of the slot 1 (the palette that was cleared before the fade).  The
+	// port has no palette: the fade to the black is a mix of the frame
+	// with the black, and the palette of the screen after the fade is the
+	// black one.
+	_tcFadeMode = 2;
+	Palette pal(getPalette(0).getNumColors());
+	fadePalette(pal, delay, upFunc);
+	_tcFadeMode = 0;
 }
 
 void Screen::fadeToBlack(int delay, const UpdateFunctor *upFunc) {
 	if (_renderMode == lol::kRenderEGA)
 		return;
 
+	// The wave W34: the port has no palette, and the fade to the black
+	// is a mix of the frame with the black.
+	_tcFadeMode = 2;
 	Palette pal(getPalette(0).getNumColors());
 	fadePalette(pal, delay, upFunc);
+	_tcFadeMode = 0;
 }
 
 void Screen::fadePalette(const Palette &pal, int delay, const UpdateFunctor *upFunc) {
+	// The wave W34: the port has no palette.  The fade mixes the frame of
+	// the start of the fade (the frame of the screen with the palette
+	// that is in force) with the frame of the end of it (the frame of the
+	// screen with the palette that the fade publishes).
+	//
+	// The palette of the end of the fade is published at the start of the
+	// fade: the figures of the pack are drawn again with it, the way the
+	// game of 1994 draws the screen with the palette it publishes.
+	const bool toBlack = (_tcFadeMode == 2);
+	const std::string sourceKey = _paletteKey;
+	const std::string targetKey = toBlack
+	                              ? composePaletteKey("boot", "boot")
+	                              : (_paletteKeyPending.empty() ? _paletteKey
+	                                                           : _paletteKeyPending);
 
-	// The diagnostic of the fade: the palette of the screen the fade starts
-	// from and the palette it goes to.  The two paths must start the fade
-	// of the same scene from the same palette, or the steps of the fade
-	// are different ones and the trajectory of the publications differs.
+	// The frame of the start of the fade: the colours of the frame before
+	// the palette of the screen changed are the colours the fade starts
+	// from.
+	snapshotFrame();
+
+	// The palette of the screen is the palette of the end of the fade.
+	_paletteKeyPrev = sourceKey;
+	_paletteKey = targetKey;
+	if (toBlack) {
+		// The fade to the black: the palette of the screen is the black
+		// one, and the upper half of it is the black one too.
+		_paletteKeyUpper = "boot";
+	} else if (!_paletteKeyPending.empty()) {
+		_paletteKeyUpper = _paletteKeyUpperPending;
+	}
+	_paletteKeyPending.clear();
+	_paletteKeyUpperPending = _paletteKeyUpper;
+
+	// The figures of the pack are drawn again: the picture of a member is
+	// the picture that was baked with the palette that is in force now.
+	redrawFigures();
+
+	// The colours of the screen are the colours of the pictures of the
+	// figures that are in force now: the screen is painted again with
+	// the pictures of the pack that were baked with the palette of the
+	// screen.
+	recolourScreen();
+
+	// The diagnostic of the fade: the key of the palette the fade starts
+	// from and the key of the palette it goes to.  The port has no
+	// palette: the key is the name of the picture of the pack that the
+	// fade goes to.
 	uint32 fadeSeq;
 	{
 		static unsigned fadeSeqCounter = 0;
 		fadeSeq = fadeSeqCounter++;
-		fprintf(stderr, "FADEIN: seq %u screen %08x target %08x delay %d tc %d\n",
-		        fadeSeq, paletteHash(*_screenPalette), paletteHash(pal), delay,
-		        (int)_trueColour);
+		fprintf(stderr, "FADEIN: seq %u key %s -> %s delay %d tc %d\n",
+				fadeSeq, sourceKey.c_str(), targetKey.c_str(), delay,
+				(int)_trueColour);
 	}
 
 	if (_renderMode == lol::kRenderEGA || _internalBytesPerPixel > 1)
@@ -2427,52 +3010,18 @@ void Screen::fadePalette(const Palette &pal, int delay, const UpdateFunctor *upF
 	int diff = 0, delayInc = 0;
 	getFadeParams(pal, delay, delayInc, diff);
 
-	// The fade of the frame of the true colour path is a per pixel one:
-	// the palette of the screen is not ramped, the frame is mixed
-	// between the two ends of the fade.  The two ends are the palette
-	// of the screen at the start of the fade and the palette the fade
-	// goes to, in the 8 bit form the frame is composed with.
+	// The fade of the frame of the true colour path: the palette of the
+	// screen is not ramped, the frame is mixed between the frame of the
+	// start of the fade and the frame of the end of it.  The frame of the
+	// start of the fade is the frame of the screen before the key of the
+	// palette changed.
 	if (_trueColour) {
-		uint8 maxDiff = 0;
-		for (int i = 0; i < pal.getNumColors() * 3; ++i) {
-			const int d = ABS(pal[i] - (*_screenPalette)[i]);
-			if (d > maxDiff)
-				maxDiff = (uint8)d;
-		}
-
-		// The number of the steps of the fade is the number of the steps
-		// of the 8 bit path: the palette of the 8 bit path moves every
-		// entry by diff, so the entry that is the farthest needs
-		// maxDiff/diff steps.  The counter of the frames of the host
-		// must count the same moments in the two paths.
+		const int maxDiff = fadeMaxDiff();
 		_tcFadeNum = (diff > 0) ? ((maxDiff + diff - 1) / diff) : 0;
 		_tcFadeStep = 0;
 
-		memcpy(_tcFadeSrcPal8, _screenPalette8, sizeof(_tcFadeSrcPal8));
-		memset(_tcFadeTgtPal8, 0, sizeof(_tcFadeTgtPal8));
-		for (int i = 0; i < pal.getNumColors(); ++i) {
-			_tcFadeTgtPal8[i * 3 + 0] = (pal[i * 3 + 0] * 0xFF) / 0x3F;
-			_tcFadeTgtPal8[i * 3 + 1] = (pal[i * 3 + 1] * 0xFF) / 0x3F;
-			_tcFadeTgtPal8[i * 3 + 2] = (pal[i * 3 + 2] * 0xFF) / 0x3F;
-		}
-
-		// The direction and the step of the ramp of the figures that
-		// carry a palette of their own: the numeric ramp is kept for
-		// them, they are not entries of the palette of the scene.
-		int target = 0;
-		int current = 0;
-		for (int i = 0; i < pal.getNumColors() * 3; i++) {
-			target += pal[i];
-			current += (*_screenPalette)[i];
-		}
-		_tcFadeDir = (target > current) ? 1 : ((target < current) ? -1 : 0);
-		_tcFadeOffset = 0;
-		_tcFadeSteps = 0;
-		_tcFadeDiff = diff;
-
-		// The frame of the start of the fade: the share of the fade
-		// that is done is zero.
-		dumpFadeFrame(fadeSeq, 0);
+		if (!_tcFadeSnapshotValid)
+			snapshotFrame();
 	}
 
 	int delayAcc = 0;
@@ -2481,19 +3030,19 @@ void Screen::fadePalette(const Palette &pal, int delay, const UpdateFunctor *upF
 		delayAcc += delayInc;
 
 		// The step of the fade: in the true colour path the palette is
-		// not ramped, the frame is mixed by one more share of the
-		// fade.  The number of the steps is the number of the steps of
-		// the 8 bit path, so the two paths take the same time and the
-		// counter of the frames of the host counts the same moments.
+		// not ramped, the frame is mixed by one more share of the fade.
+		// The number of the steps is the number of the steps of the 8 bit
+		// path, so the two paths take the same time and the counter of the
+		// frames of the host counts the same moments.
 		int refreshed = 0;
 		if (_trueColour) {
 			if (_tcFadeStep < _tcFadeNum) {
 				_tcFadeStep++;
 				refreshed = 1;
 
-				// The palette of the end of the fade is published
-				// once, at the last step: the publication of the
-				// palette does not change during the fade any more.
+				// The palette of the end of the fade is published once, at
+				// the last step: the publication of the palette does not
+				// change during the fade any more.
 				if (_tcFadeStep == _tcFadeNum)
 					setScreenPalette(pal);
 			}
@@ -2503,33 +3052,19 @@ void Screen::fadePalette(const Palette &pal, int delay, const UpdateFunctor *upF
 			refreshed = fadePalStep(pal, diff);
 		}
 
-		// The step of the ramp of the frame, in the 8 bit form: the step
-		// of the palette is in the 6 bit form.  The ramp is the one of
-		// the figures that carry a palette of their own.
-		if (_trueColour && _tcFadeDir != 0) {
-			_tcFadeOffset += (diff * 255) / 63;
-			_tcFadeSteps++;
-		}
-
 		if (upFunc && upFunc->isValid())
 			(*upFunc)();
 		else if (_trueColour) {
-			// The frame is presented at every step of the fade.  The
-			// flags of the update are not touched: the 8 bit path does
-			// not touch them in the fade either (the surface of the
-			// corpus is an 8 bit one, so the fade of the 8 bit path
-			// presents the screen without going through updateScreen),
-			// and the update that follows the fade presents a frame in
-			// the 8 bit path and in the true colour path alike.  The
-			// counter of the frames of the host must count the same
-			// moments in the two paths.
+			// The frame is presented at every step of the fade.  The flags
+			// of the update are not touched: the 8 bit path does not touch
+			// them in the fade either, and the update that follows the
+			// fade presents a frame in the 8 bit path and in the true
+			// colour path alike.
 			presentTrueColour();
-		}
-		else if (_outputPixelFormat.bytesPerPixel > 1)
+		} else if (_outputPixelFormat.bytesPerPixel > 1)
 			updateScreen();
-		else {
+		else
 			updateBackendScreen(true);
-		}
 
 		if (_trueColour)
 			dumpFadeFrame(fadeSeq, _tcFadeStep);
@@ -2542,38 +3077,37 @@ void Screen::fadePalette(const Palette &pal, int delay, const UpdateFunctor *upF
 	}
 
 	// In case we should quit we setup the final palette here. This avoids
-	// ugly palette glitches when quitting while fading. This can for example
-	// be noticed when quitting while viewing the family album in Kyra3.
-	if (_vm->shouldQuit()) {
+	// ugly palette glitches when quitting while fading.
+	if (_vm->shouldQuit())
 		setScreenPalette(pal);
-	}
 
 	// The fade of the frame is over: the frames are composed with the
-	// palette of the screen again.
+	// colours of the pack again.
 	_tcFadeNum = 0;
+	_tcFadeSnapshotValid = false;
 
 	_inFade = false;
-
-	// The palette of the screen is the palette of the scene again: the
-	// fade is over, and the palette it went to is published.
-	updateScenePalette();
 }
 
 void Screen::getFadeParams(const Palette &pal, int delay, int &delayInc, int &diff) {
-	uint8 maxDiff = 0;
+	// The port has no palette: the size of the fade is read out of the
+	// baked table of the fades.  The table holds the biggest difference of
+	// the channels of the two palettes of the fade (the palette the fade
+	// starts from and the palette it goes to), and the difference of every
+	// step of the fade is found the way the path of 1994 finds it: the
+	// two paths take the same time, and the counter of the frames of the
+	// host counts the same moments.
+	const int maxDiff = fadeMaxDiff();
 
-	for (int i = 0; i < pal.getNumColors() * 3; ++i) {
-		diff = ABS(pal[i] - (*_screenPalette)[i]);
-		maxDiff = MAX<uint8>(maxDiff, diff);
-	}
-
-	delayInc = (delay << 8) & 0x7FFF;
-	if (maxDiff != 0)
+	delayInc = delay << 8;
+	if (maxDiff != 0) {
 		delayInc /= maxDiff;
+		delayInc = MIN(delayInc, 0x7FFF);
+	}
 
 	delay = delayInc;
 	for (diff = 1; diff <= maxDiff; ++diff) {
-		if (delayInc >= 512)
+		if (delayInc >= 256)
 			break;
 		delayInc += delay;
 	}
@@ -2649,50 +3183,47 @@ void Screen::getRealPalette(int num, uint8 *dst) {
 }
 
 void Screen::setScreenPalette(const Palette &pal) {
-	uint8 screenPal[256 * 3];
-	_screenPalette->copy(pal);
+	// The true colour path: the port has no palette.  The table of the
+	// colours of the game is the palette of the screen (the game writes
+	// the colour of the text and the colour of the dialogue into it), and
+	// the picture of the pack carries the colour of the scene that was in
+	// force when the member was drawn.  The palette is not published to the
+	// host and it is not ramped: the host has a surface of 32 bits and no
+	// palette at all.
+	if (!_trueColour) {
+		uint8 screenPal[256 * 3];
+		_screenPalette->copy(pal);
 
-	// The palette of the screen in the form the host gets: the entries that
-	// the publication does not touch keep the colour they had, the way the
-	// palette of the host keeps it.  The buffer must not carry the rubbish
-	// of the stack: the digest of the palette is the name of it in the pack
-	// of the PNGs, and the rubbish would make a name that is of no palette.
-	memcpy(screenPal, _screenPalette8, sizeof(screenPal));
+		// The palette of the screen in the form the host gets: the entries
+		// that the publication does not touch keep the colour they had.
+		memcpy(screenPal, _screenPalette8, sizeof(screenPal));
 
-	for (int i = 0; i < pal.getNumColors(); ++i) {
-		screenPal[3 * i + 0] = (pal[i * 3 + 0] * 0xFF) / 0x3F;
-		screenPal[3 * i + 1] = (pal[i * 3 + 1] * 0xFF) / 0x3F;
-		screenPal[3 * i + 2] = (pal[i * 3 + 2] * 0xFF) / 0x3F;
-	}
-
-	_paletteChanged = true;
-	publishPalette(screenPal, 0, pal.getNumColors());
-
-	// The palette of the screen in the form the host gets: the pack of the
-	// PNGs is keyed by the digest of it.
-	memcpy(_screenPalette8, screenPal, sizeof(_screenPalette8));
-	_screenPaletteKnown = true;
-
-	// The true colour path: the figures of the pack are the indices of the
-	// pixels, and the palette of the screen colours them when the frame is
-	// composed.  A palette of a fade is a step of the ramp of the frame,
-	// and the palette of the scene does not change with it: the palette of
-	// the scene follows the palette of the screen when the fade is over
-	// (updateScenePalette).
-	if (_trueColour) {
-		if (!_inFade)
-			updateScenePalette();
-
-		// The frame of the pack that the run asked for: it is drawn when
-		// the scene has its palette.
-		if (_packFramePending && _packFrameKey == "auto") {
-			std::string error;
-			if (drawPackFrame(_packFrameMember, _packFrameNo, _packFrameX, _packFrameY, &error))
-				_packFramePending = false;
-			else
-				fprintf(stderr, "ERROR: the frame of the pack could not be drawn: %s\n", error.c_str());
+		for (int i = 0; i < pal.getNumColors(); ++i) {
+			screenPal[3 * i + 0] = (pal[i * 3 + 0] * 0xFF) / 0x3F;
+			screenPal[3 * i + 1] = (pal[i * 3 + 1] * 0xFF) / 0x3F;
+			screenPal[3 * i + 2] = (pal[i * 3 + 2] * 0xFF) / 0x3F;
 		}
+
+		_paletteChanged = true;
+		publishPalette(screenPal, 0, pal.getNumColors());
+		memcpy(_screenPalette8, screenPal, sizeof(_screenPalette8));
+		_screenPaletteKnown = true;
+		return;
 	}
+
+	// The palette of the scene of the game is not in the port: the key of
+	// the picture of the pack is the name of the palette, and the port
+	// carries no colour of it.
+	//
+	// The palette of the screen is published in the 8 bit path, and the
+	// publication is a change of the screen: the screen is presented at
+	// the next update of the screen.  The true colour path publishes no
+	// palette, and the flag of the change of the screen is set here all
+	// the same: the counter of the frames of the host must count the same
+	// moments in the two paths, or the same frame limit is not the same
+	// moment of the game.
+	_paletteChanged = true;
+	updateScenePalette();
 }
 
 // --- the census of the draws (the wave W9) ---
@@ -2751,16 +3282,24 @@ void Screen::setWsaDraw(const char *member, int frame, bool packOnly, bool offsc
 void Screen::traceDraw(const char *member, int frame) {
 	fprintf(stderr, "DRAW: member %s frame %d out of the pack of the PNGs\n", member, frame);
 
-	// The census of the draws wants to know the palette of the screen
-	// under every draw of a figure.  It is written only when the census is
-	// asked for, so that the log of a run does not talk about palettes.
+	// The census of the draws wants to know the key of the palette of the
+	// screen under every draw of a figure.  It is written only when the
+	// census is asked for, so that the log of a run does not talk about
+	// palettes.
 	static int census = -1;
 	if (census < 0) {
 		const char *env = getenv("LOL_CENSUS");
 		census = (env && *env && strcmp(env, "0") != 0) ? 1 : 0;
 	}
-	if (census)
-		fprintf(stderr, "CENSUS: member %s frame %d palette pub%d\n", member, frame, _palettePubIndex);
+	if (census) {
+		// The key of the palette is the name of the picture of the pack:
+		// the name of the file of the palette of the game, the name of the
+		// member that carries a palette of its own, or the name of the
+		// palette of the screen.  The port carries no colour of a palette
+		// anywhere: the key is a name and nothing else.
+		fprintf(stderr, "CENSUS: member %s frame %d key %s\n", member, frame,
+				_paletteKey.c_str());
+	}
 }
 
 void Screen::traceShapeDraw(const uint8 *shapeData) {
@@ -2778,29 +3317,31 @@ void Screen::traceWsaDraw() {
 	traceDraw(_wsaMember.c_str(), _wsaFrame);
 }
 
+// The digest of the palette of the scene (in the 8 bit form the host
+// gets).  The census of the draws names the scene of a figure by this
+// digest: the palette of the scene is the palette of the bitmap of the
+// scene, and the bitmap of the game carries that palette in its file.
+// The digest of the palette a figure is coloured with at the moment of
+// the draw: the palette of the screen, or the palette the fade goes to
+// while the fade is on.  A figure of a scene is coloured with the palette
+// of its scene, and the fade only mixes it on the way, so the palette of
+// the target of the fade is the palette the figure belongs to.
+// The digest of the palette of the screen (in the 8 bit form the host
+// gets): the palette in force at this very moment.
 void Screen::publishPalette(const uint8 *colors, int start, int count) {
-	_host->setPalette(colors, start, count);
+	// The true colour path: the host has a surface of 32 bits and no
+	// palette: the palette of the screen is not published at all.  The
+	// line is written down for the log of the run.
+	if (!_trueColour)
+		_host->setPalette(colors, start, count);
 
 	// The index of the publication: the host dumps the palette of every
 	// publication, so the dump NNN is the palette of the screen after the
 	// publication NNN.
 	_palettePubIndex = _palettePubCounter++;
 
-	// The hash of the palette of the screen (in the 8 bit form the host
-	// gets), so that the dump of the host can be checked against the
-	// palette that the game believes in.  The palette of the screen does
-	// not exist yet when the resolution is set, so the hash is 0 then.
-	uint32 hash = 0;
-	if (_screenPalette) {
-		const uint8 *data = _screenPalette->getData();
-		hash = 0x811c9dc5;
-		for (int i = 0; i < _screenPalette->getNumColors() * 3; i++) {
-			hash ^= (uint8)((data[i] * 0xFF) / 0x3F);
-			hash *= 0x01000193;
-		}
-	}
-
-	fprintf(stderr, "PALPUB: pub %d count %d start %d pal %08x\n", _palettePubIndex, count, start, hash);
+	fprintf(stderr, "PALPUB: pub %d count %d start %d key %s\n", _palettePubIndex, count,
+			start, _paletteKey.c_str());
 }
 
 // The palette of the scene: the palette of the screen, without the ramp
@@ -2810,23 +3351,14 @@ void Screen::publishPalette(const uint8 *colors, int start, int count) {
 // over: the fade publishes the palette it goes to at its last step, and the
 // palette of the scene follows the palette of the screen then.
 void Screen::updateScenePalette() {
-	memcpy(_scenePalette8, _screenPalette8, sizeof(_scenePalette8));
+	// The true colour path: the port has no palette.  The palette of the
+	// scene is the key of the picture of the pack, and the key changes
+	// when the game loads a palette: the figures of the pack are drawn
+	// again then, with the picture that was baked with the palette of the
+	// scene.
+	if (!_trueColour)
+		return;
 
-	// The map from the colour of the base palette of the scene to the index
-	// of its entry: the figures of the pack carry the colour of the entry
-	// of the palette of the scene, and the index of the entry is what the
-	// palette of the screen is made of.
-	buildSceneIndex(_scenePalette8);
-
-	// The figures of the pack are not drawn again: the index of the
-	// colour of a figure is found in the palette the picture was baked with,
-	// and not in the palette of the scene.  The colour of a figure is the
-	// colour of the entry of the palette of the screen, so a new palette of
-	// the scene changes the colour of the figures by itself.
-
-	// The palette of the screen is the palette of the scene: the fade is
-	// over, so the frame is at its own colours.  A step of a fade is a
-	// palette of its own, and the ramp of the frame goes on with it.
 	_tcFadeOffset = 0;
 	_tcFadeDir = 0;
 	_tcFadeSteps = 0;
@@ -3453,7 +3985,7 @@ bool Screen::censusText() {
 
 void Screen::printText(const char *str, int x, int y, uint8 color1, uint8 color2, int pitch) {
 	if (censusText()) {
-		const uint8 *p8 = _screenPalette8 + color1 * 3;
+		const uint8 *p8 = primitiveColours() + color1 * 3;
 		const uint8 *p6 = _screenPalette ? _screenPalette->getData() + color1 * 3 : nullptr;
 		lol::logInfo("TEXTCOLOR: dim %d colour %d palette8 %d %d %d palette6 %d %d %d\n",
 		        curDimIndex(), color1,
@@ -5587,11 +6119,8 @@ bool Screen::loadBitmapFromPack(const char *filename, int tempPage, int dstPage,
 	// The pack of the PNGs: the bitmap is a picture of the screen, and the
 	// file of the original game is not read.  The picture of the pack is in
 	// true colour: the colour of a pixel is the colour of the picture, and
-	// the index of the colour is found in the palette of the bitmap.  The
-	// palette of the bitmap is the palette of the screen at the moment the
-	// bitmap is drawn (the port loads it into the palette of the screen),
-	// so the index of the colour is the index of the screen, and the page
-	// of 1994 holds it.
+	// the picture was baked with the palette that was in force when the
+	// bitmap was drawn.
 	if (!filename)
 		return false;
 
@@ -5610,74 +6139,108 @@ bool Screen::loadBitmapFromPack(const char *filename, int tempPage, int dstPage,
 	if (!packServesMember(member))
 		return false;
 
-	const lol::PackEntry *entry = findPackFigure(member, 0);
-	if (!entry)
+	const char *why = nullptr;
+	if (!drawPackBitmap(member, dstPage, &why)) {
+		warning("the bitmap %s of the pack could not be drawn: %s", member.c_str(),
+				why ? why : "the pack has no picture of it");
 		return false;
+	}
+
+	if (dstPage == 0 || tempPage == 0)
+		_forceFullUpdate = true;
+
+	// the census of the draws (the wave W9): the shapes of this member are
+	// the ones that are copied out of this page
+	notePageMember(dstPage, getPagePtr(dstPage), filename);
+
+	return true;
+}
+
+bool Screen::drawPackBitmap(const std::string &member, int dstPage, const char **why) {
+	// The bitmap of the game (a CPS) is a picture of the whole screen: it
+	// is put on the frame of the true colour path of the page, and the
+	// page of the indices of 1994 holds the index 1 (the bitmap writes
+	// every pixel of the screen).
+	// The census of the draws: the key of the palette that is in force
+	// under the draw of the bitmap.
+	traceDraw(member.c_str(), 0);
+
+	const lol::PackEntry *entry = findPackFigure(member, 0, _paletteKey);
+	if (!entry) {
+		if (why)
+			*why = "the pack has no picture of the bitmap";
+		return false;
+	}
 
 	lol::PngImage image;
 	std::string message;
 	if (!_pack.loadPixels(*entry, image, &message)) {
 		error("the bitmap of the pack could not be read: %s", message.c_str());
+		if (why)
+			*why = "the picture of the bitmap could not be read";
 		return false;
 	}
 
 	uint8 *dstData = getPagePtr(dstPage);
-	if (!dstData)
+	if (!dstData) {
+		if (why)
+			*why = "the page is not there";
 		return false;
-
-	memset(dstData, 0, _screenPageSize);
-
-	// The map from the colour of the palette of the bitmap to the index of
-	// its entry: the palette of the file is 6 bit, and the expansion of
-	// the port is (v * 0xFF) / 0x3F.
-	std::map<uint32, int> bitmapIndex;
-	const std::vector<uint8_t> *bitmapPalette = lol::GraphicsIndex::instance().palette(member);
-	if (bitmapPalette && bitmapPalette->size() >= 0x300) {
-		for (int i = 0; i < 256; i++) {
-			const uint32 r = (((uint32)(*bitmapPalette)[i * 3 + 0] & 0x3F) * 0xFF) / 0x3F;
-			const uint32 g = (((uint32)(*bitmapPalette)[i * 3 + 1] & 0x3F) * 0xFF) / 0x3F;
-			const uint32 b = (((uint32)(*bitmapPalette)[i * 3 + 2] & 0x3F) * 0xFF) / 0x3F;
-			const uint32 rgb = (r << 16) | (g << 8) | b;
-			if (bitmapIndex.find(rgb) == bitmapIndex.end())
-				bitmapIndex[rgb] = i;
-		}
 	}
 
-	// The picture of the pack is in true colour: the index of the colour
-	// of the pixel is found in the palette of the bitmap, and the index is
-	// what the page of 1994 holds.
+	memset(dstData, 1, _screenPageSize);
+
+	const int buffer = _pageMapping[dstPage];
+	std::vector<uint8> &pixels = _tcPixels[buffer];
+	std::vector<uint8> &mask = _tcMask[buffer];
+	std::vector<int> &writers = _tcWriter[buffer];
+	std::vector<uint32> &srcs = _tcSrc[buffer];
+	if (pixels.empty()) {
+		pixels.assign(trueColourCells() * 4, 0);
+		mask.assign(trueColourCells(), 0);
+	}
+	if (writers.size() < pixels.size())
+		writers.assign(pixels.size(), -1);
+	if (srcs.size() < pixels.size())
+		srcs.assign(pixels.size(), 0xFFFFFFFF);
+
 	const size_t count = MIN((size_t)_screenPageSize, (size_t)image.width * image.height);
 	for (size_t i = 0; i < count; i++) {
-		const uint32 rgb = ((uint32)image.pixels[i * 4 + 0] << 16) |
-						((uint32)image.pixels[i * 4 + 1] << 8) |
-						(uint32)image.pixels[i * 4 + 2];
-		// The palette the picture was baked with is the palette of the
-		// bitmap: it is the palette of the pack.
-		int index = _pack.paletteIndex(member, rgb);
-		if (index < 0) {
-			std::map<uint32, int>::const_iterator it = bitmapIndex.find(rgb);
-			index = (it != bitmapIndex.end()) ? it->second : 0;
+		pixels[i * 4 + 0] = image.pixels[i * 4 + 0];
+		pixels[i * 4 + 1] = image.pixels[i * 4 + 1];
+		pixels[i * 4 + 2] = image.pixels[i * 4 + 2];
+		pixels[i * 4 + 3] = 255;
+		mask[i] = 1;
+		writers[i] = tcWriterId(member, 0);
+		srcs[i] = (uint32)((i / image.width) << 16) | (uint32)(i % image.width);
+	}
+
+	// The bitmap is remembered: it is drawn again when the palette of the
+	// scene changes.
+	bool known = false;
+	for (size_t i = 0; i < _tcFigures.size(); i++) {
+		TcFigure &f = _tcFigures[i];
+		if (f.pageNum == dstPage && f.bitmap && f.member == member) {
+			known = true;
+			break;
 		}
-		dstData[i] = (uint8)index;
 	}
-
-	// The bitmap covers the whole screen: the figures of the pack that the
-	// page held are gone.
-	clearTrueColourRect(dstPage, 0, 0, SCREEN_W, _screenHeight);
-
-	if (dstPage == 0 || tempPage == 0)
-		_forceFullUpdate = true;
-
-	// The palette of the bitmap: the file of the original game carried it,
-	// and the data of the port carries it now.
-	if (pal) {
-		if (bitmapPalette && bitmapPalette->size() >= 0x300)
-			loadPalette(&(*bitmapPalette)[0], *pal, 0x300);
+	if (!known) {
+		TcFigure f;
+		f.pageNum = dstPage;
+		f.member = member;
+		f.frame = 0;
+		f.x = 0;
+		f.y = 0;
+		f.w = SCREEN_W;
+		f.h = _screenHeight;
+		f.opaque = true;
+		f.bitmap = true;
+		f.plotFunc = 0;
+		f.unkPtr1 = nullptr;
+		f.unkPtr2 = nullptr;
+		_tcFigures.push_back(f);
 	}
-
-	// the census of the draws (the wave W9): the shapes of this member are
-	// the ones that are copied out of this page
-	notePageMember(dstPage, dstData, filename);
 
 	return true;
 }
@@ -5749,6 +6312,16 @@ void Screen::loadBitmap(const char *filename, int tempPage, int dstPage, Palette
 bool Screen::loadPalette(const char *filename, Palette &pal) {
 	if (_renderMode == lol::kRenderCGA)
 		return true;
+
+		// The wave W34: the port has no palette.  The palette of the game is
+		// not in the port, and the file of the original delivery is not read:
+		// the key of the picture of the pack is the name of the file of the
+		// palette.
+		if (_trueColour) {
+			debugC(3, kDebugLevelScreen, "Screen::loadPalette('%s'): the port has no palette",
+			       filename);
+			return false;
+		}
 
 	// The wave W31: the palette of the game comes out of the data of the
 	// port (the file port/data/graphics-index.json): the file of the

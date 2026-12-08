@@ -610,6 +610,22 @@ void TIMInterpreter::setupTextPalette(uint index, int fadePalette) {
 		0x64, 0x1E, 0x1E,
 	};
 
+	// The wave W34: the port has no palette.  The ramp of the text of the
+	// dialogue is the fade of the text, and the decision of the operator
+	// of 7.12 drops that fade (the text of the dialogue simply
+	// disappears).  The ramp must not be written into the table of the
+	// colours of the game: the table is the palette of the screen, and
+	// the palette of the screen is not a ramp.
+	if (_screen->trueColour()) {
+		if (!fadePalette && !_palDiff) {
+			_screen->setScreenPalette(_screen->getPalette(0));
+		} else {
+			_screen->getFadeParams(_screen->getPalette(0), fadePalette, _palDelayInc, _palDiff);
+			_palDelayAcc = 0;
+		}
+		return;
+	}
+
 	for (int i = 0; i < 15; ++i) {
 		uint8 *palette = _screen->getPalette(0).getData() + (240 + i) * 3;
 
@@ -688,7 +704,9 @@ int TIMInterpreter::initAnimStruct(int index, const char *filename, int x, int y
 		}
 
 		if (wsaFlags & 2) {
-			_screen->fadePalette(_screen->getPalette(1), 15, nullptr);
+			// The wave W34: the port has no palette, and the fade to
+			// the black is a mix of the frame with the black.
+			_screen->fadeToBlackPalette(15, nullptr);
 			_screen->clearPage(_drawPage2);
 			if (_drawPage2)
 				_screen->checkedPageUpdate(8, 4);
@@ -700,6 +718,11 @@ int TIMInterpreter::initAnimStruct(int index, const char *filename, int x, int y
 
 			if (_vm->resource()->exists(file.c_str())) {
 				_screen->loadBitmap(file.c_str(), 3, 3, &_screen->getPalette(0));
+	
+	// The wave W34: the bitmap carries a palette of its own, and the
+	// palette of the screen is that palette: the key of the picture of the
+	// pack is the name of the member.
+	_screen->setPaletteKey(std::string("own:") + file.c_str());
 				_screen->copyRegion(0, 0, 0, 0, 320, 200, 2, _drawPage2, Screen::CR_NO_P_CHECK);
 				if (_drawPage2)
 					_screen->checkedPageUpdate(8, 4);
@@ -713,7 +736,9 @@ int TIMInterpreter::initAnimStruct(int index, const char *filename, int x, int y
 			_screen->fadePalette(_screen->getPalette(0), 30, nullptr);
 	} else {
 		if (wsaFlags & 2) {
-			_screen->fadePalette(_screen->getPalette(1), 15, nullptr);
+			// The wave W34: the port has no palette, and the fade to
+			// the black is a mix of the frame with the black.
+			_screen->fadeToBlackPalette(15, nullptr);
 			_screen->clearPage(_drawPage2);
 			if (_drawPage2)
 				_screen->checkedPageUpdate(8, 4);
@@ -724,6 +749,11 @@ int TIMInterpreter::initAnimStruct(int index, const char *filename, int x, int y
 
 		if (_vm->resource()->exists(file.c_str())) {
 			_screen->loadBitmap(file.c_str(), 3, 3, &_screen->getPalette(0));
+	
+	// The wave W34: the bitmap carries a palette of its own, and the
+	// palette of the screen is that palette: the key of the picture of the
+	// pack is the name of the member.
+	_screen->setPaletteKey(std::string("own:") + file.c_str());
 			_screen->copyRegion(0, 0, 0, 0, 320, 200, 2, _drawPage2, Screen::CR_NO_P_CHECK);
 			if (_drawPage2)
 				_screen->checkedPageUpdate(8, 4);
@@ -1104,6 +1134,17 @@ int TIMInterpreter_LoL::initAnimStruct(int index, const char *filename, int x, i
 			_vm->setPaletteBrightness(_screen->getPalette(0), _vm->_brightness, _vm->_lampEffect);
 		} else {
 			_screen->loadSpecialColors(_screen->getPalette(3));
+
+			// The wave W34: the palette of the animation is the palette
+			// of the screen now.  The animation that keeps the palette of
+			// the scene takes the lower half of it, and the animation
+			// that fades the screen to black takes the whole of it (the
+			// way the game of 1994 does it).
+			if (wsaFlags & 1)
+				_screen->setPaletteKeyLower("own:" + file.str());
+			else if (wsaFlags & 2)
+				_screen->setPaletteKey("own:" + file.str());
+
 			_screen->fadePalette(_screen->getPalette(3), 10);
 		}
 		_screen->_fadeFlag = 0;

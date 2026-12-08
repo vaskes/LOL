@@ -65,8 +65,15 @@ int LoLEngine::processPrologue() {
 	}
 
 	if (_flags.isDemo && !_flags.isTalkie) {
-		_screen->fadePalette(_screen->getPalette(1), 30, 0);
+		// The wave W34: the port has no palette, and the fade to the
+		// black is a mix of the frame with the black.
+		_screen->fadeToBlackPalette(30, 0);
 		_screen->loadBitmap("FINAL.CPS", 2, 2, &_screen->getPalette(0));
+
+		// The wave W34: the bitmap carries a palette of its own, and
+		// the palette of the screen is that palette: the key of the
+		// picture of the pack is the name of the member.
+		_screen->setPaletteKey("own:FINAL.CPS");
 		_screen->copyRegion(0, 0, 0, 0, 320, 200, 2, 0, Screen::CR_NO_P_CHECK);
 		_screen->fadePalette(_screen->getPalette(0), 30, 0);
 		delayWithTicks(300);
@@ -83,6 +90,11 @@ int LoLEngine::processPrologue() {
 	int processSelection = -1;
 	while (!shouldQuit() && processSelection == -1) {
 		_screen->loadBitmap(gameFlags().lang == lol::kLanguageChineseTraditional ? "TITLECHI.CPS" : "TITLE.CPS", 2, 2, &_screen->getPalette(0));
+
+		// The wave W34: the bitmap carries a palette of its own, and
+		// the palette of the screen is that palette: the key of the
+		// picture of the pack is the name of the member.
+		_screen->setPaletteKey("own:TITLE.CPS");
 		_screen->copyRegion(0, 0, 0, 0, 320, 200, 2, 0, Screen::CR_NO_P_CHECK);
 
 		_screen->setFont(Screen::FID_6_FNT);
@@ -310,7 +322,9 @@ void LoLEngine::showIntro() {
 	delete _tim;
 	_tim = 0;
 
-	_screen->fadePalette(_screen->getPalette(1), 30, 0);
+	// The wave W34: the port has no palette, and the fade to the black
+	// is a mix of the frame with the black.
+	_screen->fadeToBlackPalette(30, 0);
 }
 
 int LoLEngine::chooseCharacter() {
@@ -328,7 +342,18 @@ int LoLEngine::chooseCharacter() {
 		_screen->showMouse();
 
 	_screen->loadBitmap(_flags.lang == lol::kLanguageChineseTraditional ? "CHARCHI.CPS" : "CHAR.CPS", 2, 2, &_screen->getPalette(0));
+
+	// The wave W34: the bitmap carries a palette of its own, and the
+	// palette of the screen is that palette: the key of the picture of the
+	// pack is the name of the member.
+	_screen->setPaletteKey("own:CHAR.CPS");
+
 	_screen->loadBitmap("BACKGRND.CPS", 4, 4, &_screen->getPalette(0));
+
+	// The wave W34: the bitmap carries a palette of its own, and the
+	// palette of the screen is that palette: the key of the picture of the
+	// pack is the name of the member.
+	_screen->setPaletteKey("own:BACKGRND.CPS");
 
 	if (!_chargenWSA->open("CHARGEN.WSA", 1, 0))
 		error("Couldn't load CHARGEN.WSA");

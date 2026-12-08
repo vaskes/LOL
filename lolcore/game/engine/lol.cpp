@@ -547,22 +547,6 @@ bool LoLEngine::showPackFrame(std::string *error) {
 		return false;
 	}
 
-	// The palettes the pack was baked with: the picture of a member holds the
-	// colour of its pixels, and the runtime turns the colour back into the
-	// index of the palette of the screen with the palette of the member.
-	std::string palettesPath = std::string(lol::Settings::getPath("path").str()) +
-	                           "/port/data/pack-palettes.json";
-	std::string palettesError;
-	if (!screen()->loadPackPalettes(palettesPath, &palettesError)) {
-		if (asked) {
-			if (error)
-				*error = palettesError;
-			return false;
-		}
-
-		fprintf(stderr, "PACK: no palettes of the pack (%s)\n", palettesError.c_str());
-	}
-
 	const char *request = getenv("LOL_PACK_FRAME");
 	if (!request || !*request) {
 		// The run asks for the pack and not for a frame: the whole game
@@ -784,6 +768,22 @@ lol::Error LoLEngine::init() {
 	const lol::Error baseErr = KyraEngine_v1::init();
 	if (!baseErr.isOk())
 		return baseErr;
+
+	// The table of the colours of the game and the table of the fades: the
+	// port has no palette.  The primitives of the game (the text, the
+	// boxes, the lines) are drawn with the colours of the table, and the
+	// fades of the game are as long as the fades of the game of 1994.
+	// The table is the palette of the screen, and the palette of the
+	// screen is made when the screen of the engine is set up: the table
+	// is read here, and not before the pack is loaded.
+	{
+		std::string primitivesPath = std::string(lol::Settings::getPath("path").str()) +
+		                             "/port/data/primitives.json";
+		std::string primitivesError;
+		if (!screen()->loadPrimitives(primitivesPath, &primitivesError))
+			fprintf(stderr, "PACK: no table of the colours of the game (%s)\n",
+			        primitivesError.c_str());
+	}
 	initStaticResource();
 
 	// The tables of the engine that the game reads have to be in the file
@@ -1246,6 +1246,18 @@ void LoLEngine::startup() {
 	_screen->clearPage(0);
 
 	Palette &pal = _screen->getPalette(0);
+
+	// The wave W34: the bitmap carries a palette of its own, and the
+	// palette of the screen is that palette: the key of the picture of
+	// the pack is the name of the member.
+	//
+	// The game of 1994 loads the bitmap into the palette of the screen
+	// here, and the palette of the screen is the palette of the bitmap
+	// from now on: the upper half of the palette of the screen is the
+	// upper half of the palette of PLAYFLD.CPS until the level takes the
+	// lower half of it.
+	_screen->setPaletteKey("own:PLAYFLD.CPS");
+
 	_screen->loadBitmap("PLAYFLD.CPS", 3, 3, &pal);
 
 	if (_flags.use16ColorMode) {
@@ -2474,6 +2486,10 @@ void LoLEngine::setPaletteBrightness(const Palette &srcPal, int brightness, int 
 	// The trace of the lamp: the port does not darken the frame (the
 	// decision of the operator of 17.11), so the numbers of the lamp are
 	// written down and the acceptance can measure that the lamp is off.
+	//
+	// The wave W34: the port has no palette.  The table of the colours of
+	// the game is not a palette of the screen, and the lamp does not
+	// change it: the colours of the frame are the colours of the pack.
 	fprintf(stderr, "LAMP: brightness %d modifier %d\n", brightness, modifier);
 	generateBrightnessPalette(srcPal, _screen->getPalette(1), brightness, modifier);
 	_screen->fadePalette(_screen->getPalette(1), 5, 0);

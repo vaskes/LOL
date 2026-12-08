@@ -466,10 +466,28 @@ int WSAMovie_v2::open(const char *filename, int unk1, Palette *palBuf) {
 			// The palette of the member: the file of the original game
 			// carried it, and the data of the port carries it now.
 			if (palBuf && (_flags & WF_HAS_PALETTE)) {
-				const std::vector<uint8_t> *palette =
-					lol::GraphicsIndex::instance().palette(_filename.c_str());
-				if (palette && palette->size() >= 0x300)
-					_screen->loadPalette(&(*palette)[0], *palBuf, 0x300);
+				// The wave W34: the port has no palette.  The animation
+				// carries a palette of its own, and the palette of the
+				// screen is that palette: the key of the picture of the
+				// pack is the name of the member.
+				//
+				// The palette of the animation goes into the palette of
+				// the screen (the whole palette of the screen is the
+				// palette of the animation) or into the palette of the
+				// game (the lower half of the palette of the screen is
+				// the palette of the animation): the key is the whole
+				// palette or the lower half of it.
+				if (_screen->trueColour()) {
+					if (palBuf == &_screen->getPalette(0))
+						_screen->setPaletteKey("own:" + _filename.str());
+					else
+						_screen->setPaletteKeyLower("own:" + _filename.str());
+				} else {
+					const std::vector<uint8_t> *palette =
+						lol::GraphicsIndex::instance().palette(_filename.c_str());
+					if (palette && palette->size() >= 0x300)
+						_screen->loadPalette(&(*palette)[0], *palBuf, 0x300);
+				}
 			}
 
 			_opened = true;

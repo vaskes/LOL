@@ -534,7 +534,17 @@ void LoLEngine::loadLevelGraphics(const char *file, int specialColor, int weight
 		memcpy(_vcnColTable, v, 128);
 		v += 128;
 
-		if (!_lastOverridePalFile.empty()) {
+		if (_screen->trueColour()) {
+			// The wave W34: the port has no palette.  The palette of
+			// the scene is the palette of the bitmap of the level of
+			// 1994 (the .VCN), and the key of the picture of the pack
+			// is the name of the scene.  The palette is not copied
+			// into the palette of the screen: the palette of the
+			// screen is the table of the colours of the game.
+			_screen->setPaletteKeyTableLower(_lastOverridePalFile.empty()
+					? _lastBlockDataFile.str()
+					: _lastOverridePalFile.str());
+		} else if (!_lastOverridePalFile.empty()) {
 			_res->loadFileToBuf(_lastOverridePalFile.c_str(), _screen->getPalette(0).getData(), 384);
 		} else {
 			_screen->getPalette(0).copy(v, 0, 128);
@@ -1371,12 +1381,20 @@ void LoLEngine::processGasExplosion(int soundId) {
 		for (int i = 1; i < 128; i++)
 			p2[i * 3] = 0x3F;
 
+		// The wave W34: the port has no palette.  The table of the colours
+		// of the game is the palette of the screen, and the fade of the
+		// gas does not write into it: the fade runs on a copy of the
+		// table, and the frames of it are counted the way the path of
+		// 1994 counts them.
+		uint8 table[768];
+		memcpy(table, _screen->getPalette(0).getData(), 768);
+
 		uint32 ctime = _host->getMillis();
-		while (_screen->timedPaletteFadeStep(_screen->getPalette(0).getData(), p2, _host->getMillis() - ctime, 10))
+		while (_screen->timedPaletteFadeStep(table, p2, _host->getMillis() - ctime, 10))
 			updateInput();
 
 		ctime = _host->getMillis();
-		while (_screen->timedPaletteFadeStep(p2, _screen->getPalette(0).getData(), _host->getMillis() - ctime, 50))
+		while (_screen->timedPaletteFadeStep(p2, table, _host->getMillis() - ctime, 50))
 			updateInput();
 	}
 
