@@ -4105,6 +4105,17 @@ void Screen::drawChar(uint16 c, int x, int y, int pitch) {
 	if (x + charWidth > SCREEN_W || y + charHeight > _screenHeight)
 		return;
 
+	if (_trueColour && !_isSegaCD && !useOverlay && _internalBytesPerPixel == 1) {
+		// The true colour path: the glyph is drawn over the figures of the
+		// pack, and the pixels it does not write keep the figure that is
+		// under them (see drawCharTrueColour).
+		drawCharTrueColour(fnt, c, x, y, charWidth, charHeight);
+
+		if (_curPage == 0 || _curPage == 1)
+			addDirtyRect(x, y, charWidth, charHeight);
+		return;
+	}
+
 	// The text covers the figures of the pack that were under it: the
 	// draw of 1994 writes the text into the page of the indices, and the
 	// figure of the pack is drawn over it.
@@ -4129,6 +4140,46 @@ void Screen::drawChar(uint16 c, int x, int y, int pitch) {
 
 	if (!_isSegaCD && (_curPage == 0 || _curPage == 1))
 		addDirtyRect(x, y, charWidth, charHeight);
+}
+
+void Screen::drawCharTrueColour(Font *fnt, uint16 c, int x, int y, int charWidth, int charHeight) {
+	// The glyph is drawn into a cell of its own, so that the pixels it
+	// writes are known: a font of the game writes a pixel when the colour
+	// of its map is not 0, and the pixels it does not write are the
+	// transparent pixels of the glyph.
+	//
+	// The cell of the glyph must not be cleared of the figures of the pack
+	// that are under it.  The page of the indices holds no colour of a
+	// figure of the pack (the pack holds no palette, and the page holds
+	// the index 1 for the pixels of a figure), so a cleared cell falls back
+	// on the colour of the entry 1 of the table of the colours of the game
+	// and the text gets a dark box under it.  Only the pixels the glyph
+	// writes cover the figure that was under them.
+	if (charWidth <= 0 || charHeight <= 0)
+		return;
+
+	std::vector<uint8> cell((size_t)charWidth * (size_t)charHeight, 0);
+	fnt->drawChar(c, cell.data(), charWidth, 0);
+
+	uint8 *page = getPagePtr(_curPage);
+	if (!page)
+		return;
+
+	for (int row = 0; row < charHeight; row++) {
+		const int py = y + row;
+		if (py < 0 || py >= _screenHeight)
+			continue;
+		for (int col = 0; col < charWidth; col++) {
+			const int px = x + col;
+			if (px < 0 || px >= SCREEN_W)
+				continue;
+			const uint8 colour = cell[(size_t)row * (size_t)charWidth + (size_t)col];
+			if (!colour)
+				continue;
+			page[(size_t)py * SCREEN_W + px] = colour;
+			clearTrueColourRect(_curPage, px, py, 1, 1);
+		}
+	}
 }
 
 void Screen::drawShape(uint8 pageNum, const uint8 *shapeData, int x, int y, int sd, int flags, ...) {

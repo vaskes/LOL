@@ -1273,6 +1273,21 @@ protected:
 	uint16 fetchChar(const char *&s) const;
 	void drawChar(uint16 c, int x, int y, int pitch = -1);
 
+	/**
+	 * Draw a glyph over the figures of the pack of the true colour path.
+	 *
+	 * The glyph is drawn into a cell of its own and only the pixels it
+	 * writes cover the figure that was under them: the transparent pixels
+	 * of the glyph keep the picture of the pack.
+	 *
+	 * @param fnt          the font of the glyph
+	 * @param c            the glyph
+	 * @param x, y         the place of the cell on the page
+	 * @param charWidth    the width of the cell
+	 * @param charHeight   the height of the cell
+	 */
+	void drawCharTrueColour(Font *fnt, uint16 c, int x, int y, int charWidth, int charHeight);
+
 	int16 encodeShapeAndCalculateSize(uint8 *from, uint8 *to, int size);
 
 	template<bool noXor> static void wrapped_decodeFrameDelta(uint8 *dst, const uint8 *src);
