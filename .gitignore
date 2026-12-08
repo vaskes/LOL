@@ -10,7 +10,11 @@ docs/port/census/*
 docs/port/census/2026-12-07/*
 !docs/port/census/2026-12-07/palette-keys.tsv
 !docs/port/census/2026-12-07/primitives-key.txt
-docs/port/scripts
+# the scripts of Lua are the translation of the scripts of the game: they
+# are ours, and they travel with the kit, so the port runs without the step 5
+# of the recipe.
+!docs/port/scripts/
+!docs/port/scripts/**
 
 # the tables of the game are made by the pipeline
 port/data/*
