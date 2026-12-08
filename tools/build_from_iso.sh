@@ -16,8 +16,8 @@
 #      of the path of a file, so the tree of the source is in lower case;
 #   3. the manifest of the members is built and the members are extracted
 #      (extracted/): the engine reads the game out of this tree;
-#   4. the scripts of the game are translated into Lua (docs/port/scripts);
-#   5. the tables of the engine are built (port/data/static-data-v2.json);
+#   4. the tables of the engine are built (port/data/static-data-v2.json);
+#   5. the scripts of the game are translated into Lua (docs/port/scripts);
 #   6. the headless host is built (build100/bin/lolcore);
 #   7. the census of the draws is measured: the game is played, the palette
 #      under which every figure reaches the screen is written down, and the
@@ -50,7 +50,13 @@ step "1. the copy of the game"
 if [ -n "$ISO" ]; then
     [ -d "$ISO" ] || fail "no such folder: $ISO"
     mkdir -p game/_iso
-    cp -rn "$ISO"/. game/_iso/ 2>/dev/null || true
+    if [ -d "$ISO/DATA" ]; then
+        # the folder of the disc (the one that holds DATA/)
+        cp -rn "$ISO"/. game/_iso/ 2>/dev/null || true
+    else
+        # the folder DATA/ of the disc itself
+        cp -rn "$ISO" game/_iso/DATA 2>/dev/null || true
+    fi
     echo "the copy of the game: $ISO -> game/_iso"
 fi
 [ -d game/_iso/DATA ] || fail "there is no game/_iso/DATA: the files of the CD image are not in the tree"
@@ -80,17 +86,19 @@ else
 fi
 echo "the tree of the game: $(du -sh extracted | cut -f1)"
 
-step "4. the scripts of the game"
-if [ ! -f docs/port/scripts/LEVEL1.INI.lua ]; then
-    python3 tools/script_lua.py --repo . --script ALL --out docs/port/scripts || fail "the translation of the scripts failed"
-fi
-echo "the scripts of the game: $(ls docs/port/scripts 2>/dev/null | wc -l) files"
-
-step "5. the tables of the engine"
+step "4. the tables of the engine"
 python3 tools/kyra/make_kyra_json.py \
     --names docs/port/notes/table-names.json \
     --out port/data/static-data-v2.json || fail "the build of the tables of the engine failed"
 echo "the tables of the engine: $(wc -c < port/data/static-data-v2.json) bytes"
+
+step "5. the scripts of the game"
+# The translation of the scripts reads the tables of the engine (the names of
+# the cells of the stack of the caller), so the tables come first.
+if [ ! -f docs/port/scripts/LEVEL1.INI.lua ]; then
+    python3 tools/script_lua.py --repo . --script ALL --out docs/port/scripts || fail "the translation of the scripts failed"
+fi
+echo "the scripts of the game: $(ls docs/port/scripts 2>/dev/null | wc -l) files"
 
 step "6. the headless host"
 make -f lolcore/Makefile BUILD=build100 -j"$JOBS" || fail "the build of the host failed"

@@ -143,8 +143,9 @@ and the pack of the PNGs.
 
 Two things are not a part of the kit, and the player gives them:
 
-* the copy of the game: the folder `DATA/` of the disc (the argument of the
-  script) or the tree `game/_iso/DATA` of the tree;
+* the copy of the game: the folder of the disc (the one that holds `DATA/`)
+  or the folder `DATA/` itself (the argument of the script), or the tree
+  `game/_iso/DATA` of the tree;
 * the source of ScummVM 2026.4.0: the tables of the decoder of the text of
   the game are read out of the engine of it (`tools/decode_text.py`).  Put
   the source in the tree, or give the path in the variable `SCUMMVM_SRC`.
