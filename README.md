@@ -190,6 +190,10 @@ belongs to, and the map of the scenes says which member is of which scene:
 
     python3 tools/build_port_assets.py --iso-dir game/_iso/DATA
 
+The pack of the sound (the step 6) must be built before this step: the
+manifest of the assets lists the tree of the sound, and the pipeline stops
+with an error when the tree is not there yet.
+
 Twelve steps: the maps of the levels, the pack of the colours, the index of
 the graphics, the fonts, the cinematics, the text, the blocks, the walls,
 the transparency, the decorations, the text of the cinematics and the list
