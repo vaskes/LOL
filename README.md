@@ -231,10 +231,16 @@ The runtime of the port decodes nothing of 1994: every sound of the game is
 converted once, offline, into WAV PCM 44100 Hz / 16 bit.
 
     python3 tools/audio/prepare_audio.py --work /tmp/audio \
+        --iso game/_iso/DATA \
         --tools /path/to/libADLMIDI/build \
         --bank /usr/share/sounds/sf2/FluidR3_GM.sf2 \
         --manifest tools/audio/manifest.tsv \
         --repo-assets game/audio
+
+    python3 tools/audio/extract_voice.py \
+        --iso game/_iso/DATA \
+        --manifest tools/audio/manifest.tsv \
+        --wav-root game/audio/wav
 
     python3 tools/audio/make_wav_index.py \
         --manifest tools/audio/manifest.tsv \

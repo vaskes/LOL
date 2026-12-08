@@ -124,11 +124,11 @@ def sha256_file(path):
 # 1. the inventory of the English set
 # --------------------------------------------------------------------------
 
-def inventory():
+def inventory(iso=ISO):
     """List the members of the English set, with their bytes and digests."""
     members = []
-    for layer, paks, base in (("eng", ENG_PAKS, os.path.join(ISO, "ENG")),
-                              ("common", COMMON_PAKS, ISO)):
+    for layer, paks, base in (("eng", ENG_PAKS, os.path.join(iso, "ENG")),
+                              ("common", COMMON_PAKS, iso)):
         for pak in paks:
             path = os.path.join(base, pak)
             if not os.path.exists(path):
@@ -599,6 +599,10 @@ def row(**kwargs):
 
 def main():
     parser = argparse.ArgumentParser()
+    parser.add_argument("--iso", default=ISO,
+                        help="the directory of the data of the game (the tree of "
+                             "the CD image: the default is game/_iso/DATA of the "
+                             "repository)")
     parser.add_argument("--work", required=True,
                         help="work tree of the conversion")
     parser.add_argument("--tools", required=True,
@@ -710,7 +714,7 @@ def main():
               "branch does not have are not rendered) ==")
 
     print("== 1. the inventory of the English set ==")
-    members = inventory()
+    members = inventory(args.iso)
     records = {}
     for member in members:
         records.setdefault(member["ext"], []).append(member)
