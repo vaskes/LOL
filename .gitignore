@@ -2,7 +2,13 @@
 # in the repository.
 /game
 /extracted
-docs/port/census
+# the census of the draws stays out of the kit: the palette files of the
+# game are content.  The file of the keys of the palettes is names only, and
+# it is the default of the pack of the colours, so it travels with the kit.
+docs/port/census/*
+!docs/port/census/2026-12-07/
+docs/port/census/2026-12-07/*
+!docs/port/census/2026-12-07/palette-keys.tsv
 docs/port/scripts
 
 # the tables of the game are made by the pipeline
