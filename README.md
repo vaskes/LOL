@@ -260,7 +260,10 @@ says where they are.
 
 ### 7. The run
 
-With the assets of the steps 3 to 6 in place, the game runs:
+With the assets of the steps 3 to 6 in place, the game runs.  The pack of
+the sound is not optional for the picture of the game: the mixer is the
+clock of the sound, and the clock of the game waits for it.  A run
+without the pack of the sound is a different run.
 
     build100/bin/lolcore --path=. --lang=en --virtual-clock \
         --input=docs/port/playthrough/level1.txt
