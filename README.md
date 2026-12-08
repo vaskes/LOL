@@ -268,6 +268,19 @@ without the pack of the sound is a different run.
     build100/bin/lolcore --path=. --lang=en --virtual-clock \
         --input=docs/port/playthrough/level1.txt
 
+**To play the game** (a window, the mouse, the keyboard and the sound), run it
+**without** `--virtual-clock`:
+
+    build100/bin/lolcore --path=. --lang=en --interactive --window=800x600
+
+`--virtual-clock` is the clock of the measurements, not of the game: on it
+the waits of the game are given at once (the game runs as fast as the
+machine can) and the mixer does not open the audio device at all — a run
+with it has no sound and no tempo.  The mixer writes to the sound of the
+machine over ALSA (`default`) or PulseAudio; the first sound of the game
+opens the device, and the port says in the console which one it got (or why
+there is none).
+
 ## THE GATES OF THE WORK
 
 The work is checked by itself, and the instruments are in the kit:

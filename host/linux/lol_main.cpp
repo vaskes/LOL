@@ -143,6 +143,17 @@ int main(int argc, char *argv[]) {
 		return 2;
 	}
 
+	// The virtual clock is the clock of the measurements: the waits of the
+	// game are given to it at once (the game runs as fast as the machine
+	// can) and the mixer does not open the audio device (the sound of a
+	// test run is a file).  A player who starts the game with it gets no
+	// sound and a game that runs far too fast, so the port says so.
+	if (interactive && virtualClock) {
+		fprintf(stderr, "lolcore: ВНИМАНИЕ: --virtual-clock — это режим измерений.\n"
+		                "lolcore: на нём звук не выводится (устройство не открывается), а ожидания игры не ждут.\n"
+		                "lolcore: чтобы играть со звуком и в нормальном темпе, уберите --virtual-clock.\n");
+	}
+
 	LinuxHost host;
 	setHost(&host);
 	// The settings of the game: where its assets are and in which

@@ -910,6 +910,9 @@ void LinuxMixer::mixLoop() {
 	Host *host = getHost();
 	const bool virtualClock = host && host->virtualClock();
 
+	if (virtualClock)
+		fprintf(stderr, "lolcore: микшер на виртуальных часах: устройство не открывается, звука не будет\n");
+
 	// The bound of the dump on the virtual clock: the game runs faster than
 	// the wall clock, and the timeline of its sound is hours long.  The
 	// sound of the game is a file, and the file has a size.
@@ -935,9 +938,16 @@ void LinuxMixer::mixLoop() {
 			}
 			uint64_t left = target - _frameIndex;
 			if (maxFrames) {
-				if (_frameIndex >= maxFrames)
-					left = 0;
-				else if (_frameIndex + left > maxFrames)
+				if (_frameIndex >= maxFrames) {
+					// The bound of the dump is reached: nothing is mixed any
+					// more, and the thread must not spin on the clock of the
+					// game.  It took a whole core of the machine from the
+					// window and from the mouse, and a machine with few
+					// cores looked like a game that hangs.
+					std::this_thread::sleep_for(std::chrono::milliseconds(4));
+					continue;
+				}
+				if (_frameIndex + left > maxFrames)
 					left = maxFrames - _frameIndex;
 			}
 			while (left > 0 && _running) {
