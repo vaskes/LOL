@@ -128,6 +128,11 @@ so on.  The tools walk that tree, so nothing else has to be arranged.
 
 ### 2. The build
 
+The whole recipe in one script (a fresh clone, the sound, the graphics, the
+tables, the binary and the run of the game):
+
+    samples/clean-deploy-and-run.sh
+
 The headless host:
 
     make -f lolcore/Makefile BUILD=build100
