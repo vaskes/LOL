@@ -170,25 +170,26 @@ the run of the path of 1994 (the path that reads the original files and
 draws with the palette of the game) writes the log and the palettes, and
 the census reads them.
 
-    mkdir -p census-palettes
+    mkdir -p docs/port/census/palettes
 
     LOL_CENSUS=1 build100/bin/lolcore --path=. --lang=en --no-pack \
-        --input=docs/port/playthrough/level1.txt \
-        --dump-palette=census-palettes/pal \
+        --input=docs/port/playthrough/census.txt \
+        --dump-palette=docs/port/census/palettes/pal \
         --dump-progress=census-journal.txt \
         --trace-input > census.log 2>&1
 
     python3 tools/graphics/analyze_draw_census.py \
-        --log census.log --palette-dir census-palettes \
-        --pak-dir game/_iso/DATA --journal census-journal.txt \
+        --log census.log --palette-dir docs/port/census/palettes \
+        --pak-dir game/_iso/DATA --extra-pak-dir extracted/data/eng \
+        --journal census-journal.txt \
         --out docs/port/census
 
     python3 tools/graphics/pack_keys.py \
         --census docs/port/census --scenes tools/graphics/pack_scenes.tsv \
-        --out docs/port/census
+        --out docs/port/census/pack
 
     python3 tools/graphics/palette_keys.py \
-        --census docs/port/census --out docs/port/census/palette-keys.tsv
+        --census docs/port/census/pack --out docs/port/census/palette-keys.tsv
 
 Three things in that recipe are not obvious:
 

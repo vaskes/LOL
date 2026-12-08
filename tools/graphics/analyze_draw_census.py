@@ -55,7 +55,8 @@ def fnv1a(data):
 
 def read_log(path):
     """Read the lines of the census out of the log of the port."""
-    draws = []
+    census_draws = []
+    plain_draws = []
     pubs = []
     host_pals = []
     pages = []
@@ -64,11 +65,11 @@ def read_log(path):
             line = line.rstrip("\n")
             m = CENSUS_RE.match(line)
             if m:
-                draws.append((m.group(1), int(m.group(2)), int(m.group(3))))
+                census_draws.append((m.group(1), int(m.group(2)), int(m.group(3))))
                 continue
             m = DRAW_RE.match(line)
             if m:
-                draws.append((m.group(1), int(m.group(2)), -1))
+                plain_draws.append((m.group(1), int(m.group(2)), -1))
                 continue
             m = PAGE_RE.match(line)
             if m:
@@ -81,6 +82,15 @@ def read_log(path):
             m = PAL_RE.match(line)
             if m:
                 host_pals.append((int(m.group(1)), int(m.group(2))))
+
+    # The log of a run with the census on has two lines for every draw: the
+    # line DRAW: (the draw itself) and the line CENSUS: (the draw and the
+    # key of the palette under which it was drawn).  The key of the palette
+    # of the line DRAW: is the placeholder -1 (the palette was not known),
+    # so a draw that the CENSUS: lines already carry is counted once: the
+    # key of the CENSUS: line is the real one.
+    measured = set((member, frame) for member, frame, _pub in census_draws)
+    draws = census_draws + [d for d in plain_draws if (d[0], d[1]) not in measured]
     return draws, pubs, host_pals, pages
 
 

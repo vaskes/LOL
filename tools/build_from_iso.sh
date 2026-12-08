@@ -97,31 +97,49 @@ make -f lolcore/Makefile BUILD=build100 -j"$JOBS" || fail "the build of the host
 [ -x build100/bin/lolcore ] || fail "there is no build100/bin/lolcore"
 
 step "7. the census of the draws"
-if [ ! -f docs/port/census/palette-keys.tsv ]; then
-    rm -rf census-palettes
-    mkdir -p census-palettes
+if [ ! -f docs/port/census/palette-keys.tsv ] || [ -n "${CENSUS_AGAIN:-}" ]; then
+    # the census is measured again: the numbers of the publications of the
+    # palettes are the numbers of the run, and the keys of the pack are the
+    # keys of that run.
+    rm -rf docs/port/census
+    mkdir -p docs/port/census/palettes
     LOL_CENSUS=1 build100/bin/lolcore --path=. --lang=en --no-pack --virtual-clock \
         --input=docs/port/playthrough/census.txt --quit-frames=20000 --quit-iterations=700000 \
-        --dump-palette=census-palettes/pal \
+        --dump-palette=docs/port/census/palettes/pal \
         --dump-progress=census-journal.txt \
         --trace-input > census.log 2>&1 || fail "the run of the census failed (see census.log)"
     python3 tools/graphics/analyze_draw_census.py \
-        --log census.log --palette-dir census-palettes \
-        --pak-dir game/_iso/DATA --journal census-journal.txt \
+        --log census.log --palette-dir docs/port/census/palettes \
+        --pak-dir game/_iso/DATA --extra-pak-dir extracted/data/eng \
+        --journal census-journal.txt \
         --out docs/port/census || fail "the census of the draws failed"
     # the census of the pack: the keys of the scenes are added to the keys of
     # the draws, and the file of the keys (one key per member) is written.
+    # The census of the pack goes into a folder of its own: the tool copies
+    # the palettes of the census into the folder it writes, and the copy of
+    # a folder into itself is not a copy.
     python3 tools/graphics/pack_keys.py \
         --census docs/port/census --scenes tools/graphics/pack_scenes.tsv \
-        --out docs/port/census || fail "the census of the pack failed"
+        --out docs/port/census/pack || fail "the census of the pack failed"
     python3 tools/graphics/palette_keys.py \
-        --census docs/port/census --out docs/port/census/palette-keys.tsv \
+        --census docs/port/census/pack --out docs/port/census/palette-keys.tsv \
         || fail "the keys of the palettes failed"
 fi
 echo "the keys of the palettes: $(grep -c '' docs/port/census/palette-keys.tsv) rows"
 echo "the palettes of the host: $(ls docs/port/census/palettes | wc -l) files"
 
 step "8. the assets of the port"
+# The manifest of the assets lists the tree of the sound.  The sound is not a
+# part of the script (the renderers of the music and the ROMs of the MT-32
+# are not a part of the kit), so the tree is made empty when it is not
+# there: the game runs, and it is silent.
+if [ ! -d game/audio/wav ]; then
+    mkdir -p game/audio/wav
+    echo "the tree of the sound is empty: the game is silent (the README has the commands of the sound)"
+fi
+# the pack of the PNGs is made again from the census of today: the old pack
+# goes away, so that the two schemes are never mixed in one tree.
+rm -rf game/graphics/png
 python3 tools/build_port_assets.py --iso-dir game/_iso/DATA \
     --extra-pak-dir extracted/data/eng || fail "the pipeline of the assets failed"
 echo "the pack of the PNGs: $(grep -c '' game/graphics/png/manifest.tsv) rows of the manifest"
