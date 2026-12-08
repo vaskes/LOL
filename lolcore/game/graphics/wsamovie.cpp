@@ -487,9 +487,12 @@ int WSAMovie_v2::open(const char *filename, int unk1, Palette *palBuf) {
 			_currentFrame = _numFrames;
 			// The wave W38: the picture of a movie that is drawn into the
 			// page is the delta of the frame XORed over the page, and the
-			// pack holds the delta of the frame alone: the movie of such a
-			// kind is not taken out of the pack, it is decoded into the page.
-			_packOnly = (_flags & WF_OFFSCREEN_DECODE) != 0;
+			// pack holds the delta of the frame alone.  The true colour
+			// takes the figure of the pack, and the figure of the pack is
+			// the picture of the delta: the movie of such a kind is still
+			// taken out of the pack, until the composition of the true
+			// colour takes the page (the next step of the wave W38).
+			_packOnly = true;
 
 			// The palette of the member: the file of the original game
 			// carried it, and the data of the port carries it now.
