@@ -212,6 +212,8 @@ def main(argv=None):
                         help="the pairs of the member and the key of the palette that the census of the draws has seen")
     parser.add_argument("--scene-map", default=None,
                         help="the map of the scenes: the member and the scene it belongs to")
+    parser.add_argument("--scene-keys-from", default=None,
+                        help="the keys of the palettes that the game publishes while a scene is on the screen")
     parser.add_argument("--file-keys", action="store_true",
                         help="bake the member under the palettes of the files of the game too")
     parser.add_argument("--primitives-only", action="store_true",
@@ -392,6 +394,32 @@ def main(argv=None):
                     continue
                 scene_keys_of.setdefault(member, set()).add(scene)
                 scene_names.add(scene)
+    # The keys of the palettes that the game publishes while a scene is on
+    # the screen: the key of the scene itself, the key of the clear of the
+    # window of the scene and the keys of the members that take the palette
+    # of the screen.  Every member of the scene is on the screen while the
+    # scene is, and it is drawn again with every one of those palettes, so
+    # the pack must hold a picture of it for each of them.
+    scene_palette_keys = {}
+    if args.scene_keys_from:
+        if not os.path.isfile(args.scene_keys_from):
+            print("ERROR: the file of the keys of the scenes is not there: %s" %
+                  args.scene_keys_from, file=sys.stderr)
+            return 2
+        with open(args.scene_keys_from, "r") as handle:
+            for line in handle:
+                line = line.rstrip("\n")
+                if not line:
+                    continue
+                parts = line.split("\t")
+                if len(parts) < 2:
+                    continue
+                scene = parts[0].strip().upper()
+                keys_of_scene = [k for k in parts[1].split(",") if k]
+                if not scene or not keys_of_scene:
+                    continue
+                scene_palette_keys.setdefault(scene, set()).update(keys_of_scene)
+
     # The palettes of the scenes: the palette of the scene is the palette
     # of the .VCN of the scene, and the members of the scene are drawn
     # under it.
@@ -442,6 +470,7 @@ def main(argv=None):
         keys.extend(sorted(census_keys_of.get(member, [])))
         for scene in sorted(scene_keys_of.get(member, [])):
             keys.append(compose_key(scene, default_upper))
+            keys.extend(sorted(scene_palette_keys.get(scene, [])))
         keys = sorted(set(keys))
 
         # The picture of the fallback of the member.

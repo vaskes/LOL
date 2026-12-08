@@ -847,6 +847,13 @@ bool Screen::drawPackFigureGeometry(int pageNum, const std::string &member, uint
 		return false;
 	}
 
+	// The census of the draws: the key of the palette that is in force
+	// under the draw of the figure.  The redraw of the figures of the
+	// screen is a draw of the game: the figures are shown again with the
+	// palette that is published, and the census must see that they are
+	// shown under it.
+	traceDraw(member.c_str(), (int)frame);
+
 	const std::string cacheKey = entry->key() + "|" + entry->paletteKey;
 	std::map<std::string, lol::PngImage>::iterator it = _tcPictures.find(cacheKey);
 	if (it == _tcPictures.end()) {

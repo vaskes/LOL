@@ -103,6 +103,7 @@ STEPS = [
                  "--out", "{pack}", "--primitives-out", "{data}/primitives.json",
                  "--scene-map", "tools/graphics/scene_map.tsv",
                  "--keys-from", "{keys}",
+                 "--scene-keys-from", "{scene_keys}",
                  "--primitives-key", "{primitives_key}",
                  "--census-log", "{census_log}"],
         "assets": ["{data}/primitives.json"],
@@ -537,6 +538,8 @@ def main(argv=None):
                              "files of the CD by default)")
     parser.add_argument("--keys", default="docs/port/census/2026-12-07/palette-keys.tsv",
                         help="the file of the keys of the palettes that the census of the draws has seen")
+    parser.add_argument("--scene-keys", default="docs/port/census/2026-12-07/scene-keys.tsv",
+                        help="the file of the keys of the palettes that the game publishes while a scene is on the screen")
     parser.add_argument("--primitives-key", default=None,
                         help="the key of the palette of the screen at the end of the run: the table of the colours of the primitives is baked from it")
     parser.add_argument("--primitives-key-file",
@@ -620,6 +623,7 @@ def main(argv=None):
                 "layer": layer_dir,
                 "extra": extra_dir,
                 "keys": args.keys,
+                "scene_keys": args.scene_keys,
                 "primitives_key": primitives_key,
                 "census_log": census_log,
                 "palettes": args.palette_dir,
@@ -638,6 +642,7 @@ def main(argv=None):
                 "layer": layer_dir,
                 "extra": extra_dir,
                 "keys": args.keys,
+                "scene_keys": args.scene_keys,
                 "primitives_key": primitives_key,
                 "census_log": census_log,
                 "palettes": args.palette_dir,
@@ -651,6 +656,7 @@ def main(argv=None):
                 "layer": layer_dir,
                 "extra": extra_dir,
                 "keys": args.keys,
+                "scene_keys": args.scene_keys,
                 "primitives_key": primitives_key,
                 "census_log": census_log,
                 "palettes": args.palette_dir,

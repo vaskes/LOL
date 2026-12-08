@@ -9,6 +9,7 @@ docs/port/census/*
 !docs/port/census/2026-12-07/
 docs/port/census/2026-12-07/*
 !docs/port/census/2026-12-07/palette-keys.tsv
+!docs/port/census/2026-12-07/scene-keys.tsv
 !docs/port/census/2026-12-07/primitives-key.txt
 # the scripts of Lua are the translation of the scripts of the game: they
 # are ours, and they travel with the kit, so the port runs without the step 5
@@ -33,3 +34,7 @@ build/
 
 # the dumps of the fades (the instrument of the wave W9)
 *.ppm
+
+# the byte code of the python
+__pycache__/
+*.pyc

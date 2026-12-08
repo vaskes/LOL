@@ -153,15 +153,16 @@ the member that carries a palette of its own, the black palette of the
 start of the game), and the census of the draws gives the pairs of the
 member and of the key.
 
-    LOL_CENSUS=1 build100/bin/lolcore --path=. --lang=en --no-pack \
+    LOL_CENSUS=1 build100/bin/lolcore --path=. --lang=en \
         --input=docs/port/playthrough/level1_click.txt \
         --dump-progress=census-journal.txt \
         --trace-input > census.log 2>&1
 
     python3 tools/graphics/census_keys.py census.log \
-        docs/port/census/2026-12-07/palette-keys.tsv
+        docs/port/census/2026-12-07/palette-keys.tsv \
+        --scenes tools/graphics/scene_map.tsv
 
-Two things in that recipe are not obvious:
+Three things in that recipe are not obvious:
 
 * **`LOL_CENSUS=1`** — without it the log of the run does not talk about
   the palettes (the lines `CENSUS:` are written only when the variable is
@@ -169,6 +170,21 @@ Two things in that recipe are not obvious:
 * **the log is the output of the run** (`> census.log 2>&1`): the lines
   `DRAW:` and `CENSUS:` are written to the error stream of the port.  The
   file of `--dump-progress` is the *journal* of the playthrough.
+* **the run uses the pack of the PNGs** (no `--no-pack`): the figures of
+  the screen are drawn again with the palette that the game publishes, and
+  the census must see that draw.  The pack of the step 4 is the pack of
+  the census of the step 3: the census of a run of the 8 bit path has no
+  key of the palettes that the game publishes while a figure is on the
+  screen.
+
+The census gives two files: the file of the keys of the palettes
+(`docs/port/census/2026-12-07/palette-keys.tsv`) and the file of the keys
+of the scenes (`docs/port/census/2026-12-07/scene-keys.tsv`).  The second
+one holds the keys that the game publishes while a scene is on the screen
+(the key of the scene, the key of the clear of the window of the scene and
+the keys of the members that take the palette of the screen): every member
+of the scene is drawn under them, and the pack must hold a picture of it
+for each of them.
 
 The census gives the file of the keys of the palettes
 (`docs/port/census/2026-12-07/palette-keys.tsv`).  The kit carries this
