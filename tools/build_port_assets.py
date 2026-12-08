@@ -73,12 +73,11 @@ SMALL_TREE = 64
 # it: they carry the stamp of the build and the list of the files.
 INDEX_FILES = ("manifest.tsv", "summary.json", "index.tsv")
 
-# The assets of the pack: the pack of the colours of the tree holds the
-# leftovers of the earlier censuses of the palette, and the file of the
-# palettes holds the entries of them.  The pipeline makes the pack of the
-# census of today, so these files are not the ones the pipeline makes: the
-# criterion of the clean tree reports the difference.
-PACK_ASSETS = ("port/data/pack-palettes.json",)
+# The assets of the pack: the wave W34 makes the pack of the census of
+# today, and the table of the colours of the primitives is one of the
+# assets the pipeline makes.  There is no asset of the pack that the
+# pipeline does not make.
+PACK_ASSETS = ()
 
 # The tools of the waves, in the order of the waves.
 #
@@ -87,12 +86,13 @@ PACK_ASSETS = ("port/data/pack-palettes.json",)
 # produces a tree says so.
 STEPS = [
     {
-        "name": "the pack of the colours (W9)",
-        "tool": "tools/graphics/build_pack_colours.py",
+        "name": "the pack of the colours (W34)",
+        "tool": "tools/graphics/build_pack_keys.py",
         "args": ["--pak-dir", "{iso}", "--extra-pak-dir", "{extra}",
-                 "--keys", "{keys}", "--palette-dir", "{palettes}",
-                 "--out", "{pack}", "--palettes-out", "{data}/pack-palettes.json"],
-        "assets": ["{data}/pack-palettes.json"],
+                 "--out", "{pack}", "--primitives-out", "{data}/primitives.json",
+                 "--scene-map", "tools/graphics/scene_map.tsv",
+                 "--keys-from", "{keys}"],
+        "assets": ["{data}/primitives.json"],
         "trees": ["{pack}"],
     },
     {
@@ -436,28 +436,6 @@ def verify(root, manifest, values, canonical, quiet=False):
     # the assets: the file of the clean tree and the file of the tree of the
     # port are the same file
     for path, entry in sorted(manifest.get("assets", {}).items()):
-        if path in PACK_ASSETS:
-            # the file of the palettes of the pack holds the entries of the
-            # pictures the pack of the tree holds and the pipeline does not
-            # make (the leftovers of the earlier censuses of the palette)
-            clean = clean_path(path, values, canonical)
-            full = os.path.join(root, path)
-            if not os.path.exists(clean) or not os.path.exists(full):
-                print("the file of the palettes of the pack is not there: %s" % path)
-                bad += 1
-                continue
-            if digest_content(clean) == digest_content(full):
-                continue
-            with open(clean, "r") as handle:
-                made = json.load(handle).get("members", {})
-            with open(full, "r") as handle:
-                held = json.load(handle).get("members", {})
-            notes.append("the file of the palettes of the pack of the tree "
-                         "holds %d member(s) that the pipeline does not make "
-                         "(the leftovers of the earlier censuses of the palette)"
-                         % (len(held) - len(made)))
-            continue
-
         clean = clean_path(path, values, canonical)
         if not os.path.exists(clean):
             print("the clean tree has no asset: %s" % path)
@@ -544,8 +522,8 @@ def main(argv=None):
                         help="the layer of the language")
     parser.add_argument("--extra-pak-dir", default="extracted/data/eng",
                         help="the directory of the layer of the language of the pack")
-    parser.add_argument("--keys", default="docs/port/census/palette-keys.tsv",
-                        help="the file of the keys of the palettes")
+    parser.add_argument("--keys", default="docs/port/census/2026-12-07/palette-keys.tsv",
+                        help="the file of the keys of the palettes that the census of the draws has seen")
     parser.add_argument("--palette-dir", default="docs/port/census/palettes",
                         help="the directory of the palettes")
     parser.add_argument("--data-dir", default="port/data",

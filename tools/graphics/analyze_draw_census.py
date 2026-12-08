@@ -37,7 +37,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 DRAW_RE = re.compile(r'^DRAW: member (\S+) frame (\d+) out of the pack of the PNGs$')
-CENSUS_RE = re.compile(r'^CENSUS: member (\S+) frame (\d+) palette pub(-?\d+)$')
+CENSUS_RE = re.compile(r'^CENSUS: member (\S+) frame (\d+) palette ([0-9a-f]+) scene ([0-9a-f]+) screen ([0-9a-f]+)$')
 PAGE_RE = re.compile(r'^PAGE: page (\d+) member (\S+)$')
 PALPUB_RE = re.compile(r'^PALPUB: pub (\d+) count (\d+) start (\d+) pal ([0-9a-f]+)$')
 PAL_RE = re.compile(r'^PAL: the host got (\d+) colours at (\d+):')
@@ -64,11 +64,18 @@ def read_log(path):
             line = line.rstrip("\n")
             m = CENSUS_RE.match(line)
             if m:
-                draws.append((m.group(1), int(m.group(2)), int(m.group(3))))
+                # The key of the draw is the digest of the palette that was
+                # in force at the very moment of the draw: the digest of
+                # the palette of the scene and the digest of the palette
+                # of the screen.  The number of the publication of the
+                # palette is not the key: it lagged behind the draw, and
+                # the lag baked the figures of the beginning of a scene
+                # with the palette of the boot, which is empty.
+                draws.append((m.group(1), int(m.group(2)), m.group(3), m.group(4)))
                 continue
             m = DRAW_RE.match(line)
             if m:
-                draws.append((m.group(1), int(m.group(2)), -1))
+                draws.append((m.group(1), int(m.group(2)), "", ""))
                 continue
             m = PAGE_RE.match(line)
             if m:
@@ -123,17 +130,16 @@ def check_alignment(pubs, host_pals, palette_dir):
 
 
 def palette_key_info(palette_dir, prefix="pub"):
-    """The key of every palette: the index of the publication and its sha256.
+    """Every palette of the dumps, named by the digest of its bytes.
 
-    The prefix of the key is the name of the run: the publications of two
-    runs are numbered from zero, and the palettes of two runs are not the
-    same palettes.  A run of another layer of the game (the intro) gets its
-    own prefix, so that the keys of the corpus and the keys of the layer do
-    not name the same palette.
+    The name of a palette is its digest (the FNV-1a of its 768 bytes, the
+    same digest the port prints at every draw): the name does not depend on
+    the number of the publication of the palette, and two publications of
+    the same palette are the same palette.
     """
     info = {}
     for name in sorted(os.listdir(palette_dir)):
-        m = re.match(r'^pal\.(\d+)$', name)
+        m = re.match(r'^(pal|intro)\.[0-9]+$', name)
         if not m:
             continue
         path = os.path.join(palette_dir, name)
@@ -141,11 +147,14 @@ def palette_key_info(palette_dir, prefix="pub"):
             continue
         with open(path, "rb") as handle:
             data = handle.read()
-        info[int(m.group(1))] = {
-            "key": "%s%s" % (prefix, m.group(1)),
+        digest = "%08x" % fnv1a(data)
+        info.setdefault(digest, {
+            "key": digest,
             "sha256": hashlib.sha256(data).hexdigest(),
             "bytes": data,
-        }
+            "dumps": [],
+        })
+        info[digest]["dumps"].append(name)
     return info
 
 
@@ -245,15 +254,16 @@ def main(argv=None):
     parser.add_argument("--index", default=None, help="the PAK index (built on the fly)")
     parser.add_argument("--extra-pak-dir", default=None,
                         help="another layer of the game (the layer of the language)")
-    parser.add_argument("--key-prefix", default="pub",
-                        help="the prefix of the keys of the palettes of this run")
+    parser.add_argument("--scene-palettes", default=None,
+                        help="the digests of the palettes of the scenes (the tool "
+                             "tools/graphics/scene_palettes.py)")
     args = parser.parse_args(argv)
 
     from pak_indexer import build_index, merge_layer
 
     draws, pubs, host_pals, pages = read_log(args.log)
     alignment = check_alignment(pubs, host_pals, args.palette_dir)
-    palettes = palette_key_info(args.palette_dir, args.key_prefix)
+    palettes = palette_key_info(args.palette_dir)
 
     # the provenance of the pages: the member that was put into a page.  The
     # copy of a region moves the pixels of the page with the name of the
@@ -289,15 +299,36 @@ def main(argv=None):
     draws_per_member = {}
     unknown_members = {}
     unknown_frames = {}
-    for member, frame, pub in draws:
+    unknown_palettes = {}
+
+    # the palettes of the scenes of the game: the digest of the palette of
+    # every bitmap of the corpus (the table of the tool
+    # tools/graphics/scene_palettes.py).
+    scene_members = {}
+    if args.scene_palettes and os.path.exists(args.scene_palettes):
+        with open(args.scene_palettes) as handle:
+            handle.readline()
+            for line in handle:
+                row = line.rstrip("\n").split("\t")
+                if len(row) >= 3 and row[2]:
+                    scene_members[row[2]] = row[0]
+    for member, frame, scene, screen in draws:
         member = member.upper()
         if member not in pack:
             unknown_members.setdefault(member, 0)
             unknown_members[member] += 1
             continue
-        key = palettes.get(pub, {}).get("key", "%s%d" % (args.key_prefix, pub))
-        member_palettes.setdefault(member, set()).add(key)
-        frame_palettes.setdefault((member, frame), set()).add(key)
+        # The key of the draw is the digest of the palette that was in
+        # force at the draw: the digest of the palette of the scene.  The
+        # palette of the scene is the palette of the bitmap of the scene,
+        # and the bitmap carries it in its own file, so the digest names
+        # the scene of the draw.
+        key = scene
+        if key:
+            member_palettes.setdefault(member, set()).add(key)
+            frame_palettes.setdefault((member, frame), set()).add(key)
+            if key not in palettes and key not in scene_members:
+                unknown_palettes[key] = unknown_palettes.get(key, 0) + 1
         draws_per_member[member] = draws_per_member.get(member, 0) + 1
 
     # the frames of every member of the pack (the reference)
@@ -362,12 +393,12 @@ def main(argv=None):
     title = title_palette(args.pak_dir, index)
     fallback_key = None
     if title is not None:
-        title_sha = hashlib.sha256(title).hexdigest()
-        for pub, info in palettes.items():
-            if info["sha256"] == title_sha:
-                fallback_key = info["key"]
-                break
-        if fallback_key is None:
+        # The fallback of a member that was never drawn: the palette of the
+        # title screen, named by its digest like every other palette.
+        title_digest = "%08x" % fnv1a(title)
+        if title_digest in palettes:
+            fallback_key = title_digest
+        else:
             with open(os.path.join(pal_dir, "title.pal"), "wb") as handle:
                 handle.write(title)
             fallback_key = "title"

@@ -46,22 +46,22 @@ else
 fi
 
 # The pack of the PNGs is a generated artefact: the tree holds its manifest
-# and its table of palettes, not its pictures.  The manifest names the commit
-# of the tool that made it: when the tool of the tree has changed, the pack
-# is stale, and it is made again (the pictures of the pack are the pictures
-# the tool makes, and nothing else).
-PACK_TOOL=tools/graphics/build_pack_colours.py
+# and the table of the colours of the primitives, not its pictures.  The
+# manifest names the commit of the tool that made it: when the tool of the
+# tree has changed, the pack is stale, and it is made again (the pictures of
+# the pack are the pictures the tool makes, and nothing else).
+PACK_TOOL=tools/graphics/build_pack_keys.py
 # The pack is made by the builder and by the modules it uses, so the whole
 # directory of the tools is watched: a change of any of them makes the pack
 # stale.
 PACK_TOOLS=tools/graphics
 PACK_MANIFEST=$ROOT/game/graphics/png/manifest.tsv
 if [ -f "$PACK_MANIFEST" ] && [ -f "$ROOT/$PACK_TOOL" ]; then
-	PACK_BUILT=$(awk -F'\t' 'NR == 2 {print $11}' "$PACK_MANIFEST")
+	PACK_BUILT=$(awk -F'\t' 'NR == 2 {print $15}' "$PACK_MANIFEST")
 	PACK_COMMIT=$(git -C "$ROOT" log -1 --format=%H -- "$PACK_TOOLS" 2>/dev/null)
 	if [ -n "$PACK_BUILT" ] && [ -n "$PACK_COMMIT" ] && [ "$PACK_BUILT" != "$PACK_COMMIT" ]; then
 		echo "run_port.sh: the pack of the PNGs is stale (the tool is $PACK_COMMIT, the pack was made by $PACK_BUILT): it is made again" >&2
-		if python3 "$ROOT/$PACK_TOOL" --pak-dir "$ROOT/game/_iso/DATA" --extra-pak-dir "$ROOT/game/_iso/DATA/ENG" --keys "$ROOT/docs/port/census/palette-keys.tsv" --palette-dir "$ROOT/docs/port/census/palettes" --out "$ROOT/game/graphics/png" --palettes-out "$ROOT/port/data/pack-palettes.json"; then
+		if python3 "$ROOT/$PACK_TOOL" --pak-dir "$ROOT/game/_iso/DATA" --extra-pak-dir "$ROOT/game/_iso/DATA/ENG" --out "$ROOT/game/graphics/png" --primitives-out "$ROOT/port/data/primitives.json" --scene-map "$ROOT/tools/graphics/scene_map.tsv" --keys-from "$ROOT/docs/port/census/2026-12-07/palette-keys.tsv"; then
 			echo "run_port.sh: the pack of the PNGs is made again" >&2
 		else
 			echo "run_port.sh: the pack of the PNGs could not be made again" >&2

@@ -90,6 +90,23 @@ def read_palette(path):
     return data, [(data[i * 3], data[i * 3 + 1], data[i * 3 + 2]) for i in range(256)]
 
 
+def palette_digest(data):
+    """The name of a palette: the digest of its bytes.
+
+    The same digest as the one of the port (Screen::scenePaletteHash):
+    the census of the draws names the palette that was in force at a draw
+    by that digest, and the name does not depend on the number of the
+    publication of the palette (the number lagged behind the draw, and the
+    lag baked the figures of the beginning of a scene with the palette of
+    the boot, which is empty).
+    """
+    h = 0x811c9dc5
+    for b in data:
+        h ^= b
+        h = (h * 0x01000193) & 0xFFFFFFFF
+    return "%08x" % h
+
+
 def palette_bytes(colors):
     """The bytes of a palette: 256 entries of three bytes."""
     out = bytearray()
@@ -376,14 +393,20 @@ def main(argv=None):
     # NNN).
     palettes = {}
     for name in sorted(os.listdir(args.palette_dir)):
-        if not name.startswith("pal."):
+        if not (name.startswith("pal.") or name == "title.pal"):
             continue
         path = os.path.join(args.palette_dir, name)
         if not os.path.isfile(path) or os.path.getsize(path) != 768:
             continue
-        key = "pub%s" % name[4:]
         data, colors = read_palette(path)
-        palettes[key] = {"sha256": sha256_bytes(data), "colors": colors, "path": path}
+        # The name of a palette is the digest of its bytes: the census of
+        # the draws names the palette in force at a draw by that digest.
+        key = palette_digest(data)
+        palettes.setdefault(key, {"sha256": sha256_bytes(data), "colors": colors,
+                                  "path": path})
+        if name == "title.pal":
+            palettes["title"] = {"sha256": sha256_bytes(data), "colors": colors,
+                                 "path": path}
 
     # The members of the PAK corpus.  The containers are read in the
     # order the engine opens them: a member that is in two containers is
@@ -409,6 +432,26 @@ def main(argv=None):
     members = sorted(raw_of.keys())
     if args.only_drawn:
         members = [m for m in members if m in keys]
+
+    # The palettes of the scenes of the game, taken from the files of the
+    # original delivery: the bitmap of a scene carries its palette in its
+    # own file, and the palette of the scene is the palette of that
+    # bitmap (the port says so itself: "the palette of the bitmap is the
+    # palette of the screen at the moment the bitmap is drawn").
+    for member, raw in raw_of.items():
+        if not member.endswith(".CPS") or len(raw) < 10:
+            continue
+        pal_size = struct.unpack_from("<H", raw, 8)[0]
+        if pal_size < 0x300:
+            continue
+        pal = raw[10:10 + 0x300]
+        colors = [((pal[i * 3 + c] & 0x3F) * 0xFF) // 0x3F
+                  for i in range(256) for c in range(3)]
+        colors = [(colors[i * 3], colors[i * 3 + 1], colors[i * 3 + 2]) for i in range(256)]
+        data = palette_bytes(colors)
+        key = palette_digest(data)
+        palettes.setdefault(key, {"sha256": sha256_bytes(data), "colors": colors,
+                                  "path": "the file of %s" % member})
 
     os.makedirs(args.out, exist_ok=True)
 
