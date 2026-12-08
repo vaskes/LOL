@@ -1441,6 +1441,13 @@ void Screen::copyTrueColour(int srcPage, int dstPage, int x1, int y1, int x2, in
 	if (dstWriters.size() < dstPixels.size())
 		dstWriters.assign(dstPixels.size(), -1);
 
+	// The place of the pixel in the picture of the figure that wrote it
+	// must follow the copy: the recolouring of the screen needs it, and
+	// the page that holds the composition of the scene holds no figure
+	// of the pack of its own, so nothing else makes it.
+	if (dstSrcs.size() < (size_t)trueColourCells())
+		dstSrcs.assign(trueColourCells(), 0xFFFFFFFF);
+
 	// The source holds no figure of the pack: the copy covers the figures
 	// that the destination held, so they are gone.
 	if (srcPixels.empty()) {
