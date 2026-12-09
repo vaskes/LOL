@@ -1521,6 +1521,8 @@ private:
 	// when the player is in the field.
 	bool _autosaveEnabled;
 	uint32 _lastAutosaveSecs;
+	/** True when the game has said that the autosave waits for the field. */
+	bool _autosaveWaitsNotified;
 
 	/** The time between two autosaves, in seconds of play. */
 	enum { kAutosaveIntervalSecs = 300 };
@@ -1529,6 +1531,11 @@ private:
 	 *  of the game is open, no inventory of a hero is open, and no dialogue
 	 *  and no scene of the game is on the screen. */
 	bool isInField() const;
+
+	/** The state of the game: the reason why the game is not in the field,
+	 *  or the words "the game is in the field".  The journal of the
+	 *  autosave says it. */
+	const char *fieldState() const;
 
 	/** Save the game itself, when the autosave is on and the game has been
 	 *  in the field for five minutes. */

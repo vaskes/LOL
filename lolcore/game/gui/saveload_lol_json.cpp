@@ -561,6 +561,8 @@ lol::Error LoLEngine::saveGameStateJson(int slot, const char *saveName) {
 
 	delete out;
 	debugC(1, kDebugLevelMain, "Saved game '%s.'", saveName);
+	printf("lolcore: the savegame is written: the slot %d, the name \"%s\", the play seconds %d\n",
+	       slot, saveName ? saveName : "", (int)_totalPlaySecs);
 	return lol::kNoError;
 }
 
@@ -602,6 +604,17 @@ lol::Error LoLEngine::loadGameStateJson(lol::ReadStream *in) {
 		warning("The savegame is of a version the port does not know");
 		return lol::Error(lol::kReadError, "the save game is of an unknown version");
 	}
+
+	// The seconds of the play come back with the savegame: the game
+	// continues the clock of the savegame that was loaded.  The engine
+	// of ScummVM does the same with the seconds of the header of its
+	// own savegame (restartPlayTimerAt).
+	const lol::JSONValue *playSeconds = root->member("play_seconds");
+	if (!playSeconds || !playSeconds->isNumber() || !playSeconds->isInteger() || playSeconds->asInteger() < 0) {
+		warning("The savegame has no seconds of play");
+		return lol::Error(lol::kReadError, "the save game has no seconds of play");
+	}
+	restartPlayTimerAt((uint32)playSeconds->asInteger());
 
 	// the party
 	const uint16 *cdf[] = { _charDefsMan, _charDefsWoman, _charDefsKieran, _charDefsMan, _charDefsAkshel };

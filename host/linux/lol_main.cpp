@@ -147,19 +147,21 @@ int main(int argc, char *argv[]) {
 	setHost(&host);
 	// The settings of the game: where its assets are and in which
 	// language it plays.
-	host.setSetting("path", root);
+	// The settings of the command line belong to the run: they are not
+	// the settings of the player and they are not written out.
+	host.setRuntimeSetting("path", root);
 	// The pack of the PNGs is the default of the port: the graphics of the
 	// game are read out of it.  The run can switch it off (the gates that
 	// compare the two paths need the graphics of 1994).
 	if (noPack)
-		host.setSetting("pack", "off");
+		host.setRuntimeSetting("pack", "off");
 	if (!savesDir.empty())
-		host.setSetting("saves", savesDir);
+		host.setRuntimeSetting("saves", savesDir);
 	// The check of the wave W14: the text of the port against the text of
 	// 1994.  The check reads the file of 1994 as well, so it is a run of
 	// its own.
 	if (verifyText)
-		host.setSetting("verify-text", "on");
+		host.setRuntimeSetting("verify-text", "on");
 	host.setSetting("language", lang);
 	host.setFrameLimit(frameLimit);
 	// A second way to end a run: by the iterations of the engine.

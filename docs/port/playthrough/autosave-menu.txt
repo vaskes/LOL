@@ -1,0 +1,56 @@
+# The autosave of the port in the menu of the game (the wave W10.10).
+#
+# The script is the script of the autosave until the menu of the game opens,
+# and then it waits there: the player is in the menu and not in the field,
+# and the autosave must wait for the field.
+#
+# The autosave is on: the run before this one turned it on in the menu of
+# the game, and the setting of the menu lives from one run of the game to
+# the next one.
+#
+# The format: one event per line, '#' starts a comment.
+#
+#   mouse move X Y   the mouse goes to this place of the window (320x200)
+#   mouse down       the left button goes down
+#   mouse up         the left button comes up
+#   key CODE         the key goes down and up (the code of the game)
+#   wait N           pause for N iterations of the engine
+
+# The intro with the logos of the studios is skipped with the key of the
+# period.
+key 46
+
+# The title of the game is skipped with a click.
+mouse move 170 31
+mouse down
+mouse up
+
+# The title menu: the item "Load a Game".
+wait 12000
+mouse move 150 175
+mouse down
+mouse up
+
+# The window of the loads: the first slot of the list of the saves.
+wait 5000
+mouse move 160 75
+mouse down
+mouse up
+
+# The game reads the savegame and the field of the first level begins.
+wait 30000
+
+# The button of the camp of the field: the menu of the game opens, and it
+# stays open: the item "Resume game" is not touched for a long time.
+mouse move 21 188
+mouse down
+mouse up
+wait 60000
+
+# The item "Resume game" of the menu of the game: the text of the item is
+# at x=161..229, y=172..179.  The click takes the player back to the field,
+# and the autosave, which waited for the field, is written at once.
+mouse move 195 175
+mouse down
+mouse up
+wait 1000

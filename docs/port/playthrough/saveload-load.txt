@@ -1,0 +1,55 @@
+# The window of the loads of the port (the wave W10.10).
+#
+# The script opens the window of the loads from the title menu, scrolls the
+# list of the saves with the button of the scroll, and loads the first slot
+# of the list that is on the screen.  The journal of the game says the slot
+# that was loaded: the list of the saves goes from the biggest slot to the
+# smallest one, and the scroll moves it three slots down.
+#
+# The format: one event per line, '#' starts a comment.
+#
+#   mouse move X Y   the mouse goes to this place of the window (320x200)
+#   mouse down       the left button goes down
+#   mouse up         the left button comes up
+#   key CODE         the key goes down and up (the code of the game)
+#   wait N           pause for N iterations of the engine
+
+# The intro with the logos of the studios is skipped with the key of the
+# period.
+key 46
+
+# The title of the game is skipped with a click.
+mouse move 170 31
+mouse down
+mouse up
+
+# The title menu: the item "Load a Game" is the fourth of the menu, and it
+# is there only when the game has a savegame.  The text of the item is at
+# x=117..185, y=171..178.
+wait 12000
+mouse move 150 175
+mouse down
+mouse up
+
+# The window of the loads: the button of the scroll that goes down is at
+# (164,154).  The list of the saves has twenty slots, and the click on the
+# button moves it one slot down.
+wait 5000
+mouse move 164 154
+mouse down
+mouse up
+wait 500
+mouse move 164 154
+mouse down
+mouse up
+wait 500
+mouse move 164 154
+mouse down
+mouse up
+wait 2000
+
+# The first slot of the list of the saves that is on the screen now.
+mouse move 160 75
+mouse down
+mouse up
+wait 30000

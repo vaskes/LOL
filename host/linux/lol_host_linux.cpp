@@ -81,15 +81,69 @@ void Palette::setRange(const uint8_t *src, int start, int count) {
 }
 
 // ---------------------------------------------------------------------------
+// The file of the settings of the player
+// ---------------------------------------------------------------------------
+
+namespace {
+
+/**
+ * The file the settings of the player live in.
+ *
+ * The directory of the settings of the user is the one of the XDG, and the
+ * home of the user when there is no other one.  The name of the game is the
+ * name of the file: the settings of Lands of Lore are the settings of the
+ * player and not the settings of the machine.
+ */
+std::string settingsFilePath() {
+	const char *xdg = getenv("XDG_CONFIG_HOME");
+	if (xdg && *xdg)
+		return std::string(xdg) + "/lolcore/lolcore.cfg";
+
+	const char *home = getenv("HOME");
+	if (home && *home)
+		return std::string(home) + "/.config/lolcore/lolcore.cfg";
+
+	return std::string();
+}
+
+/** Create the directory of the settings and the directories above it. */
+void makeDirectory(const std::string &path) {
+	std::string made;
+	size_t pos = 0;
+	while (pos < path.size()) {
+		const size_t slash = path.find('/', pos);
+		if (slash == std::string::npos)
+			break;
+
+		made = path.substr(0, slash);
+		if (!made.empty())
+			mkdir(made.c_str(), 0755);
+		pos = slash + 1;
+	}
+
+	mkdir(path.c_str(), 0755);
+}
+
+} // end of anonymous namespace
+
+// ---------------------------------------------------------------------------
 // LinuxHost
 // ---------------------------------------------------------------------------
 
 LinuxHost::LinuxHost() {
+	// The settings of the player: they live in a file of the user, and
+	// they are read before the game asks for them.
+	_settingsPath = settingsFilePath();
+	readSettingsFile();
+
 	// The volumes of the sounds: the engine passes them to the mixer as
 	// they are, and a setting that is not there is a setting of zero.
-	_settings["sfx_volume"] = "256";
-	_settings["music_volume"] = "256";
-	_settings["speech_volume"] = "256";
+	if (!_settings.count("sfx_volume"))
+		_settings["sfx_volume"] = "256";
+	if (!_settings.count("music_volume"))
+		_settings["music_volume"] = "256";
+	if (!_settings.count("speech_volume"))
+		_settings["speech_volume"] = "256";
 
 	_screen.create(320, 200);
 	_eventManager = new LinuxEventManager(this);
@@ -102,6 +156,11 @@ LinuxHost::LinuxHost() {
 }
 
 LinuxHost::~LinuxHost() {
+	// The settings of the player are written out at the end of the run:
+	// the game may have changed them and has not left the menu of the
+	// game since.
+	flushSettings();
+
 	setLogSink(nullptr);
 	s_progressHost = nullptr;
 	if (_window)
@@ -402,10 +461,71 @@ bool LinuxHost::getSetting(const char *name, std::string &out) const {
 
 void LinuxHost::setSetting(const char *name, const std::string &value) {
 	_settings[name] = value;
+	_persistentSettings[name] = value;
+}
+
+void LinuxHost::setRuntimeSetting(const char *name, const std::string &value) {
+	// A setting of this run only: it is not written out.
+	_settings[name] = value;
 }
 
 bool LinuxHost::hasSetting(const char *name) const {
 	return _settings.find(name) != _settings.end();
+}
+
+void LinuxHost::flushSettings() {
+	if (_persistentSettings.empty() || _settingsPath.empty())
+		return;
+
+	const size_t slash = _settingsPath.rfind('/');
+	if (slash != std::string::npos)
+		makeDirectory(_settingsPath.substr(0, slash));
+
+	FILE *f = fopen(_settingsPath.c_str(), "w");
+	if (!f) {
+		fprintf(stderr, "lolcore: the settings of the game cannot be written: %s\n", _settingsPath.c_str());
+		return;
+	}
+
+	fprintf(f, "# the settings of Lands of Lore: the game writes them out\n");
+	for (const auto &entry : _persistentSettings)
+		fprintf(f, "%s=%s\n", entry.first.c_str(), entry.second.c_str());
+
+	fclose(f);
+}
+
+void LinuxHost::readSettingsFile() {
+	if (_settingsPath.empty())
+		return;
+
+	FILE *f = fopen(_settingsPath.c_str(), "r");
+	if (!f)
+		return;
+
+	char line[1024];
+	while (fgets(line, sizeof(line), f)) {
+		char *text = line;
+		while (*text == ' ' || *text == '\t')
+			++text;
+
+		if (*text == '#' || *text == '\n' || *text == '\0')
+			continue;
+
+		char *eq = strchr(text, '=');
+		if (!eq)
+			continue;
+
+		*eq = 0;
+		std::string name(text);
+		std::string value(eq + 1);
+		while (!value.empty() && (value.back() == '\n' || value.back() == '\r'))
+			value.pop_back();
+
+		_settings[name] = value;
+		_persistentSettings[name] = value;
+	}
+
+	fclose(f);
 }
 
 uint32_t LinuxHost::monotonicMillis() {

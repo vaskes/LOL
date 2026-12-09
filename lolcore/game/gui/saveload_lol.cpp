@@ -44,6 +44,8 @@
 #include "platform/lol_stream.h"
 #include "platform/lol_stream.h"
 
+#include <cstdio>
+
 
 namespace Kyra {
 
@@ -66,6 +68,9 @@ lol::Error LoLEngine::loadGameState(int slot) {
 	if (header.jsonSave) {
 		lol::Error err = loadGameStateJson(saveFile);
 		delete saveFile;
+		if (err.getCode() == lol::kNoError)
+			printf("lolcore: the savegame is loaded: the slot %d, the play seconds %d\n",
+			       slot, (int)_totalPlaySecs);
 		return err;
 	}
 

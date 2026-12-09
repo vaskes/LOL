@@ -2689,6 +2689,17 @@ int GUI_LoL::clickedMainMenu(Button *button) {
 	case 0x800A:
 		// The autosave of the port: the game of 1994 has no such thing.
 		_vm->_autosaveEnabled = !_vm->_autosaveEnabled;
+		if (_vm->_autosaveEnabled)
+			// The clock of the autosave starts when the player turns it
+			// on: the first savegame comes five minutes of play later.
+			// The seconds of the play are brought up to date first: the
+			// clock of the game stands still while the menu of the game
+			// is open, and the seconds of the menu belong to the play.
+			_vm->updatePlayTimer();
+			_vm->_lastAutosaveSecs = _vm->_totalPlaySecs;
+		printf("lolcore: the autosave: the player turns it %s, the play seconds %d, the iteration %d\n",
+		       _vm->_autosaveEnabled ? "on" : "off",
+		       (int)_vm->_totalPlaySecs, (int)_vm->_host->iterations());
 		_newMenu = _currentMenu;
 		break;
 	case 0x4005:

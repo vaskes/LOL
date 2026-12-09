@@ -115,7 +115,11 @@ void OutSaveFile::finalize() {
 
 void Settings::flushToDisk() {
 	// The host owns the settings; whether they are written out is the
-	// host's business.
+	// host's business.  The Linux host writes them out: the settings of
+	// the player live from one run of the game to the next one.
+	Host *host = getHost();
+	if (host)
+		host->flushSettings();
 }
 
 } // namespace lol

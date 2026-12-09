@@ -332,6 +332,9 @@ public:
 	 */
 	void presentToWindow(bool force = false);
 
+	/** Read the file of the settings of the player. */
+	void readSettingsFile();
+
 	/**
 	 * True when the colours of the game changed since the window was
 	 * shown.
@@ -366,7 +369,12 @@ public:
 	// -- settings ----------------------------------------------------------
 	bool getSetting(const char *name, std::string &out) const override;
 	void setSetting(const char *name, const std::string &value) override;
+	void setRuntimeSetting(const char *name, const std::string &value) override;
+	void flushSettings() override;
 	bool hasSetting(const char *name) const override;
+
+	/** The file the settings of the player live in. */
+	const std::string &settingsPath() const { return _settingsPath; }
 
 	// -- time --------------------------------------------------------------
 	uint32_t getMillis() override;
@@ -545,6 +553,10 @@ private:
 	LinuxKeymapper _keymapper;
 
 	std::map<std::string, std::string> _settings;
+	/** The settings of the player: the file of the settings holds them. */
+	std::map<std::string, std::string> _persistentSettings;
+	/** The file the settings of the player live in. */
+	std::string _settingsPath;
 
 	LinuxMixer _mixer;
 

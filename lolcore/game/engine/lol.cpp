@@ -181,6 +181,7 @@ LoLEngine::LoLEngine(lol::Host *host, const GameFlags &flags) : KyraRpgEngine(ho
 	// menu of the game.
 	_autosaveEnabled = false;
 	_lastAutosaveSecs = 0;
+	_autosaveWaitsNotified = false;
 	_lastButtonShape = 0;
 	_buttonPressTimer = 0;
 	_selectedCharacter = 0;
@@ -1523,8 +1524,30 @@ void LoLEngine::readSettings() {
 	_floatingCursorsEnabled = lol::Settings::getBool("floating_cursors");
 	_autoSaveNamesEnabled = lol::Settings::getBool("auto_savenames");
 	_autosaveEnabled = lol::Settings::getBool("autosave");
+	printf("lolcore: the autosave: %s\n", _autosaveEnabled ? "on" : "off");
 
 	KyraEngine_v1::readSettings();
+}
+
+const char *LoLEngine::fieldState() const {
+	if (pauseLevel() != 0)
+		return "the game is paused";
+	if (_updateFlags & 0x04)
+		return "a menu of the game is open";
+	if (_updateFlags & 0x08)
+		return "the inventory of a hero is open";
+	if (_updateFlags & 0x03)
+		return "the controls of the playfield are disabled";
+	if (_specialSceneFlag)
+		return "a scene of the game is on the screen";
+	if (_dialogueField)
+		return "a dialogue of the game is on the screen";
+	if (_dialogueNumButtons)
+		return "a dialogue waits for the answer of the player";
+	if (_updateCharNum != -1)
+		return "a character of the party is talking";
+
+	return "the game is in the field";
 }
 
 bool LoLEngine::isInField() const {
@@ -1576,10 +1599,17 @@ void LoLEngine::checkAutosave() {
 	if (_totalPlaySecs - _lastAutosaveSecs < kAutosaveIntervalSecs)
 		return;
 
-	if (!isInField())
+	if (!isInField()) {
 		// the game is not in the field: the autosave waits for it
+		if (!_autosaveWaitsNotified) {
+			_autosaveWaitsNotified = true;
+			printf("lolcore: the autosave: the five minutes are over, %s, the autosave waits, the iteration %d, the play seconds %d\n",
+			       fieldState(), (int)_host->iterations(), (int)_totalPlaySecs);
+		}
 		return;
+	}
 
+	_autosaveWaitsNotified = false;
 	_lastAutosaveSecs = _totalPlaySecs;
 	writeAutosave();
 }
@@ -1588,6 +1618,7 @@ void LoLEngine::writeAutosave() {
 	const int slot = autosaveSlot();
 	if (slot < 0) {
 		warning("LoLEngine: the autosave has no free slot");
+		printf("lolcore: the autosave: there is no free slot\n");
 		return;
 	}
 
@@ -1601,8 +1632,15 @@ void LoLEngine::writeAutosave() {
 	updatePlayTimer();
 
 	const lol::Error err = saveGameStateIntern(slot, name, nullptr);
-	if (err.getCode() != lol::kNoError)
+	if (err.getCode() != lol::kNoError) {
 		warning("LoLEngine: the autosave \"%s\" was not written", name);
+		printf("lolcore: the autosave: the slot %d was not written\n", slot);
+		return;
+	}
+
+	// The journal of the autosave: the wave W10.10 measures it.
+	printf("lolcore: the autosave: the five minutes are over, %s, the slot %d, the name \"%s\", the play seconds %d, the iteration %d\n",
+	       fieldState(), slot, name, (int)_totalPlaySecs, (int)_host->iterations());
 }
 
 int LoLEngine::autosaveSlot() {

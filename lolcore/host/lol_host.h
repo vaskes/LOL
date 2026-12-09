@@ -954,6 +954,24 @@ public:
 	/** Store a setting. */
 	virtual void setSetting(const char *name, const std::string &value) = 0;
 
+	/**
+	 * Store a setting of this run only.
+	 *
+	 * The settings of the command line (the path of the assets, the
+	 * directory of the savegames) belong to the run and not to the
+	 * player: the host does not write them out.
+	 */
+	virtual void setRuntimeSetting(const char *name, const std::string &value) { setSetting(name, value); }
+
+	/**
+	 * Write the settings out.
+	 *
+	 * The host decides whether that means anything at all: the Linux
+	 * host keeps the settings of the player in a file in the directory of
+	 * the settings of the user.
+	 */
+	virtual void flushSettings() {}
+
 	/** True when the setting exists. */
 	virtual bool hasSetting(const char *name) const = 0;
 

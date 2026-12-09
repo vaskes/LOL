@@ -1,0 +1,80 @@
+# The window of the saves of the port (the wave W10.10).
+#
+# The script plays the game the way a player does it: the title screen, the
+# load of a savegame, the field of the first level, the menu of the game,
+# the item "Save this game", the window of the saves, the name of the
+# savegame, and the key that takes the name.
+#
+# The format: one event per line, '#' starts a comment.
+#
+#   mouse move X Y   the mouse goes to this place of the window (320x200)
+#   mouse down       the left button goes down
+#   mouse up         the left button comes up
+#   key CODE         the key goes down and up (the code of the game)
+#   wait N           pause for N iterations of the engine
+
+# The intro with the logos of the studios is skipped with the key of the
+# period.
+key 46
+
+# The title of the game is skipped with a click.
+mouse move 170 31
+mouse down
+mouse up
+
+# The title menu: the item "Load a Game" is the fourth of the menu, and it
+# is there only when the game has a savegame.  The text of the item is at
+# x=117..185, y=171..178.
+wait 12000
+mouse move 150 175
+mouse down
+mouse up
+
+# The window of the loads: the first slot of the list of the saves.
+wait 5000
+mouse move 160 75
+mouse down
+mouse up
+
+# The game reads the savegame and the field of the first level begins.
+wait 30000
+
+# The button of the camp of the field: the menu of the game opens.
+mouse move 21 188
+mouse down
+mouse up
+wait 5000
+
+# The item "Save this game" of the menu of the game: the text of the item is
+# at y=68..75.
+mouse move 140 71
+mouse down
+mouse up
+wait 8000
+
+# The window of the saves: the first item of the list is the empty slot at
+# the top of the window (the text of the item is at y=68..82).
+mouse move 160 75
+mouse down
+mouse up
+wait 5000
+
+# The name of the savegame: the keys of the name, one by one.  The game
+# reads the keys in one turn of the engine, and the name would be the last
+# key alone, so the name is typed with a pause between the keys.
+key 119
+wait 300
+key 49
+wait 300
+key 48
+wait 300
+key 46
+wait 300
+key 49
+wait 300
+key 48
+wait 300
+
+# The key that takes the name of the savegame.
+key 13
+wait 8000

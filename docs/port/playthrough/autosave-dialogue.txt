@@ -1,0 +1,51 @@
+# The autosave of the port in the dialogue of the guard (the wave W10.10).
+#
+# The script starts a new game and leaves the dialogue of the guard on the
+# screen: the player is in a dialogue and not in the field, and the
+# autosave must wait for the field.
+#
+# The autosave is on: the run before this one turned it on in the menu of
+# the game, and the setting of the menu lives from one run of the game to
+# the next one.
+#
+# The format: one event per line, '#' starts a comment.
+#
+#   mouse move X Y   the mouse goes to this place of the window (320x200)
+#   mouse down       the left button goes down
+#   mouse up         the left button comes up
+#   key CODE         the key goes down and up (the code of the game)
+#   wait N           pause for N iterations of the engine
+
+# The intro with the logos of the studios is skipped with the key of the
+# period.
+key 46
+
+# The title of the game is skipped with a click.
+mouse move 170 31
+mouse down
+mouse up
+
+# The title menu: the first item is the new game, the text of the item is
+# at x=152..195, y=144..151.
+wait 12000
+mouse move 170 147
+mouse down
+mouse up
+
+# The choice of the hero: Conrad is the fourth preview, x=271..302,
+# y=127..158.
+wait 6000
+mouse move 287 142
+mouse down
+mouse up
+
+# The info of the hero: the left button accepts, x=88..128, y=180..194.
+wait 6000
+mouse move 100 187
+mouse down
+mouse up
+
+# The dialogue of the guard: nobody moves it on, and the text of the
+# dialogue is not on the screen (the text of the dialogues is the todo of
+# another wave).
+wait 120000
