@@ -107,6 +107,7 @@ STEPS = [
         "name": "the index of the graphics (W9)",
         "tool": "tools/graphics/build_port_data.py",
         "args": ["--pak-dir", "{iso}", "--layer-dir", "{layer}",
+                 "--tim", "{data}/tim.json",
                  "--out", "{data}/graphics-index.json"],
         "assets": ["{data}/graphics-index.json"],
     },
