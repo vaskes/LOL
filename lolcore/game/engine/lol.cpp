@@ -40,6 +40,7 @@
 
 #include "data/lol_blocks.h"
 #include "data/lol_dip.h"
+#include "data/lol_finale.h"
 #include "data/lol_filedata.h"
 #include "data/lol_maps.h"
 #include "data/lol_decorations.h"
@@ -350,6 +351,16 @@ LoLEngine::~LoLEngine() {
 	fprintf(stderr, "FDTCENSUS: the list of the files of the game out of the data of the port: %u, the list of the files of the game out of the file of 1994: %u\n",
 	        (unsigned)lol::FileData::instance().portReads(), (unsigned)lol::FileData::instance().oldReads());
 
+	// The census of the data of the finale (the wave W10.17): the reads of the
+	// members of the finale out of the data of the port and out of the file
+	// of 1994.  The line is written when the finale was reached: a run that
+	// does not reach the finale has no member of the finale to read, and an
+	// empty census would say that the run cannot be judged.
+	if (lol::Finale::instance().portReads() + lol::Finale::instance().oldReads() > 0) {
+		fprintf(stderr, "FINALECENSUS: the data of the finale out of the data of the port: %u, the data of the finale out of the file of 1994: %u\n",
+		        (unsigned)lol::Finale::instance().portReads(), (unsigned)lol::Finale::instance().oldReads());
+	}
+
 	delete[] _landsFile;
 	delete[] _levelLangFile;
 
@@ -651,6 +662,21 @@ lol::Error LoLEngine::init() {
 			fprintf(stderr, "TIMINDEX: the cinematics of the port are read\n");
 		else
 			fprintf(stderr, "TIMINDEX: the cinematics of 1994 are used (%s)\n", timError.c_str());
+	}
+
+	// The data of the port for the finale of the game: the tables of the
+	// overlay of the fade of a scene, the text of the credits and the
+	// palette of the monsters of the credits.  With them the finale of the
+	// game is played out of the data of the port, and the files of the
+	// original game are not read at all.
+	{
+		std::string finaleError;
+		const bool read = lol::Finale::instance().load(
+			lol::Settings::getPath("path").str(), &finaleError);
+		if (read)
+			fprintf(stderr, "FINALEINDEX: the data of the finale of the port is read\n");
+		else
+			fprintf(stderr, "FINALEINDEX: the data of the finale of 1994 is used (%s)\n", finaleError.c_str());
 	}
 
 	// The data of the port for the blocks of the levels: the properties

@@ -36,6 +36,7 @@
 
 #ifdef ENABLE_LOL
 
+#include "data/lol_finale.h"
 #include "game/engine/lol.h"
 #include "game/graphics/screen_lol.h"
 #include "game/graphics/wsamovie.h"
@@ -2725,7 +2726,20 @@ int LoLEngine::tlol_fadeInScene(const TIM *tim, const uint16 *param) {
 			filename = lol::String(_languageExt[_lang]) + "/";
 
 		filename += overlayFile;
-		overlay = _res->fileData(filename.c_str(), 0);
+
+		// The data of the port has the tables of the overlay of the
+		// finale (the wave W10.17): the file of 1994 is not read.
+		const std::vector<uint8_t> *portOverlay =
+			lol::Finale::instance().overlay(overlayFile);
+		if (portOverlay) {
+			overlay = new uint8[portOverlay->size()];
+			memcpy(overlay, portOverlay->data(), portOverlay->size());
+			lol::Finale::instance().countPortRead();
+		} else {
+			overlay = _res->fileData(filename.c_str(), 0);
+			if (overlay)
+				lol::Finale::instance().countOldRead();
+		}
 
 		for (int i = 0; i < 3; ++i) {
 			uint32 endTime = _host->getMillis() + 10 * _tickLength;

@@ -36,6 +36,7 @@
 
 #ifdef ENABLE_LOL
 
+#include "data/lol_finale.h"
 #include "game/engine/lol.h"
 #include "game/graphics/screen_lol.h"
 #include "game/graphics/wsamovie.h"
@@ -1280,7 +1281,19 @@ void LoLEngine::showCredits() {
 		memcpy(credits, internCredits, size);
 		_staticres->unloadId(kLoLCredits);
 	} else {
-		credits = (char *)_res->fileData("CREDITS.TXT", 0);
+		// The data of the port has the text of the credits (the wave
+		// W10.17): the file of 1994 is not read.
+		const std::vector<uint8_t> *portCredits = lol::Finale::instance().credits();
+		if (portCredits) {
+			credits = new char[portCredits->size() + 1];
+			memcpy(credits, portCredits->data(), portCredits->size());
+			credits[portCredits->size()] = 0;
+			lol::Finale::instance().countPortRead();
+		} else {
+			credits = (char *)_res->fileData("CREDITS.TXT", 0);
+			if (credits)
+				lol::Finale::instance().countOldRead();
+		}
 	}
 
 	processCredits(credits, 21, 4, 5);
@@ -1326,8 +1339,20 @@ void LoLEngine::processCredits(char *t, int dimState, int page, int delayTime) {
 	if (_flags.use16ColorMode) {
 		_screen->loadPalette("LOL.NOL", _screen->getPalette(0));
 	} else {
-		monsterPal = _res->fileData("MONSTERS.PAL", 0);
-		assert(monsterPal);
+		// The data of the port has the palette of the monsters (the wave
+		// W10.17): the file of 1994 is not read.
+		const std::vector<uint8_t> *portPalette =
+			lol::Finale::instance().monstersPalette();
+		if (portPalette) {
+			monsterPal = new uint8[portPalette->size()];
+			memcpy(monsterPal, portPalette->data(), portPalette->size());
+			lol::Finale::instance().countPortRead();
+		} else {
+			monsterPal = _res->fileData("MONSTERS.PAL", 0);
+			assert(monsterPal);
+			if (monsterPal)
+				lol::Finale::instance().countOldRead();
+		}
 		_screen->getPalette(0).copy(monsterPal, 0, 40, 88);
 	}
 

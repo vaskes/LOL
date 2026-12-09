@@ -64,6 +64,7 @@ DATA_SRCS := \
 	lolcore/data/lol_transparency.cpp \
 	lolcore/data/lol_decorations.cpp \
 	lolcore/data/lol_dip.cpp \
+	lolcore/data/lol_finale.cpp \
 	lolcore/data/lol_filedata.cpp \
 	lolcore/data/lol_graphics_index.cpp
 
