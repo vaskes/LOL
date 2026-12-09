@@ -637,14 +637,6 @@ void X11Window::applyCursor() {
 		XFreePixmap(st->display, pixmap);
 		XFreePixmap(st->display, maskPixmap);
 	}
-#else
-	(void)image;
-	(void)width;
-	(void)height;
-	(void)hotX;
-	(void)hotY;
-	(void)keyColor;
-	(void)palette;
 #endif
 }
 

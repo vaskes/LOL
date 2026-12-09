@@ -194,6 +194,23 @@ when the new one is built (`--fresh` builds the new one aside and swaps it
 in), and the copy of the game and the source of ScummVM that are in the old
 tree are carried over to the new one.
 
+#### Where the parts of the build are on a machine
+
+The script looks the parts of the build up in these places (in this order),
+so a machine is prepared by putting them there:
+
+| what | where |
+|---|---|
+| the copy of the game | `game/_iso/DATA` of the tree, `/opt/lol/game/_iso/DATA` |
+| the source of ScummVM 2026.4.0 | `scummvm-2026.4.0` of the tree, `/opt/lol/scummvm-2026.4.0` |
+| the tools of libADLMIDI | `~/lol-tools`, `/opt/refs/adlmidi-tools` |
+| the bank of the General MIDI | `/usr/share/sounds/sf2/FluidR3_GM.sf2` |
+| the ROM images of the MT-32 | `/opt/refs/mt32-roms/versioned` |
+| the renderer of the MT-32 | `/opt/refs/mt32-tools/mt32emu-smf2wav` |
+
+The renderer of the General MIDI is `fluidsynth` and the bank of it is the
+package `fluid-soundfont-gm` of Ubuntu.
+
 The steps below are the same steps, one by one.
 
 The headless host:
