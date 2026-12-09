@@ -186,14 +186,20 @@ TIM *TIMInterpreter::buildTimFromData(const lol::TimData &data, const char *file
 	if (data.chains.empty() || data.chains.size() > TIM::kCountFuncs)
 		return nullptr;
 
+	// The head of the table of the words holds the entry point of every
+	// function of the cinematic: the entry point of the first function is
+	// the number of the words of the head itself, and the entry point of
+	// the next function is the word after the chain of the instructions of
+	// the function before it.  The table that is built here is the table of
+	// the file of 1994, byte by byte (the tool of the data of the port
+	// checks the round trip of the table).
 	const uint16 headSize = (uint16)data.chains.size();
 
 	std::vector<uint16> table;
 	std::vector<uint16> starts;
-	for (size_t i = 0; i < data.chains.size(); i++)
+	for (const auto &chain : data.chains) {
 		starts.push_back((uint16)(headSize + table.size()));
 
-	for (const auto &chain : data.chains) {
 		for (const auto &instruction : chain) {
 			table.push_back((uint16)(3 + instruction.params.size()));
 			table.push_back(instruction.delay);
@@ -201,6 +207,18 @@ TIM *TIMInterpreter::buildTimFromData(const lol::TimData &data, const char *file
 			for (uint16 param : instruction.params)
 				table.push_back(param);
 		}
+	}
+
+	// A wrong entry point of a function makes the cinematic run twice (the
+	// wave W10.13), so the entry points are checked here: the first one is
+	// the number of the words of the head, and every one of them is the
+	// word after the chain of the instructions of the function before it.
+	bool good = (starts[0] == headSize);
+	for (size_t i = 1; good && i < starts.size(); i++)
+		good = (starts[i] > starts[i - 1]);
+	if (!good) {
+		fprintf(stderr, "TIM: the entry points of the functions of %s are wrong\n", filename);
+		return nullptr;
 	}
 
 	std::vector<uint16> words = starts;
