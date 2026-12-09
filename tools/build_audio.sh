@@ -48,29 +48,36 @@ fi
 [ -d "$MT32_ROMS" ] || fail "the ROM images of the MT-32 are not there: give the folder of them in MT32_ROMS"
 [ -x "$MT32_TOOL" ] || fail "the renderer of the MT-32 is not there: give it in MT32_TOOL"
 
-rm -rf game/audio
-mkdir -p game/audio
+# The new tree of the sound is built aside, and it takes the place of the
+# old one when it is whole: a build that fails does not leave the tree of the
+# player without its sound.
+rm -rf game/audio.build
+mkdir -p game/audio.build
 
 python3 tools/audio/prepare_audio.py \
     --work "$WORK" \
     --tools "$AUDIO_TOOLS" \
     --bank "$SF2_BANK" \
-    --manifest game/audio/manifest.tsv \
-    --repo-assets game/audio \
+    --manifest game/audio.build/manifest.tsv \
+    --repo-assets game/audio.build \
     --mt32-roms "$MT32_ROMS" \
     --mt32-tool "$MT32_TOOL" \
     --mt32-machine mt32 || fail "the conversion of the music failed"
 
 python3 tools/audio/extract_voice.py \
     --iso game/_iso/DATA \
-    --manifest game/audio/manifest.tsv \
-    --wav-root game/audio/wav || fail "the extraction of the voice failed"
+    --manifest game/audio.build/manifest.tsv \
+    --wav-root game/audio.build/wav || fail "the extraction of the voice failed"
 
 python3 tools/audio/make_wav_index.py \
-    --manifest game/audio/manifest.tsv \
-    --wav-root game/audio/wav \
-    --out game/audio/wav/index.tsv || fail "the index of the sound failed"
+    --manifest game/audio.build/manifest.tsv \
+    --wav-root game/audio.build/wav \
+    --out game/audio.build/wav/index.tsv || fail "the index of the sound failed"
 
 rm -rf "$WORK"
+
+# the new tree of the sound takes the place of the old one
+rm -rf game/audio
+mv game/audio.build game/audio
 
 echo "the tree of the sound: $(du -sh game/audio | cut -f1), $(grep -c '' game/audio/wav/index.tsv) rows of the index"
