@@ -91,6 +91,13 @@ the other one).
 
 The conversion of the cinematics changed nothing in the picture of the game.
 
+A defect of the runtime of this wave was found later and fixed in
+[W13.1](W13.1-TIM-FUNCTIONS.md): the runtime counted the entry points of
+the functions of a cinematic before it filled the table of the
+instructions, so every function of a cinematic started at the beginning of
+the main chain of the script.  The intro of the game was shown four times
+because of it.
+
 ## The cinematics of the tree
 
 The tree of the game holds 145 cinematics in the containers of the corpus and
