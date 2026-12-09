@@ -139,16 +139,34 @@ the language is read out of the path of a file, so the tree of the source is
 in lower case), the manifest of the members and the extraction of them, the
 translation of the scripts of the game into Lua, the tables of the engine,
 the headless host, the census of the draws with the keys of the palettes,
-and the pack of the PNGs.
+the pack of the PNGs, the sound of the game (the step 6 below) and the
+manifest of the assets.
 
-Two things are not a part of the kit, and the player gives them:
+Three things are not a part of the kit, and the player gives them:
 
 * the copy of the game: the folder of the disc (the one that holds `DATA/`)
   or the folder `DATA/` itself (the argument of the script), or the tree
   `game/_iso/DATA` of the tree;
 * the source of ScummVM 2026.4.0: the tables of the decoder of the text of
   the game are read out of the engine of it (`tools/decode_text.py`).  Put
-  the source in the tree, or give the path in the variable `SCUMMVM_SRC`.
+  the source in the tree, or give the path in the variable `SCUMMVM_SRC`;
+* the renderers of the sound: `xmi2mid` and `mididump` of libADLMIDI (the
+  folder of them in `AUDIO_TOOLS`), the bank of the General MIDI (in
+  `SF2_BANK`), the ROM images of the MT-32 (in `MT32_ROMS`) and the
+  renderer of them, `mt32emu-smf2wav` of MUNT (in `MT32_TOOL`).
+
+The build of a fresh clone is the same build: the clone holds the code and
+the tools, and everything else (the copy of the game, the census of the
+draws, the pack of the PNGs, the sound) is made out of it:
+
+    git clone https://github.com/vaskes/LOL
+    cd LOL
+    SCUMMVM_SRC=/path/to/scummvm-2026.4.0 AUDIO_TOOLS=/path/to/libADLMIDI/build \
+        MT32_ROMS=/path/to/the/roms MT32_TOOL=/path/to/mt32emu-smf2wav \
+        bash tools/build_from_iso.sh . /path/to/the/files/of/the/CD
+
+Nothing of an old tree is kept: the clone is new, the census is measured
+again and the sound is rendered again.
 
 The steps below are the same steps, one by one.
 
@@ -181,7 +199,7 @@ the census reads them.
 
     python3 tools/graphics/analyze_draw_census.py \
         --log census.log --palette-dir docs/port/census/palettes \
-        --pak-dir game/_iso/DATA --extra-pak-dir extracted/data/eng \
+        --pak-dir game/_iso/DATA --extra-pak-dir game/_iso/DATA/ENG \
         --journal census-journal.txt \
         --out docs/port/census
 
@@ -247,7 +265,10 @@ state of the pseudo assembly (the stack, the frame, the registers).
 ### 6. The sound of the game
 
 The runtime of the port decodes nothing of 1994: every sound of the game is
-converted once, offline, into WAV PCM 44100 Hz / 16 bit.
+converted once, offline, into WAV PCM 44100 Hz / 16 bit.  The whole step is
+one command (it is the step 9 of `tools/build_from_iso.sh`):
+
+    tools/build_audio.sh
 
     python3 tools/audio/prepare_audio.py --work /tmp/audio \
         --tools /path/to/libADLMIDI/build \

@@ -23,11 +23,14 @@
 #      under which every figure reaches the screen is written down, and the
 #      keys of the palettes are read out of the log of the run;
 #   8. the assets of the port are baked: the pack of the PNGs (the palette of
-#      every figure is baked into its picture) and the tables of the game.
+#      every figure is baked into its picture) and the tables of the game;
+#   9. the sound of the game is made: the voices, the effects and the music;
+#  10. the manifest of the assets is written again: it lists the tree of the
+#      sound, which was made after the pack.
 #
-# The sound of the game is not a part of the script: the renderers of the
-# music and the ROMs of the MT-32 are not a part of the kit (see the README
-# of the kit for the commands of the sound).
+# The renderers of the sound (libADLMIDI, the bank of the General MIDI, MUNT
+# and the ROM images of the MT-32) are not a part of the kit: the player gives
+# them (AUDIO_TOOLS, SF2_BANK, MT32_ROMS and MT32_TOOL).
 set -u
 
 ROOT=${1:-$(cd "$(dirname "$0")/.." && pwd)}
@@ -137,20 +140,34 @@ echo "the keys of the palettes: $(grep -c '' docs/port/census/palette-keys.tsv) 
 echo "the palettes of the host: $(ls docs/port/census/palettes | wc -l) files"
 
 step "8. the assets of the port"
-# The manifest of the assets lists the tree of the sound.  The sound is not a
-# part of the script (the renderers of the music and the ROMs of the MT-32
-# are not a part of the kit), so the tree is made empty when it is not
-# there: the game runs, and it is silent.
+# The manifest of the assets lists the tree of the sound.  The sound is
+# made in the step 9, so the tree is empty here: the manifest is written
+# again when the sound is there.
 if [ ! -d game/audio/wav ]; then
     mkdir -p game/audio/wav
-    echo "the tree of the sound is empty: the game is silent (the README has the commands of the sound)"
 fi
 # the pack of the PNGs is made again from the census of today: the old pack
 # goes away, so that the two schemes are never mixed in one tree.
 rm -rf game/graphics/png
 python3 tools/build_port_assets.py --iso-dir game/_iso/DATA \
-    --extra-pak-dir extracted/data/eng || fail "the pipeline of the assets failed"
+    --extra-pak-dir game/_iso/DATA/ENG || fail "the pipeline of the assets failed"
 echo "the pack of the PNGs: $(grep -c '' game/graphics/png/manifest.tsv) rows of the manifest"
+
+step "9. the sound of the game"
+# The tree of the sound is made from scratch when it is not there.  In a
+# fresh clone it never is, so the cloner builds the sound of the game too.
+if [ ! -f game/audio/wav/index.tsv ]; then
+    bash tools/build_audio.sh "$ROOT" || fail "the build of the sound failed"
+else
+    echo "the tree of the sound is already there"
+fi
+
+step "10. the manifest of the assets"
+# The manifest lists the tree of the sound, and the tree of the sound was
+# made after the pack: the manifest is written again.
+python3 tools/build_port_assets.py --iso-dir game/_iso/DATA --manifest-only \
+    || fail "the manifest of the assets failed"
+echo "the manifest of the assets: $(wc -c < port/data/assets.json) bytes"
 
 echo
 echo "the tree is ready:"
