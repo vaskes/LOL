@@ -324,6 +324,12 @@ public:
 	/** True when a script of the game failed: the game cannot go on. */
 	bool scriptFailed() const { return _scriptFailed; }
 
+	/** The character of the finale of the game: the instrument of the wave
+	 * W10.16.  No playthrough of the game reaches the finale, so the run
+	 * can ask for the cinematic of the end of the game to be played instead
+	 * of the prologue.  -1 is the game as it is. */
+	void setOutroCharacter(int character) { _outroCharacter = character; }
+
 	/** The message of the failure of the last script that failed. */
 	const std::string &scriptFailure() const { return _scriptFailure; }
 
@@ -407,6 +413,10 @@ private:
 
 	// options
 	int _monsterDifficulty;
+
+	/** The character of the finale of the game (-1: the game is played as it
+	 * is).  The instrument of the wave W10.16. */
+	int _outroCharacter = -1;
 	bool _smoothScrollingEnabled;
 	bool _floatingCursorsEnabled;
 	bool _autoSaveNamesEnabled;

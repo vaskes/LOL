@@ -49,6 +49,15 @@ namespace Kyra {
 #pragma mark - Intro
 
 int LoLEngine::processPrologue() {
+	// The instrument of the wave W10.16: the finale of the game at the
+	// runtime.  No playthrough of the game reaches the finale, so the run
+	// can ask for it: the cinematic of the end of the game is played
+	// instead of the prologue.
+	if (_outroCharacter >= 0) {
+		showOutro(_outroCharacter, false);
+		return -1;
+	}
+
 	// There are two non-interactive demos (one which plays the intro and another one) which plays a number of specific scenes.
 	// We try to identify the latter one by looking for a specific file.
 	_res->loadPakFile("GENERAL.PAK");

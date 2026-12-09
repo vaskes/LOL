@@ -9,7 +9,7 @@
  *            [--screenshot=PATH] [--screenshot-iteration=N]
  *            [--virtual-clock] [--interactive]
  *            [--window=WxH] [--trace-input] [--dump-palette=PATH]
- *            [--dump-audio=PATH]
+ *            [--dump-audio=PATH] [--outro=N]
  *            [--input=FILE] [--dump-progress=FILE]
  *            [--scripts=DIR] [--script-runtime=lua|emc] [--saves=DIR]
  *
@@ -64,6 +64,7 @@ int main(int argc, char *argv[]) {
 	uint32_t iterationLimit = 0;
 	uint32_t saveRoundtripIteration = 0;
 	uint32_t screenshotIteration = 0;
+	int outroCharacter = -1;
 	bool virtualClock = false;
 	bool noPack = false;
 	bool interactive = false;
@@ -87,6 +88,8 @@ int main(int argc, char *argv[]) {
 			saveRoundtripIteration = (uint32_t)strtoul(argv[i] + 17, nullptr, 10);
 		else if (!strncmp(argv[i], "--screenshot-iteration=", 23))
 			screenshotIteration = (uint32_t)strtoul(argv[i] + 23, nullptr, 10);
+		else if (!strncmp(argv[i], "--outro=", 8))
+			outroCharacter = (int)strtoul(argv[i] + 8, nullptr, 10);
 		else if (!strncmp(argv[i], "--key=", 6))
 			keys.push_back((uint16_t)strtoul(argv[i] + 6, nullptr, 10));
 		else if (!strncmp(argv[i], "--screenshot=", 13))
@@ -130,7 +133,7 @@ int main(int argc, char *argv[]) {
 			       "[--no-pack] "
 			       "[--screenshot-iteration=N] [--virtual-clock] [--interactive] "
 			       "[--window=WxH] [--trace-input] [--verify-text] "
-			       "[--dump-palette=PATH] "
+			       "[--dump-palette=PATH] [--outro=N] "
 			       "[--input=FILE] [--dump-progress=FILE] "
 			       "[--scripts=DIR] [--script-runtime=lua|emc] [--saves=DIR]\n"
 			       "[--save-roundtrip=N: the round trip of the savegame after N iterations of the field]\n");
@@ -247,6 +250,11 @@ int main(int argc, char *argv[]) {
 	Kyra::ScriptRuntime runtime;
 
 	Kyra::LoLEngine engine(&host, flags);
+
+	// The instrument of the wave W10.16: the finale of the game.  The run
+	// plays the cinematic of the end of the game instead of the prologue,
+	// because no playthrough of the game reaches the finale.
+	engine.setOutroCharacter(outroCharacter);
 
 	if (!scriptRuntime.empty() && scriptRuntime != "lua" && scriptRuntime != "emc") {
 		printf("lolcore: --script-runtime wants lua or emc\n");
