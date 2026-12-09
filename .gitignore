@@ -22,6 +22,7 @@ build/
 *.o
 *.d
 /lolport
+__pycache__/
 
 # the saves of the player
 /saves*
