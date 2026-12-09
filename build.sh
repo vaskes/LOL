@@ -383,18 +383,31 @@ if [ "$MODE" = "fresh" ]; then
     echo "  $LOL_URL -> $NEW_TREE"
     git clone "$LOL_URL" "$NEW_TREE" || fail "the clone of $LOL_URL failed"
     BUILD_TREE="$NEW_TREE"
-    # the source of ScummVM that is in the old tree is copied into the new one,
-    # because the old tree goes away and a link to it would break
+    # the source of ScummVM that is in the old tree is carried over into the
+    # new one, because the old tree goes away and a link to it would break
     case "$SCUMMVM" in
         "$TREE"/*)
-            echo "  the source of ScummVM is copied out of the old tree"
+            echo "  the source of ScummVM is carried over from the old tree"
             rm -rf "$NEW_TREE/scummvm-2026.4.0"
             cp -al "$SCUMMVM" "$NEW_TREE/scummvm-2026.4.0" 2>/dev/null ||
                 cp -a "$SCUMMVM" "$NEW_TREE/scummvm-2026.4.0" ||
                 fail "the copy of the source of ScummVM failed"
+            if ! has_scummvm "$NEW_TREE/scummvm-2026.4.0"; then
+                # the link of the old tree was a link to a place of the old
+                # tree: the source is copied out of it
+                rm -rf "$NEW_TREE/scummvm-2026.4.0"
+                cp -aL "$SCUMMVM" "$NEW_TREE/scummvm-2026.4.0" ||
+                    fail "the copy of the source of ScummVM failed"
+            fi
             SCUMMVM="$NEW_TREE/scummvm-2026.4.0"
             ;;
     esac
+    # the saves of the player are carried over as well
+    for saves in "$TREE"/saves* "$TREE"/.saves*; do
+        [ -e "$saves" ] || continue
+        echo "  the saves are carried over: $(basename "$saves")"
+        cp -a "$saves" "$NEW_TREE/" || true
+    done
     echo
 fi
 
