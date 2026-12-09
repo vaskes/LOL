@@ -87,10 +87,18 @@ PACK_ASSETS = ("port/data/pack-palettes.json",)
 # produces a tree says so.
 STEPS = [
     {
+        "name": "the cinematics (W13)",
+        "tool": "tools/build_port_tim.py",
+        "args": ["--pak-dir", "{iso}", "--layer-dir", "{layer}",
+                 "--out", "{data}/tim.json"],
+        "assets": ["{data}/tim.json"],
+    },
+    {
         "name": "the pack of the colours (W9)",
         "tool": "tools/graphics/build_pack_colours.py",
         "args": ["--pak-dir", "{iso}", "--extra-pak-dir", "{extra}",
                  "--keys", "{keys}", "--palette-dir", "{palettes}",
+                 "--tim", "{data}/tim.json",
                  "--out", "{pack}", "--palettes-out", "{data}/pack-palettes.json"],
         "assets": ["{data}/pack-palettes.json"],
         "trees": ["{pack}"],
@@ -109,13 +117,6 @@ STEPS = [
                  "--out", "{data}/fonts.json", "--atlas-dir", "{data}/fonts"],
         "assets": ["{data}/fonts.json"],
         "trees": ["{data}/fonts"],
-    },
-    {
-        "name": "the cinematics (W13)",
-        "tool": "tools/build_port_tim.py",
-        "args": ["--pak-dir", "{iso}", "--layer-dir", "{layer}",
-                 "--out", "{data}/tim.json"],
-        "assets": ["{data}/tim.json"],
     },
     {
         "name": "the text of the game (W14)",

@@ -118,7 +118,7 @@ class WsaMember(object):
             return b""
         return self.frame_data[start:]
 
-    def decode(self):
+    def decode(self, underlay=None, with_mask=False):
         """Return the list of the pictures: the index is the frame number.
 
         The picture of the frame 0 is the base picture of the member (or
@@ -128,39 +128,63 @@ class WsaMember(object):
 
         The port draws the frames 0..num_frames-1, and the list holds
         exactly those.
+
+        The underlay is the picture of the page under the movie (the
+        indices of the page, the size of the picture of the frame) when the
+        movie is drawn into the page of the indices, and None when the
+        movie is decoded off-screen.
+
+        The runtime XORs the deltas of the frames over the picture (the
+        port, WSAMovie_v1::processFrame): a movie that is drawn into the
+        page gets its deltas XORed over the page, and a movie that is
+        decoded off-screen gets them XORed over the buffer of the offscreen
+        (the buffer is empty when the movie is opened).  The picture of a
+        frame of a movie that is drawn into the page is therefore the
+        picture of the page with the deltas XORed over it.
+
+        The base picture of the member is written over the page (the port,
+        WSAMovie_v1::displayFrame), and it is XORed over the buffer of the
+        offscreen.
         """
         size = self.width * self.height
-        picture = bytearray(size)
+        picture = bytearray(underlay) if underlay is not None else bytearray(size)
         frames = []
+        masks = []
 
         # The buffer of the deltas is the buffer of the port: the port
         # decodes the frame into it and keeps the bytes of the frame before
         # when the decoder stops early, and the applier of the delta reads
-        # the whole buffer.  The pictures of the pack are the pictures of
-        # the port only when the buffer is kept from one frame to the next.
+        # the whole buffer.  The pictures of the pack are the pictures of the
+        # port only when the buffer is kept from one frame to the next.
         delta = bytearray(self.delta_buffer_size)
-
-        # The delta of a member that is not an XOR movie is the picture of
-        # the frame: it is written over the picture of the frame before.
-        # The delta of an XOR movie (the flag 2 of the header) is the
-        # difference between the two pictures, and it is XORed over it.
-        #
-        # The measure of the wave W10.12: the XOR was always on, and the
-        # pictures of the pack were the differences between the pictures.
-        # The frames of the cinematics of the prologue were a mess of
-        # colours on the screen (the logo of the Westwood Studios was a
-        # speckle of red, green and blue).
-        no_xor = not (self.flags & WF_XOR)
 
         if self.first_frame:
             decode_frame4_into(self.frame_data, delta)
-            apply_delta(picture, delta, no_xor=no_xor)
+            mask = bytearray(size)
+            if underlay is None:
+                # The buffer of the offscreen is empty: the base picture is
+                # XORed over it.
+                apply_delta(picture, delta, no_xor=False, mask=mask)
+            else:
+                # The base picture is written over the page, and it is
+                # XORed over it for a movie that carries the flag of the
+                # XOR.
+                apply_delta(picture, delta, no_xor=not (self.flags & WF_XOR),
+                            mask=mask)
+            masks.append(bytes(mask))
+        else:
+            masks.append(bytes(size))
         frames.append(bytes(picture))
 
         for frame in range(1, self.num_frames):
             decode_frame4_into(self.frame_program(frame), delta)
-            apply_delta(picture, delta, no_xor=no_xor)
+            mask = bytearray(size)
+            apply_delta(picture, delta, no_xor=False, mask=mask)
+            masks.append(bytes(mask))
             frames.append(bytes(picture))
+
+        if with_mask:
+            return list(zip(frames, masks))
 
         return frames
 
@@ -251,12 +275,15 @@ def decode_frame4_into(src, dst):
     return pos
 
 
-def apply_delta(dst, src, no_xor=False):
+def apply_delta(dst, src, no_xor=False, mask=None):
     """Apply a delta to a picture: the port, Screen::wrapped_decodeFrameDelta.
 
     The port does not watch the bounds of the picture: it writes past it
     and the position of the program goes on.  The bytes that fall outside
     of the picture are lost, and the program is not stopped by them.
+
+    The mask is the set of the pixels the program writes: the pixels the
+    program does not write keep the picture that was under them.
     """
     sp = 0
     dp = 0
@@ -281,6 +308,8 @@ def apply_delta(dst, src, no_xor=False):
                         dst[dp] = fill
                     else:
                         dst[dp] ^= fill
+                    if mask is not None:
+                        mask[dp] = 1
                 dp += 1
 
         elif code & 0x80:
@@ -310,6 +339,8 @@ def apply_delta(dst, src, no_xor=False):
                                     dst[dp] = fill
                                 else:
                                     dst[dp] ^= fill
+                                if mask is not None:
+                                    mask[dp] = 1
                             dp += 1
                     else:
                         # a literal copy
@@ -319,6 +350,8 @@ def apply_delta(dst, src, no_xor=False):
                                     dst[dp] = src[sp]
                                 else:
                                     dst[dp] ^= src[sp]
+                                if mask is not None:
+                                    mask[dp] = 1
                             sp += 1
                             dp += 1
                 else:
@@ -331,6 +364,8 @@ def apply_delta(dst, src, no_xor=False):
                         dst[dp] = src[sp]
                     else:
                         dst[dp] ^= src[sp]
+                    if mask is not None:
+                        mask[dp] = 1
                 sp += 1
                 dp += 1
     return dst

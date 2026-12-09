@@ -38,33 +38,14 @@ import json
 import os
 import sys
 
-# The opcodes of the TIM that the runtime of the port reads
-# (lolcore/game/script/script_tim.cpp).
-OP_INIT_WSA = 0x02
-OP_UNINIT_WSA = 0x03
-OP_WSA_DISPLAY_FRAME = 0x06
-OP_EXEC_OPCODE = 0x19
+# The blocks of the movies are read by the tool of the graphics
+# (tools/graphics/tim_blocks.py): the opcodes of the TIM, the bits of the
+# flags of the opcode 0x02 and the opcodes of the game that draw the frames
+# of a movie.
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "graphics"))
 
-# The bits of the flags of the opcode 0x02 (initAnimStruct of the
-# runtime, lolcore/game/script/script_tim.cpp).
-FLAG_FADE = 0x02
-FLAG_CPS = 0x04
-FLAG_PALETTE = 0x10
-
-# The bits of the flags that are the mode of the draw of the frame
-# (the bits 12 to 15 of the flags: the plot of the copy).
-PLOT_SHIFT = 12
-PLOT_MASK = 0xF
-
-# The opcodes of the game that draw the frames of a movie
-# (the tables of the opcodes, lolcore/game/script/script_lol.cpp).
-LOL_OP_PROCESS_WSA_FRAME = 0x04
-LOL_OP_DISPLAY_ANIM_FRAME = 0x0C
-
-# The cinematics that the game opens with the table of the opcodes of the
-# prologue and of the epilogue (the others are the cinematics of the game).
-TIM_INTRO = "LOLINTRO.TIM"
-TIM_OUTRO = "LOLFINAL.TIM"
+from tim_blocks import (FLAG_CPS, FLAG_FADE, FLAG_PAGE, PLOT_MASK,  # noqa: E402
+                        PLOT_SHIFT, TIM_INTRO, TIM_OUTRO, events)
 
 
 def flags_text(flags):
@@ -74,8 +55,8 @@ def flags_text(flags):
         parts.append("fade")
     if flags & FLAG_CPS:
         parts.append("cps")
-    if flags & FLAG_PALETTE:
-        parts.append("own-palette")
+    if flags & FLAG_PAGE:
+        parts.append("in-the-page")
     plot = (flags >> PLOT_SHIFT) & PLOT_MASK
     if plot:
         parts.append("plot%d" % plot)
@@ -89,60 +70,23 @@ def decode(tim_name, tim):
     of the movie, the name of the background of the full screen (the CPS
     of the same name), the frames that the cinematic draws and the flags.
     The blocks are in the order of the game.
+
+    The blocks come from the tool of the graphics (tim_blocks.py): the
+    chains of the instructions of the TIM are walked there, and the events
+    of the walk are the openings of the movies and the draws of their
+    frames.
     """
-    strings = tim.get("strings", [])
     blocks = []
-    # the block that every slot holds at the moment
-    current = {}
-    for chain in tim.get("chains", []):
-        for instruction in chain:
-            opcode = instruction[0]
-            params = instruction[3:]
-            if opcode == OP_INIT_WSA:
-                slot = params[0]
-                name = strings[params[1]] if params[1] < len(strings) else "?"
-                flags = params[5] if len(params) > 5 else 0
-                block = {
-                    "tim": tim_name,
-                    "slot": slot,
-                    "name": name,
-                    "cps": (name + ".CPS") if (flags & FLAG_CPS) else "",
-                    "wsa": name + ".WSA",
-                    "x": params[2],
-                    "y": params[3],
-                    "offscreen": params[4],
-                    "flags": flags,
-                    "frames": [],
-                    "ways": [],
-                }
-                blocks.append(block)
-                current[slot] = block
-            elif opcode == OP_UNINIT_WSA:
-                current.pop(params[0], None)
-            elif opcode == OP_WSA_DISPLAY_FRAME:
-                # the opcode of the runtime draws the frame of the movie of
-                # the slot: the number of the slot is the number of the
-                # movie of the animator
-                block = current.get(params[0])
-                if block is not None:
-                    block["frames"].append((params[1] if len(params) > 1 else 0,
-                                             "the opcode 0x06"))
-            elif opcode == OP_EXEC_OPCODE:
-                # the opcode of the game: the first parameter is the number
-                # of the opcode of the table of the cinematics
-                if not params:
-                    continue
-                lol_opcode = params[0]
-                if tim_name == TIM_INTRO and lol_opcode == LOL_OP_PROCESS_WSA_FRAME:
-                    block = current.get(params[1]) if len(params) > 1 else None
-                    if block is not None:
-                        block["frames"].append((params[2] if len(params) > 2 else 0,
-                                                 "the opcode 0x04"))
-                elif tim_name == TIM_OUTRO and lol_opcode == LOL_OP_DISPLAY_ANIM_FRAME:
-                    block = current.get(params[1]) if len(params) > 1 else None
-                    if block is not None:
-                        block["frames"].append((params[2] if len(params) > 2 else 0,
-                                                 "the opcode 0x0C"))
+    for event in events(tim_name, tim):
+        kind = event[0]
+        if kind == "init":
+            block = event[1]
+            block["frames"] = []
+            block["ways"] = []
+            blocks.append(block)
+        elif kind == "draw":
+            block = event[1]
+            block["frames"].append((event[2], event[3]))
     return blocks
 
 

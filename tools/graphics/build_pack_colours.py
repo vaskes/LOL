@@ -52,6 +52,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from decode_frame4 import decode_frame4, read_vga_palette  # noqa: E402
 from pak_indexer import build_index, merge_layer, ordered_paks  # noqa: E402
 from shp_renderer import apply_color_table, parse_shp, strip_cps_container  # noqa: E402
+from pack_page import frame_rgba_page, underlay_of, used_slots_page  # noqa: E402
+from tim_blocks import load_blocks  # noqa: E402
 from wsa_port import WsaMember, looks_like_wsa  # noqa: E402
 
 TOOL_NAME = "tools/graphics/build_pack_colours.py"
@@ -358,6 +360,8 @@ def main(argv=None):
                         help="a layer of the game (the layer of the language)")
     parser.add_argument("--default-key", default="pub065",
                         help="the key of the palette of the scene when the key of the member is not known")
+    parser.add_argument("--tim", default="port/data/tim.json",
+                        help="the file of the data of the cinematics")
     parser.add_argument("--only-drawn", action="store_true",
                         help="to build only the members the keys file names")
     args = parser.parse_args(argv)
@@ -370,6 +374,10 @@ def main(argv=None):
         layer_prefixes.append(os.path.basename(os.path.normpath(extra)).upper() + "/")
 
     keys = read_keys(args.keys)
+
+    # The blocks of the cinematics: the place and the mode of the draw of
+    # every movie.
+    blocks = load_blocks(args.tim)
 
     # The palettes of the keys: the dump of the host of every publication
     # of the palette (the file pal.NNN is the palette of the publication
@@ -410,6 +418,17 @@ def main(argv=None):
     if args.only_drawn:
         members = [m for m in members if m in keys]
 
+    # The backgrounds of the full screen (the CPS members): the movies that
+    # are drawn into the page are drawn over them.
+    backgrounds = {}
+    for member in members:
+        if not member.endswith(".CPS"):
+            continue
+        kind, frames = decode_member(member, raw_of[member])
+        if frames:
+            backgrounds[member] = frames[0][2]
+
+
     os.makedirs(args.out, exist_ok=True)
 
     # The commit of the tools of the pack, not the commit of the head of
@@ -440,12 +459,30 @@ def main(argv=None):
             continue
 
         x_add, y_add = 0, 0
+        underlay = None
+        masks = []
         if kind == "WSA":
             wsa = WsaMember(raw)
             x_add, y_add = wsa.x_add, wsa.y_add
+            underlay = underlay_of(member, wsa, blocks, backgrounds)
+            if underlay is not None:
+                # The frames of a movie that is drawn into the page carry
+                # the mask of the pixels that the program of the frame
+                # writes: the pixels that the program does not write keep
+                # the picture of the page, and they are transparent in the
+                # picture of the pack.
+                decoded = wsa.decode(underlay=underlay, with_mask=True)
+                frames = [(wsa.width, wsa.height, picture)
+                          for picture, _mask in decoded]
+                masks = [_mask for _picture, _mask in decoded]
 
         # The palette of the member: the one it carries, or the one of the
         # scene in which the run drew it.
+        #
+        # The palette of a movie that is drawn into the page is the palette
+        # of the scene: the picture of the frame holds the indices of the
+        # page, and the palette of the screen at the draw of the movie is
+        # the palette of the scene.
         pal_bytes = member_own_palette(raw)
         if pal_bytes is not None:
             key = "own"
@@ -483,7 +520,9 @@ def main(argv=None):
         # colour of a pixel back into the index of the palette of the
         # screen with it, so the colours of the slots the member uses must
         # tell them apart.
-        colors, moved = fix_palette(colors, used_slots(frames))
+        slots = used_slots_page(frames, masks) if underlay is not None \
+            else used_slots(frames)
+        colors, moved = fix_palette(colors, slots)
         if moved:
             print("NOTE: %s: %d slots of the palette were moved" % (member, moved))
         member_palette = palette_id(colors)
@@ -496,6 +535,9 @@ def main(argv=None):
             width, height, pixels = frame
             if kind == "CPS":
                 rgba = frame_rgba_full(pixels, width, height, colors)
+            elif underlay is not None:
+                rgba = frame_rgba_page(pixels, width, height, colors,
+                                       masks[frame_no])
             else:
                 rgba = frame_rgba(pixels, width, height, colors)
             data = png_bytes(width, height, rgba)
