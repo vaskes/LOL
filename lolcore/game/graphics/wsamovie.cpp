@@ -529,7 +529,15 @@ int WSAMovie_v2::open(const char *filename, int unk1, Palette *palBuf) {
 			_packOnly = true;
 			return 0;
 		}
-		if (animation && !(animation->flags & 2)) {
+		// A movie that the engine draws into the page of the indices
+		// is a movie whose deltas are laid over the picture that is
+		// already on the page: the pack holds the delta of every frame
+		// of such a movie, and the runtime lays it over the page the
+		// way of 1994.  The flag 2 of the member is the flag of the
+		// XOR: the deltas of such a movie are XORed over the page too,
+		// so the pack serves it the same way.
+		const bool pageMovie = (unk1 & 2) != 0;
+		if (animation && (!(animation->flags & 2) || pageMovie)) {
 			_numFrames = animation->frames;
 			_xAdd = animation->xAdd;
 			_yAdd = animation->yAdd;
