@@ -118,7 +118,7 @@ if [ ! -f docs/port/census/palette-keys.tsv ] || [ -n "${CENSUS_AGAIN:-}" ]; the
         --trace-input > census.log 2>&1 || fail "the run of the census failed (see census.log)"
     python3 tools/graphics/analyze_draw_census.py \
         --log census.log --palette-dir docs/port/census/palettes \
-        --pak-dir game/_iso/DATA --extra-pak-dir extracted/data/eng \
+        --pak-dir game/_iso/DATA --extra-pak-dir game/_iso/DATA/ENG \
         --journal census-journal.txt \
         --out docs/port/census || fail "the census of the draws failed"
     # the census of the pack: the keys of the scenes are added to the keys of

@@ -259,7 +259,7 @@ def main(argv=None):
                         help="the prefix of the keys of the palettes of this run")
     args = parser.parse_args(argv)
 
-    from pak_indexer import build_index, merge_layer
+    from pak_indexer import build_index, merge_layer, ordered_paks
 
     draws, pubs, host_pals, pages = read_log(args.log)
     alignment = check_alignment(pubs, host_pals, args.palette_dir)
@@ -281,15 +281,25 @@ def main(argv=None):
 
     index = build_index(args.pak_dir) if not (args.index and os.path.exists(args.index)) \
         else json.load(open(args.index))
+    layer_prefixes = []
     if args.extra_pak_dir:
         merge_layer(index, args.extra_pak_dir)
+        layer_prefixes.append(os.path.basename(os.path.normpath(args.extra_pak_dir)).upper() + "/")
 
-    # the census of the reference: the members of the pack and their frames
+    # The census of the reference: the members of the pack and their frames.
+    #
+    # The containers are read in the order the engine opens them: a member
+    # that is in the corpus and in the layer of the language is the member of
+    # the corpus (the engine reads it there, and the pack of the PNGs holds
+    # that copy of it).
     pack = {}
-    for pak, info in index["pak_files"].items():
+    for pak in ordered_paks(index, layer_prefixes):
+        info = index["pak_files"][pak]
         for entry in info["entries"]:
             name = entry["name"].upper()
             if not (name.endswith(".SHP") or name.endswith(".WSA")):
+                continue
+            if name in pack:
                 continue
             pack[name] = {"pak": pak, "kind": name.split(".")[-1]}
 
@@ -316,12 +326,15 @@ def main(argv=None):
 
     member_frames = {}
     own_palettes = {}
-    for pak, info in index["pak_files"].items():
+    for pak in ordered_paks(index, layer_prefixes):
+        info = index["pak_files"][pak]
         for entry in info["entries"]:
             name = entry["name"].upper()
             if not (name.endswith(".SHP") or name.endswith(".WSA")):
                 continue
-            path = os.path.join(args.pak_dir, pak)
+            if name in member_frames:
+                continue
+            path = info.get("path") or os.path.join(args.pak_dir, pak)
             with open(path, "rb") as handle:
                 handle.seek(entry["offset"])
                 raw = handle.read(entry["size"])

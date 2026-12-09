@@ -542,8 +542,10 @@ def main(argv=None):
                         help="the directory of the files of the CD")
     parser.add_argument("--layer-dir", default="game/_iso/DATA/ENG",
                         help="the layer of the language")
-    parser.add_argument("--extra-pak-dir", default="extracted/data/eng",
-                        help="the directory of the layer of the language of the pack")
+    parser.add_argument("--extra-pak-dir", default="game/_iso/DATA/ENG",
+                        help="the layer of the language of the pack (the containers "
+                             "of it: the tree of the extraction holds the members of "
+                             "every container, not the containers themselves)")
     parser.add_argument("--keys", default="docs/port/census/palette-keys.tsv",
                         help="the file of the keys of the palettes")
     parser.add_argument("--palette-dir", default="docs/port/census/palettes",
