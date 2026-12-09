@@ -35,6 +35,19 @@
 #   JOBS         the number of the jobs of the build
 #   RUN=0        build the tree and stop (the command of the run is printed)
 #
+# The file of the configuration:
+#
+#   The paths of the dependencies can be written down in one file, so that
+#   they are not scattered over the machine:
+#
+#     ~/.lol-build.env      the configuration of the player
+#     build.env             the configuration of the tree (beside the script
+#                           or in the tree of the port)
+#
+#   The lines of the file are NAME=VALUE, and the names are the names of the
+#   variables of the environment above.  The value of the environment wins
+#   over the value of the file.  The file build.env.sample is an example.
+#
 # The examples:
 #
 #   ./build.sh                        the tree of the script, in place
@@ -46,15 +59,68 @@ set -u
 SELF=$(readlink -f "$0" 2>/dev/null || echo "$0")
 SELF_DIR=$(cd "$(dirname "$SELF")" && pwd)
 
-LOL_URL=${LOL_URL:-https://github.com/vaskes/LOL.git}
-LOL_ROOT=${LOL_ROOT:-}
+# ------------------------------------------------- the file of the configuration
+
+FILE_ISO_DIR=""
+FILE_SCUMMVM_SRC=""
+FILE_AUDIO_TOOLS=""
+FILE_SF2_BANK=""
+FILE_MT32_ROMS=""
+FILE_MT32_TOOL=""
+FILE_LOL_ROOT=""
+FILE_LOL_URL=""
+FILE_RUN=""
+FILE_JOBS=""
+CONFIG_FILES=""
+
+# The file is read, not executed: only the names that are written down here
+# are taken, and the value of the environment wins over the value of the file.
+load_config_file() {
+    local file="$1" line name value
+    [ -f "$file" ] || return 1
+    CONFIG_FILES="$CONFIG_FILES $file"
+    while IFS= read -r line || [ -n "$line" ]; do
+        case "$line" in
+            *" #"*) line=${line%% #*} ;;
+        esac
+        line=${line#"${line%%[![:space:]]*}"}
+        case "$line" in
+            *=*) ;;
+            *) continue ;;
+        esac
+        name=${line%%=*}
+        value=${line#*=}
+        value=${value%"${value##*[![:space:]]}"}
+        value=${value#\"}; value=${value%\"}
+        value=${value#\'}; value=${value%\'}
+        case "$name" in
+            ISO_DIR)     FILE_ISO_DIR="$value" ;;
+            SCUMMVM_SRC) FILE_SCUMMVM_SRC="$value" ;;
+            AUDIO_TOOLS) FILE_AUDIO_TOOLS="$value" ;;
+            SF2_BANK)    FILE_SF2_BANK="$value" ;;
+            MT32_ROMS)   FILE_MT32_ROMS="$value" ;;
+            MT32_TOOL)   FILE_MT32_TOOL="$value" ;;
+            LOL_ROOT)    FILE_LOL_ROOT="$value" ;;
+            LOL_URL)     FILE_LOL_URL="$value" ;;
+            RUN)         FILE_RUN="$value" ;;
+            JOBS)        FILE_JOBS="$value" ;;
+        esac
+    done < "$file"
+    return 0
+}
+
+load_config_file "$HOME/.lol-build.env" || true
+load_config_file "$SELF_DIR/build.env" || true
+
+LOL_URL=${LOL_URL:-${FILE_LOL_URL:-https://github.com/vaskes/LOL.git}}
+LOL_ROOT=${LOL_ROOT:-${FILE_LOL_ROOT:-}}
 TREE=""
 MODE=""
-RUN_GAME=${RUN:-1}
+RUN_GAME=${RUN:-${FILE_RUN:-1}}
 DEPS_ONLY=0
 
 usage() {
-    sed -n '2,45p' "$SELF" | sed 's/^# \{0,1\}//'
+    sed -n '2,/^set -u$/p' "$SELF" | sed '$d' | sed 's/^# \{0,1\}//'
 }
 
 fail() {
@@ -89,6 +155,9 @@ if [ -z "$TREE" ]; then
         TREE="$HOME/loltest/LOL"
     fi
 fi
+
+# the configuration of the tree is the last one that is read
+load_config_file "$TREE/build.env" || true
 
 if [ -z "$MODE" ]; then
     if [ -f "$SELF_DIR/tools/build_from_iso.sh" ]; then
@@ -175,10 +244,14 @@ scan() {
     timeout 120 find $roots -maxdepth "$depth" "$@" 2>/dev/null
 }
 
-# The dependency of the environment wins.  When it is given and it is not the
-# dependency, the script says so instead of looking for another one.
+RESOLVED=""
+STATE=""
+
+# The value of the environment wins, then the value of the file of the
+# configuration.  When one of them is given and it is not the dependency, the
+# script says so instead of looking for another one.
 resolve() {
-    local envval="$1" check="$2"; shift 2
+    local envval="$1" fileval="$2" check="$3"; shift 3
     RESOLVED=""
     if [ -n "$envval" ]; then
         if "$check" "$envval"; then
@@ -187,6 +260,15 @@ resolve() {
             return 0
         fi
         STATE="the value of the environment is not the dependency"
+        return 1
+    fi
+    if [ -n "$fileval" ]; then
+        if "$check" "$fileval"; then
+            RESOLVED="$fileval"
+            STATE="the file of the configuration"
+            return 0
+        fi
+        STATE="the value of the file of the configuration is not the dependency"
         return 1
     fi
     local hit
@@ -201,6 +283,13 @@ resolve() {
 }
 
 # ------------------------------------------------------------- the dependencies
+
+ISO_VALUE=${ISO_DIR:-${FILE_ISO_DIR:-}}
+SCUMMVM_VALUE=${SCUMMVM_SRC:-${FILE_SCUMMVM_SRC:-}}
+AUDIO_VALUE=${AUDIO_TOOLS:-${FILE_AUDIO_TOOLS:-}}
+SF2_VALUE=${SF2_BANK:-${FILE_SF2_BANK:-}}
+ROMS_VALUE=${MT32_ROMS:-${FILE_MT32_ROMS:-}}
+MTOOL_VALUE=${MT32_TOOL:-${FILE_MT32_TOOL:-}}
 
 ISO=""
 ISO_STATE=""
@@ -217,14 +306,14 @@ MTOOL_STATE=""
 
 # the copy of the game: the tree of the port comes first (the copy of the
 # game is often put in the tree), then the usual places of the machine
-if resolve "${ISO_DIR:-}" has_iso \
+if resolve "${ISO_DIR:-}" "${FILE_ISO_DIR:-}" has_iso \
         "$TREE/game/_iso/DATA" "$TREE/game/_iso" \
         "/opt/lol/game/_iso/DATA" "/opt/lol/game/_iso" \
         "$HOME/loltest/LOL/game/_iso/DATA" "$HOME/loltest/iso/DATA" \
         "$HOME/loltest/iso" "/srv/lol/game/_iso/DATA"; then
     ISO="$RESOLVED"
     ISO_STATE="$STATE"
-elif [ -z "${ISO_DIR:-}" ]; then
+elif [ -z "$ISO_VALUE" ]; then
     ISO=$(scan 7 -type f -name '00.TLK' | head -1 | while read -r f; do dirname "$f"; done)
     if [ -n "$ISO" ]; then ISO_STATE="found"; else ISO_STATE="not found"; fi
 else
@@ -232,14 +321,14 @@ else
 fi
 
 # the source of ScummVM 2026.4.0
-if resolve "${SCUMMVM_SRC:-}" has_scummvm \
+if resolve "${SCUMMVM_SRC:-}" "${FILE_SCUMMVM_SRC:-}" has_scummvm \
         "$TREE/scummvm-2026.4.0" \
         "/opt/lol/scummvm-2026.4.0" "/opt/scummvm-2026.4.0" \
         "/usr/local/src/scummvm-2026.4.0" \
         "$HOME/scummvm-2026.4.0" "$HOME/src/scummvm-2026.4.0" "/opt/lol/scummvm"; then
     SCUMMVM="$RESOLVED"
     SCUMMVM_STATE="$STATE"
-elif [ -z "${SCUMMVM_SRC:-}" ]; then
+elif [ -z "$SCUMMVM_VALUE" ]; then
     SCUMMVM=$(scan 7 -type f -path '*/engines/kyra/engine/util.cpp' | head -1 |
               sed 's#/engines/kyra/engine/util.cpp$##')
     if [ -n "$SCUMMVM" ]; then SCUMMVM_STATE="found"; else SCUMMVM_STATE="not found"; fi
@@ -249,14 +338,14 @@ fi
 
 # the tools of libADLMIDI: the folder of them is one folder, because the two
 # programs are used from it
-if resolve "${AUDIO_TOOLS:-}" has_audio_tools \
+if resolve "${AUDIO_TOOLS:-}" "${FILE_AUDIO_TOOLS:-}" has_audio_tools \
         "$HOME/lol-tools" "$HOME/loltest/lol-tools" \
         "$HOME/libADLMIDI/build" "$HOME/adlmidi/build" \
         "/opt/refs/adlmidi-tools" "/opt/lol-tools" "/opt/adlmidi-tools" \
         "/usr/local/libadlmidi" "/usr/local/adlmidi"; then
     AUDIO="$RESOLVED"
     AUDIO_STATE="$STATE"
-elif [ -z "${AUDIO_TOOLS:-}" ]; then
+elif [ -z "$AUDIO_VALUE" ]; then
     AUDIO=$(scan 6 -type f -name xmi2mid | while read -r f; do
                 d=$(dirname "$f")
                 if [ -x "$d/mididump" ]; then echo "$d"; break; fi
@@ -275,7 +364,7 @@ else
 fi
 
 # the bank of the General MIDI
-if resolve "${SF2_BANK:-}" is_file \
+if resolve "${SF2_BANK:-}" "${FILE_SF2_BANK:-}" is_file \
         "/usr/share/sounds/sf2/FluidR3_GM.sf2" \
         "/usr/share/sounds/sf2/TimGM6mb.sf2" \
         "/usr/share/sounds/sf2/default-GM.sf2" \
@@ -283,7 +372,7 @@ if resolve "${SF2_BANK:-}" is_file \
         "/usr/local/share/sounds/sf2/FluidR3_GM.sf2"; then
     SF2="$RESOLVED"
     SF2_STATE="$STATE"
-elif [ -z "${SF2_BANK:-}" ]; then
+elif [ -z "$SF2_VALUE" ]; then
     SF2=$(scan 6 -type f -name '*.sf2' | head -1)
     if [ -n "$SF2" ]; then SF2_STATE="found"; else SF2_STATE="not found"; fi
 else
@@ -291,13 +380,13 @@ else
 fi
 
 # the ROM images of the MT-32
-if resolve "${MT32_ROMS:-}" has_roms \
+if resolve "${MT32_ROMS:-}" "${FILE_MT32_ROMS:-}" has_roms \
         "/opt/refs/mt32-roms/versioned" "/opt/refs/mt32-roms" \
         "/usr/share/mt32-roms" "/usr/local/share/mt32-roms" \
         "$HOME/mt32-roms" "$HOME/.mt32-roms" "$HOME/loltest/mt32-roms"; then
     ROMS="$RESOLVED"
     ROMS_STATE="$STATE"
-elif [ -z "${MT32_ROMS:-}" ]; then
+elif [ -z "$ROMS_VALUE" ]; then
     ROMS=$(scan 7 -type f -name 'mt32_ctrl_1_07_a.rom' | head -1 | while read -r f; do dirname "$f"; done)
     if [ -n "$ROMS" ]; then ROMS_STATE="found"; else ROMS_STATE="not found"; fi
 else
@@ -305,13 +394,13 @@ else
 fi
 
 # the renderer of the MT-32 (MUNT)
-if resolve "${MT32_TOOL:-}" is_exec \
+if resolve "${MT32_TOOL:-}" "${FILE_MT32_TOOL:-}" is_exec \
         "/opt/refs/mt32-tools/mt32emu-smf2wav" \
         "/opt/munt/build/mt32emu_smf2wav/mt32emu-smf2wav" \
         "/usr/local/bin/mt32emu-smf2wav" "/usr/bin/mt32emu-smf2wav"; then
     MTOOL="$RESOLVED"
     MTOOL_STATE="$STATE"
-elif [ -z "${MT32_TOOL:-}" ]; then
+elif [ -z "$MTOOL_VALUE" ]; then
     MTOOL=$(command -v mt32emu-smf2wav 2>/dev/null || true)
     if [ -z "$MTOOL" ]; then
         MTOOL=$(scan 7 -type f -name 'mt32emu-smf2wav*' | head -1)
@@ -333,6 +422,9 @@ report() {
     else
         printf '  %-24s NOT FOUND\n' "$name"
         printf '  %-24s %s\n' "" "$how"
+        if [ -n "$state" ] && [ "$state" != "not found" ]; then
+            printf '  %-24s (%s)\n' "" "$state"
+        fi
         MISSING=1
     fi
 }
@@ -342,6 +434,9 @@ echo "== the tree =="
 echo "  the tree of the port: $TREE"
 echo "  the mode:             $MODE"
 echo "  the script:           $SELF"
+if [ -n "$CONFIG_FILES" ]; then
+    echo "  the configuration:    $CONFIG_FILES"
+fi
 echo
 echo "== the dependencies =="
 
@@ -362,7 +457,8 @@ echo
 if [ "$MISSING" = "1" ]; then
     echo "build.sh: the build cannot start: the dependencies that are not on the" >&2
     echo "build.sh: machine are written down above.  Every one of them can be" >&2
-    echo "build.sh: given in the environment (the name is in the brackets)." >&2
+    echo "build.sh: given in the environment (the name is in the brackets) or" >&2
+    echo "build.sh: written down in the file of the configuration (build.env)." >&2
     exit 1
 fi
 

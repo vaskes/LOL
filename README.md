@@ -158,6 +158,13 @@ manifest of the assets.  It can be called on its own:
 
     tools/build_from_iso.sh . /path/to/the/files/of/the/CD
 
+The paths of the things that are not a part of the kit can be written
+down in one file, so that they are not scattered over the machine: `build.env`
+in the tree of the port (or beside the script) or `~/.lol-build.env`.  The
+lines of the file are `NAME=VALUE`, and the names are the names of the
+variables of the environment (`build.env.sample` is an example).  The value
+of the environment wins over the value of the file.
+
 Three things are not a part of the kit, and the player gives them (the
 variables of the environment below are optional: `build.sh` looks the things
 up by itself):
