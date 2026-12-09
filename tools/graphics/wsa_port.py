@@ -140,14 +140,26 @@ class WsaMember(object):
         # the port only when the buffer is kept from one frame to the next.
         delta = bytearray(self.delta_buffer_size)
 
+        # The delta of a member that is not an XOR movie is the picture of
+        # the frame: it is written over the picture of the frame before.
+        # The delta of an XOR movie (the flag 2 of the header) is the
+        # difference between the two pictures, and it is XORed over it.
+        #
+        # The measure of the wave W10.12: the XOR was always on, and the
+        # pictures of the pack were the differences between the pictures.
+        # The frames of the cinematics of the prologue were a mess of
+        # colours on the screen (the logo of the Westwood Studios was a
+        # speckle of red, green and blue).
+        no_xor = not (self.flags & WF_XOR)
+
         if self.first_frame:
             decode_frame4_into(self.frame_data, delta)
-            apply_delta(picture, delta, no_xor=False)
+            apply_delta(picture, delta, no_xor=no_xor)
         frames.append(bytes(picture))
 
         for frame in range(1, self.num_frames):
             decode_frame4_into(self.frame_program(frame), delta)
-            apply_delta(picture, delta, no_xor=False)
+            apply_delta(picture, delta, no_xor=no_xor)
             frames.append(bytes(picture))
 
         return frames
