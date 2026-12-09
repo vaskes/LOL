@@ -24,6 +24,9 @@ build/
 /lolport
 __pycache__/
 
+# the configuration of the build of the player (the paths of his machine)
+build.env
+
 # the saves of the player
 /saves*
 *.sav
