@@ -20,7 +20,7 @@ set -u
 ROOT="${TREE:-/opt/lol}"
 BUILD="${BUILD:-build121}"
 OUT="${1:-/root/w47/finale}"
-HIDE="${HIDE:-/opt/hidden_original}"
+HIDE="${HIDE:-$ROOT/hidden_original}"
 ITERATIONS="${ITERATIONS:-20000}"
 
 cd "$ROOT" || {
