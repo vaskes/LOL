@@ -2,8 +2,15 @@
 # in the repository.
 /game
 /extracted
+/source
 docs/port/census
 docs/port/scripts
+
+# the source of ScummVM (the tables of the decoder of the text) and the log
+# of the census of the draws
+/scummvm-2026.4.0
+census.log
+census-journal.txt
 
 # the tables of the game are made by the pipeline
 port/data/*
