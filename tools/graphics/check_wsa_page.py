@@ -8,6 +8,13 @@ the picture of the frame over nothing, so the pack cannot serve such a
 movie - unless the page of 1994 and the picture of the pack are the same
 picture.
 
+The pack of the colours holds the delta of every frame of such a movie:
+the runtime lays the delta over the page the way of 1994 (the values of
+the delta are XORed over the page), and the picture of the pack is the
+picture of the delta: the values of the delta and the mask of the pixels
+the program of the frame writes.  The tool measures that the pack holds
+the delta of every frame.
+
 This tool measures that.  It simulates the port exactly (the decoders of
 lolcore/game/graphics/screen.cpp: decodeFrame4, wrapped_decodeFrameDeltaPage
 and wrapped_decodeFrameDelta) and it compares three pictures:
@@ -48,6 +55,7 @@ import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from measure_pack_alpha import read_png_rgba  # noqa: E402
+from tim_blocks import load_blocks  # noqa: E402
 
 # The width of the page of the port (lolcore/game/graphics/screen.h).
 SCREEN_W = 640
@@ -429,6 +437,64 @@ def simulate_picture(member, persistent=True):
     return pictures
 
 
+def simulate_delta(member, with_wrap=False):
+    """The delta of every frame of a member (the picture the pack holds).
+
+    The runtime lays the delta of the frame over the page of the indices
+    (the runtime, WSAMovie_v1::processFrame): the page is XORed with the
+    values of the delta.  The pack holds the delta of every frame of such
+    a movie, and the picture of the pack is the delta laid over a picture
+    of nothing.
+
+    The mask of a frame tells the pixels the program of the frame writes:
+    the pixels the program does not write keep the picture of the page.
+    """
+    delta = np.zeros(member.delta_size, dtype=np.uint8)
+    frames = []
+
+    # the movie that is drawn into the page carries one frame more than
+    # the member has frames: the last entry of the table of the frames
+    # is the delta that brings the picture of the last frame back to the
+    # picture of the frame 0 (the port, WSAMovie_v1::displayFrame).
+    count = member.num_frames + (1 if with_wrap else 0)
+    for index in range(count):
+        page = np.zeros((member.height, SCREEN_W), dtype=np.uint8)
+        mask = np.zeros((member.height, SCREEN_W), dtype=np.uint8)
+        # a member that carries no base picture is drawn from its first
+        # delta: the port draws nothing at all for the frame 0 of it
+        if index == 0 and not member.first_frame:
+            frames.append((page[:, :member.width].copy(),
+                           mask[:, :member.width].copy()))
+            continue
+        offs = member.offsets[index]
+        src = member.frame_data[offs:] if offs < len(member.frame_data) else b""
+        decode_frame4_into(src, delta)
+        apply_delta_page(page, mask, member.width, delta, False)
+        frames.append((page[:, :member.width].copy(), mask[:, :member.width].copy()))
+    return frames
+
+
+def recover_indexes(palette):
+    """The index of a colour with the palette the pack was baked with.
+
+    The runtime turns the colour of a pixel back into the index of the
+    palette of the screen, and the index of a colour is the first entry of
+    the palette that has it.
+    """
+    pal = np.frombuffer(palette, dtype=np.uint8).reshape(256, 3).astype(np.int64)
+    codes = (pal[:, 0] << 16) | (pal[:, 1] << 8) | pal[:, 2]
+    uniq, first = np.unique(codes, return_index=True)
+    return uniq, first
+
+
+def recover(pixel_codes, uniq, first):
+    """The index of every colour, -1 when the palette has not the colour."""
+    pos = np.searchsorted(uniq, pixel_codes)
+    pos = np.clip(pos, 0, len(uniq) - 1)
+    found = uniq[pos] == pixel_codes
+    return np.where(found, first[pos], -1)
+
+
 def container_members(root):
     """The members of the corpus, out of the index of the containers."""
     path = os.path.join(root, "lolcore", "data", "lol_container_index_data.h")
@@ -506,11 +572,24 @@ def main(argv=None):
     parser.add_argument("--root", default=".", help="the root of the tree of the port")
     parser.add_argument("--member", action="append", default=[], help="the member to measure")
     parser.add_argument("--pack", action="store_true", help="compare the picture of the pack too")
+    parser.add_argument("--tim", default=os.path.join("port", "data", "tim.json"),
+                        help="the blocks of the cinematics: the movies that are drawn into the page")
     parser.add_argument("--json", default=None, help="the report of the measure")
     args = parser.parse_args(argv)
 
     members = container_members(args.root)
     names = sorted(n for n in members if n.upper().endswith(".WSA"))
+
+    # the movies that the engine draws into the page of the indices:
+    # the pack holds the delta of their frames, and the runtime lays
+    # the delta over the page the way of 1994.
+    page_mode = set()
+    if os.path.exists(args.tim):
+        blocks = load_blocks(args.tim)
+        page_mode = set(name for name, block in blocks.items() if block.get("page"))
+    else:
+        print("WARNING: the blocks of the cinematics are not known: %s" % args.tim,
+              file=sys.stderr)
     if args.member:
         names = [n for n in names if n in args.member]
 
@@ -522,21 +601,23 @@ def main(argv=None):
         with open(path, "rb") as handle:
             data = handle.read()
         member = Member(data)
+        in_page = name in page_mode
         page, masks = simulate_page(member)
         picture = simulate_picture(member)
+        delta = simulate_delta(member, with_wrap=in_page)
         lost, wrong, black, other = measure(page, masks, picture)
 
         # the frames whose delta program is shorter than the buffer: the
         # port keeps the bytes of the frame before in the buffer, and the
         # picture of the pack does not have them.
         stale = 0
-        for index in range(member.num_frames):
+        for index in range(len(delta)):
             if index == 0 and not member.first_frame:
                 continue
             offs = member.offsets[index]
             src = member.frame_data[offs:] if offs < len(member.frame_data) else b""
-            delta = np.zeros(member.delta_size, dtype=np.uint8)
-            written = decode_frame4_into(src, delta)
+            frame_delta = np.zeros(member.delta_size, dtype=np.uint8)
+            written = decode_frame4_into(src, frame_delta)
             if written < member.delta_size:
                 stale += 1
 
@@ -562,23 +643,46 @@ def main(argv=None):
             entry["pack_frames"] = len(frames) if frames else 0
             entry["pack_alpha_diff"] = None
             entry["pack_colour_diff"] = None
-            if frames and palette and len(frames) == len(picture):
+            entry["pack_index_diff"] = None
+            entry["pack_page_mode"] = in_page
+            if frames and palette and len(frames) == len(delta):
                 alpha_diff = 0
                 colour_diff = 0
-                for index in range(len(picture)):
+                index_diff = 0
+                uniq, first = recover_indexes(palette)
+                pal = np.frombuffer(palette, dtype=np.uint8).reshape(256, 3)
+                pictures = simulate_picture(member) if not in_page else None
+                for index in range(len(delta)):
                     width, height, pixels = frames[index]
-                    pic = picture[index].reshape(height, width)
                     raw = np.frombuffer(pixels, dtype=np.uint8).reshape(height, width, 4)
                     transparent = raw[:, :, 3] == 0
-                    alpha_diff += int(np.count_nonzero(transparent != (pic == 0)))
-                    pal = np.frombuffer(palette, dtype=np.uint8).reshape(256, 3)
-                    opaque = ~transparent & (pic != 0)
-                    if np.any(opaque):
-                        mine = pal[pic[opaque]]
-                        theirs = raw[:, :, :3][opaque]
-                        colour_diff += int(np.count_nonzero(np.any(mine != theirs, axis=1)))
+                    if in_page:
+                        # the pack holds the delta of the frame: the values
+                        # the program of the frame writes and the mask of
+                        # the pixels it writes.
+                        pic, mask = delta[index]
+                        alpha_diff += int(np.count_nonzero(transparent != (mask == 0)))
+                        written = mask != 0
+                        if np.any(written):
+                            codes = (raw[:, :, 0].astype(np.int64) << 16) |                                     (raw[:, :, 1].astype(np.int64) << 8) |                                     raw[:, :, 2].astype(np.int64)
+                            got = recover(codes[written], uniq, first)
+                            want = pic[written].astype(np.int64)
+                            index_diff += int(np.count_nonzero(got != want))
+                    else:
+                        # the pack holds the picture of the frame over
+                        # nothing: the colour of every pixel is the colour
+                        # of the value of the picture.
+                        pic, _mask = delta[index]
+                        picture = pictures[index].reshape(height, width)
+                        alpha_diff += int(np.count_nonzero(transparent != (picture == 0)))
+                        opaque = ~transparent & (picture != 0)
+                        if np.any(opaque):
+                            mine = pal[picture[opaque]]
+                            theirs = raw[:, :, :3][opaque]
+                            colour_diff += int(np.count_nonzero(np.any(mine != theirs, axis=1)))
                 entry["pack_alpha_diff"] = alpha_diff
                 entry["pack_colour_diff"] = colour_diff
+                entry["pack_index_diff"] = index_diff
 
         report.append(entry)
 
@@ -589,20 +693,34 @@ def main(argv=None):
     print("the members that need the colour of the index 0: %d" % len(black_only))
     stale_members = [e for e in report if e["stale"]]
     print("the members with a frame whose delta program is short: %d" % len(stale_members))
-    bad = [e for e in report if e["lost"] or e["wrong"] or e["other"]]
+
+    # The pack serves a movie that is drawn into the page with the deltas
+    # of its frames: the picture of the pack must be the delta of the
+    # frame, the values the program of the frame writes and the mask of
+    # the pixels it writes.
+    def pack_differs(entry):
+        if not args.pack or entry.get("pack_alpha_diff") is None:
+            return False
+        return bool(entry["pack_alpha_diff"] or entry["pack_colour_diff"] or
+                    entry.get("pack_index_diff"))
+
+    bad = [e for e in report if e["lost"] or e["wrong"] or e["other"] or pack_differs(e)]
     print("the members the pack may not serve: %d" % len(bad))
     for entry in sorted(bad, key=lambda e: -(e["lost"] + e["wrong"] + e["other"]))[:20]:
-        print("  %-16s %4d frames %3dx%-3d flags %d xor %d lost %d wrong %d other %d" % (
+        print("  %-16s %4d frames %3dx%-3d flags %d xor %d lost %d wrong %d other %d alpha %s colour %s index %s" % (
             entry["member"], entry["frames"], entry["width"], entry["height"],
             entry["flags"], 1 if entry["xor"] else 0,
-            entry["lost"], entry["wrong"], entry["other"]))
+            entry["lost"], entry["wrong"], entry["other"],
+            entry.get("pack_alpha_diff"), entry.get("pack_colour_diff"),
+            entry.get("pack_index_diff")))
 
     if args.pack:
         with_palette = [e for e in report if e.get("pack_alpha_diff") is not None]
         alpha_bad = [e for e in with_palette if e["pack_alpha_diff"]]
         colour_bad = [e for e in with_palette if e["pack_colour_diff"]]
-        print("the members compared with the pack: %d, the alpha differs in %d, the colour differs in %d" % (
-            len(with_palette), len(alpha_bad), len(colour_bad)))
+        index_bad = [e for e in with_palette if e.get("pack_index_diff")]
+        print("the members compared with the pack: %d, the alpha differs in %d, the colour differs in %d, the index differs in %d" % (
+            len(with_palette), len(alpha_bad), len(colour_bad), len(index_bad)))
         for entry in alpha_bad[:10]:
             print("  alpha %-16s %d pixels differ" % (entry["member"], entry["pack_alpha_diff"]))
         for entry in colour_bad[:10]:

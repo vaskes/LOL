@@ -52,7 +52,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from decode_frame4 import decode_frame4, read_vga_palette  # noqa: E402
 from pak_indexer import build_index, merge_layer, ordered_paks  # noqa: E402
 from shp_renderer import apply_color_table, parse_shp, strip_cps_container  # noqa: E402
-from pack_page import frame_rgba_page, underlay_of, used_slots_page  # noqa: E402
+from pack_page import frame_rgba_page, used_slots_page  # noqa: E402
 from tim_blocks import load_blocks  # noqa: E402
 from wsa_port import WsaMember, looks_like_wsa  # noqa: E402
 
@@ -418,17 +418,6 @@ def main(argv=None):
     if args.only_drawn:
         members = [m for m in members if m in keys]
 
-    # The backgrounds of the full screen (the CPS members): the movies that
-    # are drawn into the page are drawn over them.
-    backgrounds = {}
-    for member in members:
-        if not member.endswith(".CPS"):
-            continue
-        kind, frames = decode_member(member, raw_of[member])
-        if frames:
-            backgrounds[member] = frames[0][2]
-
-
     os.makedirs(args.out, exist_ok=True)
 
     # The commit of the tools of the pack, not the commit of the head of
@@ -459,19 +448,27 @@ def main(argv=None):
             continue
 
         x_add, y_add = 0, 0
-        underlay = None
+        page_mode = False
         masks = []
         if kind == "WSA":
             wsa = WsaMember(raw)
             x_add, y_add = wsa.x_add, wsa.y_add
-            underlay = underlay_of(member, wsa, blocks, backgrounds)
-            if underlay is not None:
-                # The frames of a movie that is drawn into the page carry
-                # the mask of the pixels that the program of the frame
-                # writes: the pixels that the program does not write keep
-                # the picture of the page, and they are transparent in the
-                # picture of the pack.
-                decoded = wsa.decode(underlay=underlay, with_mask=True)
+            block = blocks.get(member)
+            page_mode = bool(block and block.get("page"))
+            if page_mode:
+                # A movie that the engine draws into the page of the
+                # indices is a movie whose deltas are laid over the
+                # picture that is already on the page (the runtime,
+                # WSAMovie_v1::processFrame): the page is XORed with the
+                # values of the delta of the frame.  The pack holds the
+                # delta of every frame of such a movie, and the runtime
+                # lays it over the page the way of 1994.
+                #
+                # The delta of a frame carries the mask of the pixels the
+                # program of the frame writes: the pixels that the
+                # program does not write keep the picture of the page,
+                # and they are transparent in the picture of the pack.
+                decoded = wsa.decode_deltas(with_mask=True)
                 frames = [(wsa.width, wsa.height, picture)
                           for picture, _mask in decoded]
                 masks = [_mask for _picture, _mask in decoded]
@@ -520,7 +517,7 @@ def main(argv=None):
         # colour of a pixel back into the index of the palette of the
         # screen with it, so the colours of the slots the member uses must
         # tell them apart.
-        slots = used_slots_page(frames, masks) if underlay is not None \
+        slots = used_slots_page(frames, masks) if page_mode \
             else used_slots(frames)
         colors, moved = fix_palette(colors, slots)
         if moved:
@@ -535,7 +532,7 @@ def main(argv=None):
             width, height, pixels = frame
             if kind == "CPS":
                 rgba = frame_rgba_full(pixels, width, height, colors)
-            elif underlay is not None:
+            elif page_mode:
                 rgba = frame_rgba_page(pixels, width, height, colors,
                                        masks[frame_no])
             else:

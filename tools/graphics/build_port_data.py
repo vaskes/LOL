@@ -79,12 +79,21 @@ def animation_of(raw):
     if header is None:
         return None
 
+    flags = int(header["flags"])
+    # the member that carries no last frame: the table of its frames
+    # ends with a zero, and the runtime does not loop the animation
+    # over it (the port, WSAMovie_v2::open).  The bit 4 of the flags of
+    # the index says it: the runtime needs it to walk the frames of the
+    # movie the way of 1994.
+    if not header["offsets"][header["num_frames"] + 1]:
+        flags |= 0x04
+
     return {"frames": int(header["num_frames"]),
             "width": int(header["width"]),
             "height": int(header["height"]),
             "x_add": int(header["x_add"]),
             "y_add": int(header["y_add"]),
-            "flags": int(header["flags"]),
+            "flags": flags,
             "delta": int(header["delta_buf_size"])}
 
 

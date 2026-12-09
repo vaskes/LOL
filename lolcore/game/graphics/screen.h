@@ -1044,6 +1044,29 @@ public:
 	// the draw of the shape of the moment, with the palette of the moment
 	void traceShapeDraw(const uint8 *shapeData);
 	// the draw of the animation of the moment, with the palette of the moment
+	/**
+	 * Lay the delta of a frame of a movie that is drawn into the page of
+	 * the indices over the page, the way of 1994.
+	 *
+	 * The pack holds the delta of every frame of such a movie: the colour
+	 * of a pixel of the picture of the pack is the colour of the value of
+	 * the delta, and the index of the value is found with the palette the
+	 * picture was baked with.  The values of the delta are XORed over the
+	 * page (the runtime of 1994, WSAMovie_v1::processFrame), and the
+	 * picture of the page is under the frame.
+	 *
+	 * @param pageNum  the page of the screen the delta is laid over
+	 * @param member   the name of the member of the game
+	 * @param frame    the number of the frame inside the member
+	 * @param write    true when the values of the delta are written over
+	 *                 the page instead of being XORed over it (the base
+	 *                 picture of a member is written, the deltas of the
+	 *                 frames after it are XORed)
+	 * @return true when the delta was laid over the page
+	 */
+	bool applyPackDelta(int pageNum, const std::string &member, uint32 frame,
+														int x, int y, int w, int h, bool write);
+
 	void traceWsaDraw();
 	// the palette goes to the host: this is the publication N
 	void publishPalette(const uint8 *colors, int start, int count);

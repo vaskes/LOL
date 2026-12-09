@@ -100,6 +100,7 @@ public:
 
 protected:
 	virtual void processFrame(int frameNum, uint8 *dst);
+	void displayPackDeltas(int frameNum);
 
 	lol::String _filename;
 

@@ -188,6 +188,59 @@ class WsaMember(object):
 
         return frames
 
+    def decode_deltas(self, with_mask=False):
+        """The deltas of the frames of the member.
+
+        A movie that the engine draws into the page of the indices is a
+        movie whose deltas are laid over the picture that is already on the
+        page (the runtime, WSAMovie_v1::processFrame): the page is XORed
+        with the values of the delta of the frame.  The pack holds the
+        delta of every frame of such a movie, and the runtime lays it over
+        the page the way of 1994.
+
+        The delta of a frame is the delta laid over a picture of nothing:
+        the values of the delta and the mask of the pixels the program of
+        the frame writes.  The buffer of the deltas is the buffer of the
+        port: it keeps the bytes of the frame before when the decoder
+        stops early, and the applier of the delta reads the whole buffer.
+
+        The frame 0 of a member that carries no base picture is empty: the
+        port draws nothing at all for it.
+
+        The list holds one frame more than the member has frames: the
+        table of the frames of the member has one entry more than the
+        number of the frames of the member, and the last entry of the
+        table is the delta that brings the picture of the last frame
+        back to the picture of the frame 0 (the port, WSAMovie_v1::displayFrame:
+        the counter of the frames of the port steps over the number of the
+        frames of the member, and the delta of that frame is laid over the
+        picture of the page).  The pack holds that delta as the frame number
+        of the number of the frames of the member, or the picture of the
+        animation is wrong when the animation loops.
+        """
+        size = self.width * self.height
+        delta = bytearray(self.delta_buffer_size)
+        frames = []
+        masks = []
+
+        for frame in range(self.num_frames + 1):
+            picture = bytearray(size)
+            mask = bytearray(size)
+            if frame == 0:
+                if self.first_frame:
+                    decode_frame4_into(self.frame_data, delta)
+                    apply_delta(picture, delta, no_xor=False, mask=mask)
+            else:
+                decode_frame4_into(self.frame_program(frame), delta)
+                apply_delta(picture, delta, no_xor=False, mask=mask)
+            frames.append(bytes(picture))
+            masks.append(bytes(mask))
+
+        if with_mask:
+            return list(zip(frames, masks))
+
+        return frames
+
 
 def decode_frame4_into(src, dst):
     """Screen::decodeFrame4: decode a frame over the buffer of the deltas.

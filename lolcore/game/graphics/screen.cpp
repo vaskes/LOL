@@ -2748,6 +2748,101 @@ void Screen::setWsaDraw(const char *member, int frame, bool packOnly, bool offsc
 	_wsaOffscreen = offscreen;
 }
 
+// The pack of the PNGs: a movie that the engine draws into the page of the
+// indices is a movie whose deltas are laid over the picture that is already
+// on the page (the runtime of 1994, WSAMovie_v1::processFrame): the page is
+// XORed with the values of the delta of the frame.
+//
+// The pack holds the delta of every frame of such a movie: the colour of a
+// pixel of the picture of the pack is the colour of the value of the delta,
+// and the index of the value is found with the palette the picture was baked
+// with (tcRgbIndexOf).  The values of the delta are XORed over the page of the
+// indices, and the picture of the page is under the frame.
+bool Screen::applyPackDelta(int pageNum, const std::string &member, uint32 frame,
+																int x, int y, int w, int h, bool write) {
+	if (!_trueColour)
+		return false;
+
+	if (pageNum < 0 || pageNum >= SCREEN_PAGE_NUM)
+		return false;
+
+	const lol::PackEntry *entry = findPackFigure(member, frame);
+	if (!entry)
+		return false;
+
+	// The size of the picture of the pack is the size of the frame.
+	if ((int)entry->width != w || (int)entry->height != h)
+		return false;
+
+	// The picture of the pack is decoded once and kept: the animation that
+	// is drawn again and again must not decode its picture again.
+	const std::string cacheKey = entry->key();
+	std::map<std::string, lol::PngImage>::iterator it = _tcPictures.find(cacheKey);
+	if (it == _tcPictures.end()) {
+		lol::PngImage image;
+		std::string error;
+		if (!_pack.loadPixels(*entry, image, &error)) {
+			fprintf(stderr, "PACK: the picture of %s could not be read: %s\n",
+					entry->key().c_str(), error.c_str());
+			return false;
+		}
+		it = _tcPictures.insert(std::make_pair(cacheKey, image)).first;
+	}
+
+	const lol::PngImage &image = it->second;
+	if (image.width != w || image.height != h)
+		return false;
+
+	// The rectangle of the frame is the rectangle of the draw of 1994: the
+	// page is asked for the way the runtime of 1994 asks for it, and
+	// the rectangle is dirty (the estimate of the time of the update of
+	// the screen counts it, and the clock of the game must count the
+	// same moments in the two paths).
+	uint8 *page = getPageRect(pageNum, x, y, w, h);
+	if (!page)
+		return false;
+
+	for (int row = 0; row < h; row++) {
+		const int py = y + row;
+		if (py < 0 || py >= _screenHeight)
+			continue;
+		for (int col = 0; col < w; col++) {
+			const int px = x + col;
+			if (px < 0 || px >= SCREEN_W)
+				continue;
+
+			const uint8 *src = &image.pixels[((size_t)row * image.width + col) * 4];
+			// The transparent pixel of the pack is the pixel the program of
+			// the frame does not write: the page keeps the picture it has.
+			if (src[3] != 255)
+				continue;
+
+			// The index of the value of the delta: the picture of the pack
+			// holds the colour of the value, and the index is found with the
+			// palette the picture was baked with.
+			const uint32 rgb = ((uint32)src[0] << 16) | ((uint32)src[1] << 8) |
+														(uint32)src[2];
+			const int idx = tcRgbIndexOf(member, rgb);
+			if (idx < 0)
+				continue;
+
+			const size_t at = (size_t)row * SCREEN_W + col;
+			if (write)
+				page[at] = (uint8)idx;
+			else
+				page[at] ^= (uint8)idx;
+		}
+	}
+
+	// The frame went straight into the page: the picture of the page is the
+	// picture of the frame now.  The composition of the screen in true
+	// colour must take the page and not the figure of the pack that was
+	// under the rectangle of the frame.
+	clearTrueColourRect(pageNum, x, y, w, h);
+
+	return true;
+}
+
 void Screen::traceDraw(const char *member, int frame) {
 	fprintf(stderr, "DRAW: member %s frame %d out of the pack of the PNGs\n", member, frame);
 

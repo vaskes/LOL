@@ -165,6 +165,16 @@ void WSAMovie_v1::displayFrame(int frameNum, int pageNum, int x, int y, uint16 f
 	_y = y;
 	_drawPage = pageNum;
 
+	// The pack of the PNGs: a movie that the engine draws into the page of
+	// the indices is a movie whose deltas are laid over the picture that
+	// is already on the page (the way of 1994).  The pack holds the delta
+	// of every frame of such a movie, and the runtime lays it over the
+	// page.
+	if (_packOnly && !(_flags & WF_OFFSCREEN_DECODE)) {
+		displayPackDeltas(frameNum);
+		return;
+	}
+
 	// The pack of the PNGs: the frame of the animation is on the screen out
 	// of the pack.  There is no frame of 1994 to decode into the page of
 	// the indices, and the page is not written.
@@ -252,6 +262,76 @@ void WSAMovie_v1::displayFrame(int frameNum, int pageNum, int x, int y, uint16 f
 		// the draw is traced here
 		_screen->traceWsaDraw();
 	}
+}
+
+// The pack of the PNGs: the deltas of the frames of a movie that is drawn
+// into the page of the indices are laid over the page, the way of 1994.
+//
+// The base picture of the member is written over the page when the movie is
+// drawn for the first time (the runtime of 1994), and the deltas of the
+// frames after it are XORed over the page.  The pack holds the base picture
+// as the frame 0 of the member: the member that carries no base picture has
+// an empty frame 0, and the write of it changes nothing.
+void WSAMovie_v1::displayPackDeltas(int frameNum) {
+	const int pageBackUp = _screen->setCurPage(_drawPage);
+
+	if (_currentFrame == _numFrames) {
+		// the base picture of the member
+		_screen->applyPackDelta(_drawPage, _filename.c_str(), 0, _x, _y,
+				_width, _height, !(_flags & WF_XOR));
+		_currentFrame = 0;
+	}
+
+	// the frames between the frame of the moment and the frame that is
+	// asked for: the runtime of 1994 processes them one by one
+	int diffCount = ABS(_currentFrame - frameNum);
+	int frameStep = 1;
+	int frameCount;
+
+	if (_currentFrame < frameNum) {
+		frameCount = _numFrames - frameNum + _currentFrame;
+		if (diffCount > frameCount && !(_flags & WF_NO_LAST_FRAME))
+			frameStep = -1;
+		else
+			frameCount = diffCount;
+	} else {
+		frameCount = _numFrames - _currentFrame + frameNum;
+		if (frameCount >= diffCount || (_flags & WF_NO_LAST_FRAME)) {
+			frameStep = -1;
+			frameCount = diffCount;
+		}
+	}
+
+	if (frameStep > 0) {
+		uint16 cf = _currentFrame;
+		while (frameCount--) {
+			cf += frameStep;
+			_screen->applyPackDelta(_drawPage, _filename.c_str(), cf, _x, _y,
+					_width, _height, false);
+			if (cf == _numFrames)
+				cf = 0;
+		}
+	} else {
+		uint16 cf = _currentFrame;
+		while (frameCount--) {
+			if (cf == 0)
+				cf = _numFrames;
+			_screen->applyPackDelta(_drawPage, _filename.c_str(), cf, _x, _y,
+					_width, _height, false);
+			cf += frameStep;
+		}
+	}
+
+	_currentFrame = frameNum;
+
+	// The frame went straight into the page: the picture of the page is the
+	// picture of the frame now.  The composition of the screen in true
+	// colour must take the page and not the figure of the pack.
+	_screen->clearTrueColourRect(_drawPage, _x, _y, _width, _height);
+	// the draw is traced here
+	_screen->traceWsaDraw();
+
+	_screen->_curPage = pageBackUp;
 }
 
 void WSAMovie_v1::processFrame(int frameNum, uint8 *dst) {
@@ -450,6 +530,11 @@ int WSAMovie_v2::open(const char *filename, int unk1, Palette *palBuf) {
 				_flags |= WF_HAS_PALETTE;
 			if (animation->flags & 2)
 				_flags |= WF_XOR;
+			// the member that carries no last frame: the runtime does not
+			// loop the animation over it, and it walks the frames of the
+			// movie in another way (the port, WSAMovie_v2::open).
+			if (animation->flags & 4)
+				_flags |= WF_NO_LAST_FRAME;
 			// The mode of the draw of 1994: the frame is decoded into the
 			// buffer of the offscreen and copied into the page, or the delta of
 			// the frame is written into the page itself (the rule of the
