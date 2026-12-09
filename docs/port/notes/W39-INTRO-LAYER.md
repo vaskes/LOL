@@ -66,3 +66,53 @@ the engine gives it ("ENG/INTRO1.PAK").
     messenger and the close-up of Scotia are drawn.
 
 Co-Authored-By: Mavis <mavis-agent@llmhost2.local>
+
+## The acceptance of the screen of the choice of the hero
+
+The run of the acceptance is the run of the clock of the wall (the real time)
+in the tree of the operator, with the window of 800x600 and the capture of the
+screen (`ffmpeg -f x11grab`).
+
+**The geometry of the window.**  The frame of the game is 320x200 and the
+window is 800x600: the host stretches the frame into the window (X by 2.5, Y
+by 3, `X11Window::present`), and the events of the mouse are scaled back by
+the same ratio (`lol_x11_linux.cpp`).  So the click of the game (170,147) is
+the click of the window (425,441).
+
+| the step | the click of the game | the click of the window |
+|---|---|---|
+| the title of the game (the menu is on the screen with it) | (170,147) | (425,441) |
+| the choice of the hero (Conrad is the fourth preview) | (287,142) | (717,426) |
+| the info of the hero (the left button accepts) | (100,187) | (250,561) |
+
+The draws of the run (the log of the run of the acceptance, the real time):
+
+| the member | the draws out of the pack of the PNGs |
+|---|---|
+| CHARGEN.WSA | 183 |
+| FACE05.SHP | 56 |
+| WESTWOOD.WSA | 106 |
+| SUNRISE.WSA | 446 |
+| SCOWL.WSA | 63 |
+| MESNGR.WSA | 68 |
+| RICH3.WSA | 95 |
+| BRIDGE.WSA | 94 |
+
+The screen of the choice of the hero is the screen of King Richard on his
+throne (the animation `CHARGEN.WSA`) with the four portraits of the heroes
+(Ak'shel, Michael, Kieran, Conrad) and their traits; the screen of the info of
+the hero is the face of the hero (`FACE05.SHP`) that talks with the voice of the
+level.  Both are played.
+
+The capture of the screen of the choice of the hero (14 s, 30 fps, 800x600):
+333 distinct pictures of 420 frames, 78 pairs of the neighbour frames without a
+change (the steps of the animation), the movement of the pixels is in the box
+x=240..753, y=94..433 (the game x=96..301, y=31..144) - the figure of the king
+and the portraits below him.  The capture of the screen of the info of the
+hero (12 s): 170 distinct pictures of 360 frames.
+
+The census of the pack of the run of the operator (the headless run of the
+scenario of the census, `docs/port/playthrough/census.txt`, reaches the screen
+of the choice of the hero too: 165 draws of `CHARGEN.WSA`):
+`PACKCENSUS: drawn out of the pack 1284`, and not one refusal of the runtime
+(the lines like "the pack holds another copy of the member") - 0.
