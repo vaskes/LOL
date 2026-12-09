@@ -7,9 +7,9 @@
 #   exec_status.sh --watch    the status every minute into exec_status.log
 set -u
 
-DB=/opt/hermes/data/state.db
-TREE=/opt/hermes/sandbox/docker/default/workspace/lol
-LOG=/opt/lol/exec_status.log
+DB=${LOL_DB:-/opt/hermes/data/state.db}
+TREE=${LOL_TREE:-/opt/lol}
+LOG=${LOL_LOG:-/opt/lol/exec_status.log}
 
 session_line() {
 	python3 - "$DB" <<'PY' 2>/dev/null

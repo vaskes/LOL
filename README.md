@@ -131,18 +131,36 @@ so on.  The tools walk that tree, so nothing else has to be arranged.
 The whole build of a runnable tree out of your copy of the CD is one
 command:
 
-    tools/build_from_iso.sh . /path/to/the/files/of/the/CD
+    ./build.sh
 
-It does the steps 3 to 7 of this file in one go: the tree of the source of
-the game (the names of the files of the disc are in upper case, the layer of
-the language is read out of the path of a file, so the tree of the source is
-in lower case), the manifest of the members and the extraction of them, the
+The script is portable: it looks up everything it needs on the machine — the
+copy of the game, the source of ScummVM 2026.4.0, the tools of libADLMIDI,
+the bank of the General MIDI, the ROM images of the MT-32 and the renderer of
+them — and when one of them is not there, it says what is missing and which
+variable of the environment gives it.  The folders of the tools are searched,
+not written down, so the script works on any machine.
+
+    ./build.sh --deps        what was found on the machine (and what was not)
+    ./build.sh --fresh       a fresh clone of the repository, built from scratch
+    ./build.sh --in-place    the tree that is there (no clone at all)
+    ./build.sh --no-run      build the tree and print the command of the run
+    ./build.sh --tree DIR    the tree of the port to build
+
+The build itself is the script of the kit, `tools/build_from_iso.sh`: it
+does the steps 3 to 7 of this file in one go — the tree of the source of the
+game (the names of the files of the disc are in upper case, the layer of the
+language is read out of the path of a file, so the tree of the source is in
+lower case), the manifest of the members and the extraction of them, the
 translation of the scripts of the game into Lua, the tables of the engine,
 the headless host, the census of the draws with the keys of the palettes,
 the pack of the PNGs, the sound of the game (the step 6 below) and the
-manifest of the assets.
+manifest of the assets.  It can be called on its own:
 
-Three things are not a part of the kit, and the player gives them:
+    tools/build_from_iso.sh . /path/to/the/files/of/the/CD
+
+Three things are not a part of the kit, and the player gives them (the
+variables of the environment below are optional: `build.sh` looks the things
+up by itself):
 
 * the copy of the game: the folder of the disc (the one that holds `DATA/`)
   or the folder `DATA/` itself (the argument of the script), or the tree
@@ -161,12 +179,13 @@ draws, the pack of the PNGs, the sound) is made out of it:
 
     git clone https://github.com/vaskes/LOL
     cd LOL
-    SCUMMVM_SRC=/path/to/scummvm-2026.4.0 AUDIO_TOOLS=/path/to/libADLMIDI/build \
-        MT32_ROMS=/path/to/the/roms MT32_TOOL=/path/to/mt32emu-smf2wav \
-        bash tools/build_from_iso.sh . /path/to/the/files/of/the/CD
+    ./build.sh
 
 Nothing of an old tree is kept: the clone is new, the census is measured
-again and the sound is rendered again.
+again and the sound is rendered again.  The tree that is there goes away only
+when the new one is built (`--fresh` builds the new one aside and swaps it
+in), and the copy of the game and the source of ScummVM that are in the old
+tree are carried over to the new one.
 
 The steps below are the same steps, one by one.
 

@@ -53,8 +53,8 @@ MUNT) are called, never reimplemented.  See tools/audio/PROVENANCE.md for
 the exact pins.
 
 Usage:
-  python3 tools/audio/prepare_audio.py --work /workspace/w7b/work \\
-      --tools /workspace/w7b/libADLMIDI/build \\
+  python3 tools/audio/prepare_audio.py --work /tmp/audio-work \\
+      --tools /path/to/libADLMIDI/build \\
       --bank /usr/share/sounds/sf2/FluidR3_GM.sf2 \\
       --manifest tools/audio/manifest.tsv
 """

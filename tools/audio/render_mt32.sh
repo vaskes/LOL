@@ -41,11 +41,16 @@
 set -eu
 
 rom_dir=${1:?the directory with the ROM of the MT-32}
-tool=${2:-/workspace/w7b/munt/build/mt32emu_smf2wav/mt32emu-smf2wav}
+tool=${2:-}
 midi_dir=${3:-game/audio/midi}
 out_dir=${4:-game/audio/wav/music}
 machine=${5:-any}
 
+if [ -z "$tool" ]; then
+	echo "the renderer of the MT-32 (mt32emu-smf2wav of MUNT) is not given:" >&2
+	echo "it is the second argument of the script" >&2
+	exit 1
+fi
 if [ ! -x "$tool" ]; then
 	echo "the renderer $tool does not exist" >&2
 	exit 1
