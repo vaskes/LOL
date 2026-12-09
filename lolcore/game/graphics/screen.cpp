@@ -488,21 +488,58 @@ bool Screen::loadPackPalettes(const std::string &path, std::string *error) {
 // the member of the pack it comes from and by its frame.
 
 const lol::PackEntry *Screen::findPackFigure(const std::string &member, uint32 frame) const {
-	return _pack.find(member, frame);
+	return _pack.find(member, frame, packContainer(member));
 }
 
 bool Screen::packServesMember(const std::string &member) const {
-	const lol::PackEntry *entry = _pack.firstOf(member);
-	if (!entry)
-		return false;
-
-	// The container the engine reads the member from: the copy of the pack
-	// is the copy of that container.
-	const lol::String container = _vm->resource()->memberContainer(lol::String(member.c_str()));
+	// The container the engine reads the member from: the pack holds a copy
+	// of the member for every container, and the copy of the container that
+	// is open is the copy the engine reads.
+	const std::string container = packContainer(member);
 	if (container.empty())
 		return false;
 
-	return entry->pak == container.c_str();
+	return _pack.firstOf(member, container) != nullptr;
+}
+
+std::string Screen::packContainer(const std::string &member) const {
+	// The layer of the resources knows the container: the answer is the
+	// container that is open and that holds the member.
+	const lol::String container =
+		_vm->resource()->memberContainer(lol::String(member.c_str()));
+	if (container.empty())
+		return std::string();
+	return std::string(container.c_str());
+}
+
+bool Screen::portHasMember(const char *filename, bool withFrames) const {
+	if (!filename)
+		return false;
+
+	std::string member = filename;
+	for (size_t i = 0; i < member.size(); i++)
+		member[i] = (char)toupper((unsigned char)member[i]);
+
+	// A movie (a WSA): the index of the graphics holds the table of its
+	// frames.  A member that the original game did not have is in the
+	// index with no frame: the scripts of the game ask for it, the file of
+	// 1994 is not there, and 1994 draws nothing for it.
+	if (member.size() > 4 && member.compare(member.size() - 4, 4, ".WSA") == 0) {
+		const lol::AnimationEntry *animation =
+			lol::GraphicsIndex::instance().animation(member);
+		if (!animation)
+			return false;
+		return !withFrames || animation->frames > 0;
+	}
+
+	// A picture of the game (a CPS) or a figure (a SHP): the pack of the
+	// PNGs holds the picture, and the index of the graphics holds the
+	// geometry of the figure.
+	if (_pack.firstOf(member) != nullptr)
+		return true;
+
+	return lol::GraphicsIndex::instance().shapes(member) != nullptr ||
+		lol::GraphicsIndex::instance().palette(member) != nullptr;
 }
 
 void Screen::setPackFrameRequest(const std::string &member, uint32 frame, const std::string &paletteKey,
@@ -630,7 +667,7 @@ bool Screen::drawPackFigure(int pageNum, const std::string &member, uint32 frame
 	}
 	// The picture of the pack is decoded once and kept: the animation that
 	// is drawn again and again must not decode its picture again.
-	const std::string cacheKey = entry->key();
+	const std::string cacheKey = entry->key() + ";" + entry->pak;
 	std::map<std::string, lol::PngImage>::iterator it = _tcPictures.find(cacheKey);
 	if (it == _tcPictures.end()) {
 		lol::PngImage image;
@@ -823,7 +860,7 @@ bool Screen::drawPackFigureGeometry(int pageNum, const std::string &member, uint
 		return false;
 	}
 
-	const std::string cacheKey = entry->key();
+	const std::string cacheKey = entry->key() + ";" + entry->pak;
 	std::map<std::string, lol::PngImage>::iterator it = _tcPictures.find(cacheKey);
 	if (it == _tcPictures.end()) {
 		lol::PngImage image;
@@ -1498,7 +1535,7 @@ int Screen::tcRgbIndexOf(const std::string &member, uint32 rgb) const {
 	// index of the palette of the screen.  The index is found with the
 	// palette the picture was baked with: the index of the colour is the
 	// index of the pixel of the figure of 1994.
-	const int index = _pack.paletteIndex(member, rgb);
+	const int index = _pack.paletteIndex(member, rgb, packContainer(member));
 	if (index >= 0)
 		return index;
 
@@ -2776,7 +2813,7 @@ bool Screen::applyPackDelta(int pageNum, const std::string &member, uint32 frame
 
 	// The picture of the pack is decoded once and kept: the animation that
 	// is drawn again and again must not decode its picture again.
-	const std::string cacheKey = entry->key();
+	const std::string cacheKey = entry->key() + ";" + entry->pak;
 	std::map<std::string, lol::PngImage>::iterator it = _tcPictures.find(cacheKey);
 	if (it == _tcPictures.end()) {
 		lol::PngImage image;
@@ -5726,7 +5763,8 @@ bool Screen::loadBitmapFromPack(const char *filename, int tempPage, int dstPage,
 	// its entry: the palette of the file is 6 bit, and the expansion of
 	// the port is (v * 0xFF) / 0x3F.
 	std::map<uint32, int> bitmapIndex;
-	const std::vector<uint8_t> *bitmapPalette = lol::GraphicsIndex::instance().palette(member);
+	const std::vector<uint8_t> *bitmapPalette =
+		lol::GraphicsIndex::instance().palette(member, packContainer(member));
 	if (bitmapPalette && bitmapPalette->size() >= 0x300) {
 		for (int i = 0; i < 256; i++) {
 			const uint32 r = (((uint32)(*bitmapPalette)[i * 3 + 0] & 0x3F) * 0xFF) / 0x3F;
@@ -5748,7 +5786,7 @@ bool Screen::loadBitmapFromPack(const char *filename, int tempPage, int dstPage,
 						(uint32)image.pixels[i * 4 + 2];
 		// The palette the picture was baked with is the palette of the
 		// bitmap: it is the palette of the pack.
-		int index = _pack.paletteIndex(member, rgb);
+		int index = _pack.paletteIndex(member, rgb, packContainer(member));
 		if (index < 0) {
 			std::map<uint32, int>::const_iterator it = bitmapIndex.find(rgb);
 			index = (it != bitmapIndex.end()) ? it->second : 0;

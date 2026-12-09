@@ -96,15 +96,18 @@ public:
 
 	/** The table of the shapes of a member, null when the member is not in
 	 *  the index. */
-	const std::vector<ShapeEntry> *shapes(const std::string &member) const;
+	const std::vector<ShapeEntry> *shapes(const std::string &member,
+	                                       const std::string &pak = "") const;
 
 	/** The table of the frames of an animation, null when the member is not
 	 *  in the index. */
-	const AnimationEntry *animation(const std::string &member) const;
+	const AnimationEntry *animation(const std::string &member,
+	                                const std::string &pak = "") const;
 
 	/** The palette of a member that carries one, in the bytes of the file of
 	 *  the original game.  Null when the member carries no palette. */
-	const std::vector<uint8_t> *palette(const std::string &member) const;
+	const std::vector<uint8_t> *palette(const std::string &member,
+	                                     const std::string &pak = "") const;
 
 private:
 	bool _loaded = false;

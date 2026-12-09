@@ -62,7 +62,9 @@ def read_png_rgba(path):
 
 
 def measure(directory):
-    frames = sorted(os.listdir(directory))
+    # the copy of a member for another container is in a directory of its
+    # own: the frames of the member are the pictures of the directory.
+    frames = sorted(name for name in os.listdir(directory) if name.endswith(".png"))
     total = 0
     transparent = 0
     for name in frames:

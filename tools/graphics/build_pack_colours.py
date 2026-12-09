@@ -20,7 +20,10 @@ figure was drawn under:
     (the census of the draws, the key of the palette of every member is in
     the file of the keys).
 
-The manifest of the pack carries one row per PNG:
+The manifest of the pack carries one row per PNG and per container that
+holds the member: a member that is in two containers is read by the engine
+from the container that is open, so the pack holds a copy of the member for
+every container that holds it.
 
     pak  member  frame  png  width  height  sha256_png  x_add  y_add
     tool  tool_commit
@@ -393,28 +396,26 @@ def main(argv=None):
         data, colors = read_palette(path)
         palettes[key] = {"sha256": sha256_bytes(data), "colors": colors, "path": path}
 
-    # The members of the PAK corpus.  The containers are read in the
-    # order the engine opens them: a member that is in two containers is
-    # the member of the container that is opened first, because the port
-    # reads it there.
-    pak_of = {}
-    raw_of = {}
+    # The members of the PAK corpus.  A member that is in two containers
+    # is read by the engine from the container that is open: the pack
+    # holds a copy of the member for every container that holds it, and
+    # the copy of the container that is open is the copy the engine
+    # reads.
+    copies_of = {}
     for pak in ordered_paks(index, layer_prefixes):
         info = index["pak_files"][pak]
-        for entry in info["entries"]:
-            name = entry["name"].upper()
-            if not (name.endswith(".SHP") or name.endswith(".WSA")
-                    or name.endswith(".CPS")):
-                continue
-            if name in raw_of:
-                continue
-            pak_of[name] = pak
-            path = info.get("path") or os.path.join(args.pak_dir, pak)
-            with open(path, "rb") as handle:
+        path = info.get("path") or os.path.join(args.pak_dir, pak)
+        with open(path, "rb") as handle:
+            for entry in info["entries"]:
+                name = entry["name"].upper()
+                if not (name.endswith(".SHP") or name.endswith(".WSA")
+                        or name.endswith(".CPS")):
+                    continue
                 handle.seek(entry["offset"])
-                raw_of[name] = handle.read(entry["size"])
+                raw = handle.read(entry["size"])
+                copies_of.setdefault(name, []).append((pak, raw))
 
-    members = sorted(raw_of.keys())
+    members = sorted(copies_of.keys())
     if args.only_drawn:
         members = [m for m in members if m in keys]
 
@@ -440,122 +441,159 @@ def main(argv=None):
     members_out = {}
 
     for member in members:
-        raw = raw_of[member]
-        kind, frames = decode_member(member, raw)
-        if frames is None:
-            print("ERROR: %s does not decode" % member, file=sys.stderr)
-            errors += 1
-            continue
-
-        x_add, y_add = 0, 0
-        page_mode = False
-        masks = []
-        if kind == "WSA":
-            wsa = WsaMember(raw)
-            x_add, y_add = wsa.x_add, wsa.y_add
-            block = blocks.get(member)
-            page_mode = bool(block and block.get("page"))
-            if page_mode:
-                # A movie that the engine draws into the page of the
-                # indices is a movie whose deltas are laid over the
-                # picture that is already on the page (the runtime,
-                # WSAMovie_v1::processFrame): the page is XORed with the
-                # values of the delta of the frame.  The pack holds the
-                # delta of every frame of such a movie, and the runtime
-                # lays it over the page the way of 1994.
-                #
-                # The delta of a frame carries the mask of the pixels the
-                # program of the frame writes: the pixels that the
-                # program does not write keep the picture of the page,
-                # and they are transparent in the picture of the pack.
-                decoded = wsa.decode_deltas(with_mask=True)
-                frames = [(wsa.width, wsa.height, picture)
-                          for picture, _mask in decoded]
-                masks = [_mask for _picture, _mask in decoded]
-
-        # The palette of the member: the one it carries, or the one of the
-        # scene in which the run drew it.
-        #
-        # The palette of a movie that is drawn into the page is the palette
-        # of the scene: the picture of the frame holds the indices of the
-        # page, and the palette of the screen at the draw of the movie is
-        # the palette of the scene.
-        pal_bytes = member_own_palette(raw)
-        if pal_bytes is not None:
-            key = "own"
-            colors = [(pal_bytes[i * 3], pal_bytes[i * 3 + 1], pal_bytes[i * 3 + 2])
-                      for i in range(256)]
-        else:
-            key = keys.get(member, "")
-            if not key:
-                # The run that measured the palette of the member is gone:
-                # the palette of the scene of the level 1 is the palette of
-                # the member then.
-                print("WARNING: %s has no key of a palette, the palette %s is used" %
-                      (member, args.default_key), file=sys.stderr)
-                key = args.default_key
-                if key not in palettes:
-                    print("ERROR: the palette %s is not known" % key, file=sys.stderr)
-                    errors += 1
-                    continue
-            if key not in palettes:
-                # The dump of the palette of the key is not known (the run
-                # that measured it is gone): the palette of the scene of
-                # the level 1 is the palette of the member then.
-                print("WARNING: the palette %s of %s is not known, the palette %s is used" %
-                      (key, member, args.default_key), file=sys.stderr)
-                key = args.default_key
-                if key not in palettes:
-                    print("ERROR: the palette %s of %s is not known" % (key, member),
-                          file=sys.stderr)
-                    errors += 1
-                    continue
-            colors = palettes[key]["colors"]
-        key_of[member] = key
-
-        # The palette the picture is baked with: the runtime turns the
-        # colour of a pixel back into the index of the palette of the
-        # screen with it, so the colours of the slots the member uses must
-        # tell them apart.
-        slots = used_slots_page(frames, masks) if page_mode \
-            else used_slots(frames)
-        colors, moved = fix_palette(colors, slots)
-        if moved:
-            print("NOTE: %s: %d slots of the palette were moved" % (member, moved))
-        member_palette = palette_id(colors)
-        palettes_out[member_palette] = colors
-        members_out[member] = member_palette
-
-        for frame_no, frame in enumerate(frames):
-            if frame is None:
-                continue
-            width, height, pixels = frame
-            if kind == "CPS":
-                rgba = frame_rgba_full(pixels, width, height, colors)
-            elif page_mode:
-                rgba = frame_rgba_page(pixels, width, height, colors,
-                                       masks[frame_no])
+        # The copies of the member: the containers that hold it, in the
+        # order the engine opens them, and the bytes of every one of
+        # them.  The copies whose bytes are the same are one copy: the
+        # picture of the member is the same, and the palette of the
+        # screen is the same.
+        groups = []
+        for pak, raw in copies_of[member]:
+            digest = sha256_bytes(raw)
+            for group in groups:
+                if group["digest"] == digest:
+                    group["paks"].append(pak)
+                    break
             else:
-                rgba = frame_rgba(pixels, width, height, colors)
-            data = png_bytes(width, height, rgba)
+                groups.append({"digest": digest, "paks": [pak], "raw": raw})
 
-            rel = os.path.join(kind, member, "frame_%03d.png" % frame_no)
-            path = os.path.join(args.out, rel)
-            os.makedirs(os.path.dirname(path), exist_ok=True)
-            with open(path, "wb") as handle:
-                handle.write(data)
+        for number, group in enumerate(groups):
+            raw = group["raw"]
+            kind, frames = decode_member(member, raw)
+            if frames is None:
+                print("ERROR: %s does not decode" % member, file=sys.stderr)
+                errors += 1
+                continue
 
-            opaque = sum(1 for i in range(width * height) if rgba[i * 4 + 3] == 255)
-            rows.append([
-                pak_of[member], member, str(frame_no), rel,
-                str(width), str(height), sha256_bytes(data),
-                str(x_add), str(y_add), TOOL_NAME, tool_commit,
-            ])
-            png_count += 1
-            frames_total += 1
-            bytes_total += len(data)
+            x_add, y_add = 0, 0
+            page_mode = False
+            masks = []
+            if kind == "WSA":
+                wsa = WsaMember(raw)
+                x_add, y_add = wsa.x_add, wsa.y_add
+                block = blocks.get(member)
+                page_mode = bool(block and block.get("page"))
+                if page_mode:
+                    # A movie that the engine draws into the page of the
+                    # indices is a movie whose deltas are laid over the
+                    # picture that is already on the page (the runtime,
+                    # WSAMovie_v1::processFrame): the page is XORed with the
+                    # values of the delta of the frame.  The pack holds the
+                    # delta of every frame of such a movie, and the runtime
+                    # lays it over the page the way of 1994.
+                    #
+                    # The delta of a frame carries the mask of the pixels the
+                    # program of the frame writes: the pixels that the
+                    # program does not write keep the picture of the page,
+                    # and they are transparent in the picture of the pack.
+                    decoded = wsa.decode_deltas(with_mask=True)
+                    frames = [(wsa.width, wsa.height, picture)
+                              for picture, _mask in decoded]
+                    masks = [_mask for _picture, _mask in decoded]
 
-        print("%-16s %-4s %4d frames  %s" % (member, kind, len(frames), key))
+            # The palette of the member: the one it carries, or the one of
+            # the scene in which the run drew it.
+            #
+            # The palette of a movie that is drawn into the page is the
+            # palette of the scene: the picture of the frame holds the
+            # indices of the page, and the palette of the screen at the
+            # draw of the movie is the palette of the scene.
+            pal_bytes = member_own_palette(raw)
+            if pal_bytes is not None:
+                key = "own"
+                colors = [(pal_bytes[i * 3], pal_bytes[i * 3 + 1], pal_bytes[i * 3 + 2])
+                          for i in range(256)]
+            else:
+                key = keys.get(member, "")
+                if not key:
+                    # The run that measured the palette of the member is
+                    # gone: the palette of the scene of the level 1 is the
+                    # palette of the member then.
+                    print("WARNING: %s has no key of a palette, the palette %s is used" %
+                          (member, args.default_key), file=sys.stderr)
+                    key = args.default_key
+                    if key not in palettes:
+                        print("ERROR: the palette %s is not known" % key, file=sys.stderr)
+                        errors += 1
+                        continue
+                if key not in palettes:
+                    # The dump of the palette of the key is not known (the
+                    # run that measured it is gone): the palette of the
+                    # scene of the level 1 is the palette of the member then.
+                    print("WARNING: the palette %s of %s is not known, the palette %s is used" %
+                          (key, member, args.default_key), file=sys.stderr)
+                    key = args.default_key
+                    if key not in palettes:
+                        print("ERROR: the palette %s of %s is not known" % (key, member),
+                              file=sys.stderr)
+                        errors += 1
+                        continue
+                colors = palettes[key]["colors"]
+            if number == 0:
+                key_of[member] = key
+
+            # The palette the picture is baked with: the runtime turns the
+            # colour of a pixel back into the index of the palette of the
+            # screen with it, so the colours of the slots the member uses
+            # must tell them apart.
+            slots = used_slots_page(frames, masks) if page_mode                 else used_slots(frames)
+            colors, moved = fix_palette(colors, slots)
+            if moved:
+                print("NOTE: %s: %d slots of the palette were moved" % (member, moved))
+            member_palette = palette_id(colors)
+            palettes_out[member_palette] = colors
+            if number == 0:
+                # The palette of the member is the palette of the copy the
+                # pack holds first: it is the fallback of the runtime.
+                members_out[member] = member_palette
+            for pak in group["paks"]:
+                # The palette of the copy of the member of a container is
+                # the palette of that copy.
+                members_out["%s@%s" % (member, pak)] = member_palette
+
+            # The picture of the copy: the first copy of the member keeps
+            # the path it had, the copies that are different from it are
+            # baked into the directory of their container.
+            if number == 0:
+                directory = os.path.join(kind, member)
+            else:
+                directory = os.path.join(kind, member,
+                                         group["paks"][0].replace("/", "_"))
+
+            for frame_no, frame in enumerate(frames):
+                if frame is None:
+                    continue
+                width, height, pixels = frame
+                if kind == "CPS":
+                    rgba = frame_rgba_full(pixels, width, height, colors)
+                elif page_mode:
+                    rgba = frame_rgba_page(pixels, width, height, colors,
+                                           masks[frame_no])
+                else:
+                    rgba = frame_rgba(pixels, width, height, colors)
+                data = png_bytes(width, height, rgba)
+
+                rel = os.path.join(directory, "frame_%03d.png" % frame_no)
+                path = os.path.join(args.out, rel)
+                os.makedirs(os.path.dirname(path), exist_ok=True)
+                with open(path, "wb") as handle:
+                    handle.write(data)
+
+                opaque = sum(1 for i in range(width * height) if rgba[i * 4 + 3] == 255)
+                for pak in group["paks"]:
+                    # The row of the copy of the member of the container:
+                    # the runtime asks for the copy of the container that
+                    # is open.
+                    rows.append([
+                        pak, member, str(frame_no), rel,
+                        str(width), str(height), sha256_bytes(data),
+                        str(x_add), str(y_add), TOOL_NAME, tool_commit,
+                    ])
+                png_count += 1
+                frames_total += 1
+                bytes_total += len(data)
+
+            print("%-16s %-4s %4d frames  %-6s %s" % (
+                member, kind, len(frames), key, ",".join(group["paks"])))
 
     header = ["pak", "member", "frame", "png", "width", "height",
               "sha256_png", "x_add", "y_add", "tool", "tool_commit"]

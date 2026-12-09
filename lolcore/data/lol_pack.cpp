@@ -304,9 +304,18 @@ bool Pack::loadPalettesFile(const std::string &path, std::string *error) {
 	return loadPalettes(stream, error);
 }
 
-int Pack::paletteIndex(const std::string &member, uint32 rgb) const {
-	std::map<std::string, std::string>::const_iterator it =
-		_memberPalette.find(upperName(member));
+int Pack::paletteIndex(const std::string &member, uint32 rgb, const std::string &pak) const {
+	// The palette of a copy of a member is the palette of that copy:
+	// the table of the palettes holds the copy under the name of the
+	// member and the name of the container.
+	std::string name = upperName(member);
+	if (!pak.empty()) {
+		std::map<std::string, std::string>::const_iterator copy =
+			_memberPalette.find(name + "@" + pak);
+		if (copy != _memberPalette.end())
+			name = copy->first;
+	}
+	std::map<std::string, std::string>::const_iterator it = _memberPalette.find(name);
 	if (it == _memberPalette.end())
 		return -1;
 
@@ -338,19 +347,27 @@ int Pack::paletteIndex(const std::string &member, uint32 rgb) const {
 	return entry->second;
 }
 
-const PackEntry *Pack::find(const std::string &member, uint32 frame) const {
+const PackEntry *Pack::find(const std::string &member, uint32 frame,
+	                     const std::string &pak) const {
 	for (size_t i = 0; i < _entries.size(); i++) {
 		const PackEntry &entry = _entries[i];
-		if (entry.member == member && entry.frame == frame)
-			return &entry;
+		if (entry.member == member && entry.frame == frame) {
+			// The pack holds a copy of the member for every container
+			// the engine may read it from: the copy of the container
+			// that is open is the copy the engine reads.
+			if (pak.empty() || entry.pak == pak)
+				return &entry;
+		}
 	}
 	return nullptr;
 }
 
-const PackEntry *Pack::firstOf(const std::string &member) const {
+const PackEntry *Pack::firstOf(const std::string &member, const std::string &pak) const {
 	for (size_t i = 0; i < _entries.size(); i++) {
-		if (_entries[i].member == member)
-			return &_entries[i];
+		if (_entries[i].member == member) {
+			if (pak.empty() || _entries[i].pak == pak)
+				return &_entries[i];
+		}
 	}
 	return nullptr;
 }

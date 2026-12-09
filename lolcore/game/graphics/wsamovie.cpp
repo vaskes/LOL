@@ -516,8 +516,19 @@ int WSAMovie_v2::open(const char *filename, int unk1, Palette *palBuf) {
 	// out of the pack at all: the first frame of such a member is the XOR
 	// of the picture of the pack with the picture that was under it.
 	if (_screen->trueColour()) {
+		// The copy of the member that the engine reads is the copy of the
+		// container that is open.
+		const std::string container = _screen->packContainer(_filename.c_str());
 		const lol::AnimationEntry *animation =
-			lol::GraphicsIndex::instance().animation(_filename.c_str());
+			lol::GraphicsIndex::instance().animation(_filename.c_str(), container);
+		if (animation && animation->frames == 0) {
+			// The member is not in the original delivery: the scripts of
+			// the game ask for it and the file of 1994 is not there.  1994
+			// draws nothing for it, and the port draws nothing for it.
+			_numFrames = 0;
+			_packOnly = true;
+			return 0;
+		}
 		if (animation && !(animation->flags & 2)) {
 			_numFrames = animation->frames;
 			_xAdd = animation->xAdd;
@@ -551,8 +562,10 @@ int WSAMovie_v2::open(const char *filename, int unk1, Palette *palBuf) {
 			// The palette of the member: the file of the original game
 			// carried it, and the data of the port carries it now.
 			if (palBuf && (_flags & WF_HAS_PALETTE)) {
+				// The palette of the copy of the member that the engine
+				// reads is the palette of that copy.
 				const std::vector<uint8_t> *palette =
-					lol::GraphicsIndex::instance().palette(_filename.c_str());
+					lol::GraphicsIndex::instance().palette(_filename.c_str(), container);
 				if (palette && palette->size() >= 0x300)
 					_screen->loadPalette(&(*palette)[0], *palBuf, 0x300);
 			}

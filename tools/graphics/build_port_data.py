@@ -43,6 +43,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
 from pak_indexer import build_index, merge_layer, ordered_paks  # noqa: E402
+from tim_blocks import load_blocks  # noqa: E402
 from shp_renderer import parse_shp, strip_cps_container  # noqa: E402
 from wsa_all_frames_extract import parse_wsa_header  # noqa: E402
 
@@ -138,6 +139,8 @@ def main(argv=None):
     parser.add_argument("--pak-dir", required=True, help="the directory of the PAK files")
     parser.add_argument("--layer-dir", default=None,
                         help="the layer of the language (the PAK files of it)")
+    parser.add_argument("--tim", default="port/data/tim.json",
+                        help="the file of the data of the cinematics")
     parser.add_argument("--out", required=True, help="the file of the data of the port")
     args = parser.parse_args(argv)
 
@@ -152,12 +155,12 @@ def main(argv=None):
     palettes = {}
     errors = []
 
-    # The containers are read in the order the engine opens them: a
-    # member that is in two containers is the member of the container that
-    # is opened first, because the port reads it there.  The corpus of the
-    # game does not come before the layer of the language: the containers
-    # of the prologue of the layer are opened first, and the containers of
-    # the common layer are opened after them.
+    # The members of the corpus: a member that is in two containers is
+    # read by the engine from the container that is open, so the index
+    # holds a copy of the member for every container that holds it, and
+    # the copy of the container that is open is the copy the engine
+    # reads.
+    members_of = {}
     for pak in ordered_paks(index, layer_prefixes):
         info = index["pak_files"][pak]
         path = info.get("path") or os.path.join(args.pak_dir, pak)
@@ -172,45 +175,72 @@ def main(argv=None):
                     continue
                 handle.seek(entry["offset"])
                 raw = handle.read(entry["size"])
+                members_of.setdefault(name, []).append((pak, raw))
 
-                # The palette of the game (a PAL, a COL or a NOL file): the
-                # runtime loads it into the palette of the screen, exactly as
-                # it did when it read the file of the original game.
-                if (name.endswith(".PAL") or name.endswith(".COL")
-                        or name.endswith(".NOL")):
-                    if name in palettes:
-                        continue
-                    if len(raw) == 0x300:
-                        palettes[name] = base64.b64encode(raw).decode("ascii")
+    for name in sorted(members_of.keys()):
+        for number, copy in enumerate(members_of[name]):
+            pak = copy[0]
+            raw = copy[1]
+
+            # The copy of the member of the container, and the member
+            # itself for the first copy: the runtime asks for the copy of
+            # the container that is open, and the member itself is the
+            # fallback of the runtime.
+            keys = ["%s@%s" % (name, pak)]
+            if number == 0:
+                keys.append(name)
+
+            # The palette of the game (a PAL, a COL or a NOL file): the
+            # runtime loads it into the palette of the screen, exactly as
+            # it did when it read the file of the original game.
+            if (name.endswith(".PAL") or name.endswith(".COL")
+                    or name.endswith(".NOL")):
+                if len(raw) == 0x300:
+                    for key in keys:
+                        palettes[key] = base64.b64encode(raw).decode("ascii")
+                continue
+
+            if name.endswith(".CPS"):
+                pal = bitmap_palette_of(raw)
+                if pal is not None:
+                    for key in keys:
+                        palettes[key] = pal
+                continue
+
+            if name.endswith(".SHP"):
+                table = shapes_of(raw)
+                if table is None:
+                    errors.append(name)
                     continue
-
-                if name.endswith(".CPS"):
-                    if name in palettes:
-                        continue
-                    pal = bitmap_palette_of(raw)
-                    if pal is not None:
-                        palettes[name] = pal
+                for key in keys:
+                    shapes[key] = table
+            else:
+                table = animation_of(raw)
+                if table is None:
+                    errors.append(name)
                     continue
+                for key in keys:
+                    animations[key] = table
+                pal = palette_of(raw)
+                if pal is not None:
+                    for key in keys:
+                        palettes[key] = pal
 
-                if name.endswith(".SHP"):
-                    if name in shapes:
-                        continue
-                    table = shapes_of(raw)
-                    if table is None:
-                        errors.append(name)
-                        continue
-                    shapes[name] = table
-                else:
-                    if name in animations:
-                        continue
-                    table = animation_of(raw)
-                    if table is None:
-                        errors.append(name)
-                        continue
-                    animations[name] = table
-                    pal = palette_of(raw)
-                    if pal is not None:
-                        palettes[name] = pal
+    # The members that the scripts of the game ask for and that the
+    # original delivery does not have: the scripts ask for them, the file
+    # of 1994 is not there, and 1994 draws nothing for them.  The index
+    # holds them with no frame, so the runtime asks the data of the port
+    # and not the registry of the original delivery.
+    empty = []
+    if args.tim and os.path.exists(args.tim):
+        for wsa in sorted(load_blocks(args.tim)):
+            name = wsa.upper()
+            if name in members_of:
+                continue
+            animations[name] = {"frames": 0, "width": 0, "height": 0,
+                                 "x_add": 0, "y_add": 0, "flags": 0,
+                                 "delta": 0}
+            empty.append(name)
 
     document = {"version": 1, "shapes": shapes, "animations": animations,
                 "palettes": palettes}
@@ -227,6 +257,8 @@ def main(argv=None):
           (len(animations), sum(v["frames"] for v in animations.values())))
     print("the palettes of the members: %d" % len(palettes))
     print("the members that are not read: %d %s" % (len(errors), sorted(errors)[:8]))
+    print("the members that the original delivery did not have: %d %s" %
+          (len(empty), empty))
     print("the file of the port data: %s" % args.out)
     return 0
 

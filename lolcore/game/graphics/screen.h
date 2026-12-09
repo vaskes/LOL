@@ -875,6 +875,32 @@ public:
 	bool packServesMember(const std::string &member) const;
 
 	/**
+	 * The name of the container the engine reads the member from.
+	 *
+	 * The pack holds a copy of a member for every container the engine
+	 * may read it from, and the copy of the container that is open is the
+	 * copy the engine reads.
+	 *
+	 * @param member  the name of the member of the game
+	 * @return the name of the container, empty when the member is in no
+	 *         container that is open
+	 */
+	std::string packContainer(const std::string &member) const;
+
+	/**
+	 * True when the data of the port knows the member.
+	 *
+	 * The data of the port is the pack of the PNGs and the index of the
+	 * graphics: the registry of the original delivery is not consulted, so
+	 * the port runs without the files of 1994.
+	 *
+	 * @param filename    the name of the member of the game
+	 * @param withFrames  true when the member must have frames
+	 * @return true when the port knows the member
+	 */
+	bool portHasMember(const char *filename, bool withFrames) const;
+
+	/**
 	 * The palette of the scene: the palette of the screen, without the ramp
 	 * of a fade over it.
 	 *

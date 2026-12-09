@@ -673,7 +673,13 @@ int TIMInterpreter::initAnimStruct(int index, const char *filename, int x, int y
 
 	lol::String file = lol::String::format("%s.WSA", filename);
 
-	if (_vm->resource()->exists(file.c_str())) {
+	// The pack of the PNGs: the data of the port knows the member, and the
+	// registry of the original delivery is not consulted.  A member that the
+	// original game did not have is in the index with no frame: the scripts
+	// ask for it, the file of 1994 is not there, and 1994 draws nothing for
+	// it.
+	if (_screen->trueColour() ? _screen->portHasMember(file.c_str(), true)
+		                          : _vm->resource()->exists(file.c_str())) {
 		if (isLoLDemo)
 			wsa = new WSAMovie_v1(_vm);
 		else
@@ -716,7 +722,8 @@ int TIMInterpreter::initAnimStruct(int index, const char *filename, int x, int y
 		if (wsaFlags & 4) {
 			file = lol::String::format("%s.CPS", filename);
 
-			if (_vm->resource()->exists(file.c_str())) {
+			if (_screen->trueColour() ? _screen->portHasMember(file.c_str(), false)
+				                          : _vm->resource()->exists(file.c_str())) {
 				_screen->loadBitmap(file.c_str(), 3, 3, &_screen->getPalette(0));
 				_screen->copyRegion(0, 0, 0, 0, 320, 200, 2, _drawPage2, Screen::CR_NO_P_CHECK);
 				if (_drawPage2)
@@ -740,7 +747,8 @@ int TIMInterpreter::initAnimStruct(int index, const char *filename, int x, int y
 
 		file = lol::String::format("%s.CPS", filename);
 
-		if (_vm->resource()->exists(file.c_str())) {
+		if (_screen->trueColour() ? _screen->portHasMember(file.c_str(), false)
+			                          : _vm->resource()->exists(file.c_str())) {
 			_screen->loadBitmap(file.c_str(), 3, 3, &_screen->getPalette(0));
 			_screen->copyRegion(0, 0, 0, 0, 320, 200, 2, _drawPage2, Screen::CR_NO_P_CHECK);
 			if (_drawPage2)
@@ -1098,7 +1106,10 @@ int TIMInterpreter_LoL::initAnimStruct(int index, const char *filename, int x, i
 
 	lol::String file = lol::String::format("%s.WSA", filename);
 
-	if (_vm->resource()->exists(file.c_str())) {
+	// The pack of the PNGs: the data of the port knows the member, and the
+	// registry of the original delivery is not consulted.
+	if (_screen->trueColour() ? _screen->portHasMember(file.c_str(), true)
+		                          : _vm->resource()->exists(file.c_str())) {
 		wsa = new WSAMovie_v2(_vm);
 		assert(wsa);
 		wsa->open(file.c_str(), wsaOpenFlags, &_screen->getPalette(3));

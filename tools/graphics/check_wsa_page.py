@@ -536,11 +536,16 @@ def pack_palette(root, member):
 
 
 def pack_frames(root, member):
-    """The pictures of the pack of the member, in the order of the frames."""
+    """The pictures of the pack of the member, in the order of the frames.
+
+    The pack holds a copy of the member for every container that holds it,
+    and the copy of a container that is not the one of the member is in a
+    directory of its own: the frames of the member are the pictures of the
+    directory."""
     directory = os.path.join(root, "game", "graphics", "png", "WSA", member)
     if not os.path.isdir(directory):
         return None
-    names = sorted(os.listdir(directory))
+    names = sorted(name for name in os.listdir(directory) if name.endswith(".png"))
     frames = []
     for name in names:
         width, height, pixels = read_png_rgba(os.path.join(directory, name))

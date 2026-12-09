@@ -161,7 +161,11 @@ bool GraphicsIndex::load(const std::string &root, std::string *error) {
 			animation.yAdd = (int16)number(entry.second->member("y_add"));
 			animation.flags = (uint16)number(entry.second->member("flags"));
 			animation.deltaBufferSize = (uint16)number(entry.second->member("delta"));
-			if (animation.frames && animation.width && animation.height)
+			// A member that the original delivery did not have is in
+			// the index with no frame: the scripts of the game ask for
+			// it and the file of 1994 is not there.
+			if ((animation.frames && animation.width && animation.height) ||
+				(!animation.frames && !animation.width && !animation.height))
 				_animations[memberName(entry.first)] = animation;
 		}
 	}
@@ -186,25 +190,58 @@ bool GraphicsIndex::load(const std::string &root, std::string *error) {
 	return true;
 }
 
-const std::vector<ShapeEntry> *GraphicsIndex::shapes(const std::string &member) const {
+const std::vector<ShapeEntry> *GraphicsIndex::shapes(const std::string &member,
+                                                  const std::string &pak) const {
+	std::string name = memberName(member);
+	if (!pak.empty()) {
+		// The copy of the member of the container that is open is
+		// the copy the engine reads: the copy comes first, the
+		// member itself is the fallback.
+		std::map<std::string, std::vector<ShapeEntry> >::const_iterator copy =
+			_shapes.find(name + "@" + pak);
+		if (copy != _shapes.end())
+			return &copy->second;
+	}
 	std::map<std::string, std::vector<ShapeEntry> >::const_iterator it =
-		_shapes.find(memberName(member));
+		_shapes.find(name);
 	if (it == _shapes.end())
 		return nullptr;
 	return &it->second;
 }
 
-const AnimationEntry *GraphicsIndex::animation(const std::string &member) const {
+const AnimationEntry *GraphicsIndex::animation(const std::string &member,
+                                                        const std::string &pak) const {
+	std::string name = memberName(member);
+	if (!pak.empty()) {
+		// The copy of the member of the container that is open is
+		// the copy the engine reads: the copy comes first, the
+		// member itself is the fallback.
+		std::map<std::string, AnimationEntry>::const_iterator copy =
+			_animations.find(name + "@" + pak);
+		if (copy != _animations.end())
+			return &copy->second;
+	}
 	std::map<std::string, AnimationEntry>::const_iterator it =
-		_animations.find(memberName(member));
+		_animations.find(name);
 	if (it == _animations.end())
 		return nullptr;
 	return &it->second;
 }
 
-const std::vector<uint8_t> *GraphicsIndex::palette(const std::string &member) const {
+const std::vector<uint8_t> *GraphicsIndex::palette(const std::string &member,
+                                                     const std::string &pak) const {
+	std::string name = memberName(member);
+	if (!pak.empty()) {
+		// The copy of the member of the container that is open is
+		// the copy the engine reads: the copy comes first, the
+		// member itself is the fallback.
+		std::map<std::string, std::vector<uint8_t> >::const_iterator copy =
+			_palettes.find(name + "@" + pak);
+		if (copy != _palettes.end())
+			return &copy->second;
+	}
 	std::map<std::string, std::vector<uint8_t> >::const_iterator it =
-		_palettes.find(memberName(member));
+		_palettes.find(name);
 	if (it == _palettes.end())
 		return nullptr;
 	return &it->second;

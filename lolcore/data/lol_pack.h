@@ -111,7 +111,8 @@ public:
 	 * colour, or -1 when the member has no palette or the colour is not
 	 * one of the entries of its palette.
 	 */
-	int paletteIndex(const std::string &member, uint32 rgb) const;
+	int paletteIndex(const std::string &member, uint32 rgb,
+	                 const std::string &pak = "") const;
 
 	/** The number of the members of the pack. */
 	size_t size() const { return _entries.size(); }
@@ -125,7 +126,8 @@ public:
 	/**
 	 * The first member of the pack of a member of the game and a frame.
 	 */
-	const PackEntry *find(const std::string &member, uint32 frame) const;
+	const PackEntry *find(const std::string &member, uint32 frame,
+	                      const std::string &pak = "") const;
 
 	/**
 	 * The first entry of the pack of a member of the game.
@@ -134,7 +136,8 @@ public:
 	 * container that the engine opens first, and the name of that container
 	 * is the name of the PAK of the entry.
 	 */
-	const PackEntry *firstOf(const std::string &member) const;
+	const PackEntry *firstOf(const std::string &member,
+	                         const std::string &pak = "") const;
 
 	/**
 	 * The pixels of a member of the pack.
