@@ -116,6 +116,15 @@ bool KyraRpgEngine::clickedShape(int shapeIndex) {
 	if (_clickedSpecialFlag != 0x40)
 		return true;
 
+	// A negative index means that the wall has no shape of its own: the doors
+	// of the original game have the shape -2 in the file of the walls, they are
+	// drawn by the engine itself (the wall types 3 to 7 are their frames).
+	// There is nothing to hit, the click belongs to the wall; without this
+	// guard the test of the shape reads the decoration of the scene out of
+	// its bounds.
+	if (shapeIndex < 0)
+		return true;
+
 	for (; shapeIndex; shapeIndex = _levelDecorationProperties[shapeIndex].next) {
 		if (_flags.gameID != lol::kGameLol)
 			shapeIndex--;
