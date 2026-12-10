@@ -348,6 +348,42 @@ With the assets of the steps 3 to 6 in place, the game runs:
     build100/bin/lolcore --path=. --lang=en --virtual-clock \
         --input=docs/port/playthrough/level1.txt
 
+The launcher of the kit does the same, and it says what it found before it
+runs anything:
+
+    bash tools/kyra/run_port.sh info      # what the tree holds
+    bash tools/kyra/run_port.sh game      # the game (the window of the desktop)
+    bash tools/kyra/run_port.sh census    # the census of the draws
+    bash tools/kyra/run_port.sh frames    # the full frames of the animations
+    bash tools/kyra/run_port.sh pack      # the pack of the PNGs
+    bash tools/kyra/run_port.sh gates     # the gates of the tree
+    bash tools/kyra/run_port.sh shot      # a screenshot of the screen
+    bash tools/kyra/run_port.sh clean     # the artefacts of the build
+
+### 8. The full frames of the animations
+
+The frames of the pack of a movie are the **deltas** of the frames: the
+game draws a movie by XORing the deltas over the page of the screen.  A
+delta on its own is not a picture, so the frames of the pack of a movie
+are cropped and look broken.
+
+The full frames are the picture of the screen for every frame of every
+movie of the game: the background of the scene with the frames of the
+movie over it, the way of 1994, 320x200 every frame:
+
+    bash tools/kyra/run_port.sh frames
+
+The tree is `game/graphics/full`: the frames of every movie, the metadata
+of every movie (the place, the delay, the background, the palette), the
+manifest and the summary.  The tree is not in the pack: the runtime draws
+the background itself, and a full screen PNG in the pack would break the
+draw.
+
+The video of a movie is baked from the frames, with the delay of the game
+and the sound of the movie:
+
+    bash tools/kyra/bake_animation.sh ACCEPT.WSA
+
 ## THE GATES OF THE WORK
 
 The work is checked by itself, and the instruments are in the kit:
