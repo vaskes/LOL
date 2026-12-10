@@ -158,6 +158,13 @@ if [ ! -f docs/port/census/palette-keys.tsv ] || [ -n "${CENSUS_AGAIN:-}" ]; the
         --dump-palette=docs/port/census/palettes/pal \
         --dump-progress=census-journal.txt \
         --trace-input > census.log 2>&1 || fail "the run of the census failed (see census.log)"
+    # The log of the run is checked: a member of the game that is not there
+    # is an error in the log, and a run of the census that ends with an
+    # error is not the census of the draws (the wave W42.4).
+    if grep -q '^ERROR: ' census.log; then
+        grep '^ERROR: ' census.log | head -5 >&2
+        fail "the run of the census failed with an error (see census.log)"
+    fi
     python3 tools/graphics/analyze_draw_census.py \
         --log census.log --palette-dir docs/port/census/palettes \
         --pak-dir game/_iso/DATA --extra-pak-dir game/_iso/DATA/ENG \

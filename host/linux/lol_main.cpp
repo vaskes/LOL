@@ -292,6 +292,13 @@ int main(int argc, char *argv[]) {
 		return 3;
 	}
 
+	// The tree of the port is not whole: a member of the game is not there,
+	// and the game stopped because of it.
+	if (engine.fatalError()) {
+		printf("lolcore: the tree of the port is not whole: %s\n", engine.fatalErrorReason().c_str());
+		return 4;
+	}
+
 	// The screen dumps itself as soon as the frame limit is reached: the
 	// engine fades the screen out while it shuts down, so a dump after
 	// the engine returned would only ever show a black screen.

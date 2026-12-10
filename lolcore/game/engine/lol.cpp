@@ -1041,10 +1041,20 @@ lol::Error LoLEngine::go() {
 	_tim = new TIMInterpreter_LoL(this, _screen, _host);
 	assert(_tim);
 
+	if (_fatalError)
+		// the tree of the port is not whole: the game stops here, and the
+		// port says what was missing
+		return lol::kFileNotFound;
+
 	if (shouldQuit())
 		return lol::kNoError;
 
 	startup();
+
+	if (_fatalError)
+		// the tree of the port is not whole: the game stops here, and the
+		// port says what was missing
+		return lol::kFileNotFound;
 
 	if (_scriptFailed)
 		// the script of the game failed: the game stops here, and the port
@@ -1094,19 +1104,25 @@ void LoLEngine::loadItemIconShapes() {
 		for (int i = 0; i < _numItemIconShapes; i++)
 			delete[]  _itemIconShapes[i];
 		delete[] _itemIconShapes;
+		_itemIconShapes = nullptr;
+		_numItemIconShapes = 0;
 	}
 
 	// The wave W42.4: the number of the shapes is read out of the page of
 	// the member, and a member that is not there is a page of no shapes.
 	// The count is checked here, or the engine reads the memory of the heap
 	// as the count of the shapes and dies on it.
-	if (!_screen->loadBitmap("ITEMICN.SHP", 3, 3, 0))
-		error("the member ITEMICN.SHP is not in the tree: the copy of the game is not whole");
+	if (!_screen->loadBitmap("ITEMICN.SHP", 3, 3, 0)) {
+		noteFatalError("the member ITEMICN.SHP is not in the tree: the copy of the game is not whole");
+		return;
+	}
 
 	const uint8 *shp = _screen->getCPagePtr(3);
 	_numItemIconShapes = READ_LE_UINT16(shp);
-	if (_numItemIconShapes <= 0 || _numItemIconShapes > 4096)
-		error("the member ITEMICN.SHP holds no shapes: the copy of the game is not whole");
+	if (_numItemIconShapes <= 0 || _numItemIconShapes > 4096) {
+		noteFatalError("the member ITEMICN.SHP holds no shapes: the copy of the game is not whole");
+		return;
+	}
 
 	_itemIconShapes = new uint8*[_numItemIconShapes];
 	for (int i = 0; i < _numItemIconShapes; i++)
@@ -1115,13 +1131,17 @@ void LoLEngine::loadItemIconShapes() {
 	_screen->setMouseCursor(0, 0, _itemIconShapes[0]);
 
 	if (!_gameShapes) {
-		if (!_screen->loadBitmap("GAMESHP.SHP", 3, 3, 0))
-			error("the member GAMESHP.SHP is not in the tree: the copy of the game is not whole");
+		if (!_screen->loadBitmap("GAMESHP.SHP", 3, 3, 0)) {
+			noteFatalError("the member GAMESHP.SHP is not in the tree: the copy of the game is not whole");
+			return;
+		}
 
 		shp = _screen->getCPagePtr(3);
 		_numGameShapes = READ_LE_UINT16(shp);
-		if (_numGameShapes <= 0 || _numGameShapes > 4096)
-			error("the member GAMESHP.SHP holds no shapes: the copy of the game is not whole");
+		if (_numGameShapes <= 0 || _numGameShapes > 4096) {
+			noteFatalError("the member GAMESHP.SHP holds no shapes: the copy of the game is not whole");
+			return;
+		}
 
 		_gameShapes = new uint8*[_numGameShapes];
 		for (int i = 0; i < _numGameShapes; i++)
@@ -1281,6 +1301,18 @@ void LoLEngine::noteScriptFailure(const char *name) {
 	else
 		_scriptFailure = std::string("the script ") + (name ? name : "?") + " failed";
 	error("the script %s failed: the game stops here", name ? name : "?");
+}
+
+// The tree of the port is not whole: a member of the game is not there.
+// The game cannot go on: the state that the member holds is not there, and
+// the game would die on a null pointer far away from the reason.  The
+// engine remembers the failure, stops the game, and the port says why (the
+// wave W42.4: the build of such a tree died of a segfault).
+void LoLEngine::noteFatalError(const char *what) {
+	_fatalError = true;
+	_fatalErrorReason = what ? what : "the tree of the port is not whole";
+	error("%s: the game stops here", _fatalErrorReason.c_str());
+	quitGame();
 }
 
 void LoLEngine::startup() {

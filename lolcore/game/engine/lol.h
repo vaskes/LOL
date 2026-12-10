@@ -333,6 +333,12 @@ public:
 	/** The message of the failure of the last script that failed. */
 	const std::string &scriptFailure() const { return _scriptFailure; }
 
+	/** True when the tree of the port is not whole: the game cannot go on. */
+	bool fatalError() const { return _fatalError; }
+
+	/** The reason why the game stopped: the tree of the port is not whole. */
+	const std::string &fatalErrorReason() const { return _fatalErrorReason; }
+
 	/** The name of the game, for the save files and for the log. */
 	const char *targetName() const override { return "Lands of Lore"; }
 
@@ -718,6 +724,13 @@ private:
 
 	// a script of the game failed: the engine remembers it
 	void noteScriptFailure(const char *name);
+
+	// the tree of the port is not whole: a member of the game is not there
+	bool _fatalError = false;
+	std::string _fatalErrorReason;
+
+	// the tree of the port is not whole: the engine remembers it
+	void noteFatalError(const char *what);
 
 	// the names of the calls of the engine: the scripts in Lua call the
 	// engine by these names
