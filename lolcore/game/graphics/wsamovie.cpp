@@ -365,46 +365,25 @@ void WSAMovie_v1::displayPackComposite(int frameNum) {
 		_currentFrame = 0;
 	}
 
-	// the frames between the frame of the moment and the frame that is
-	// asked for: the runtime of 1994 processes them one by one, and the
-	// clock of the game counts the dirty rectangles.
-	int diffCount = ABS(_currentFrame - frameNum);
-	int frameStep = 1;
-	int frameCount;
-
-	if (_currentFrame < frameNum) {
-		frameCount = _numFrames - frameNum + _currentFrame;
-		if (diffCount > frameCount && !(_flags & WF_NO_LAST_FRAME))
-			frameStep = -1;
-		else
-			frameCount = diffCount;
-	} else {
-		frameCount = _numFrames - _currentFrame + frameNum;
-		if (frameCount >= diffCount || (_flags & WF_NO_LAST_FRAME)) {
-			frameStep = -1;
-			frameCount = diffCount;
-		}
-	}
-
-	if (frameStep > 0) {
-		uint16 cf = _currentFrame;
-		while (frameCount--) {
-			cf += frameStep;
-			_screen->applyPackComposite(_drawPage, _filename.c_str(), cf, _x, _y,
-					_width, _height, true);
-			if (cf == _numFrames)
-				cf = 0;
-		}
-	} else {
-		uint16 cf = _currentFrame;
-		while (frameCount--) {
-			if (cf == 0)
-				cf = _numFrames;
-			_screen->applyPackComposite(_drawPage, _filename.c_str(), cf, _x, _y,
-					_width, _height, true);
-			cf += frameStep;
-		}
-	}
+	// The pack holds the whole frame of the screen for every frame of the
+	// movie: the frame that is asked for is written into the page as it is.
+	//
+	// The runtime of 1994 walks over the deltas of the frames between the
+	// frame of the moment and the frame that is asked for, and the deltas
+	// of the walk leave the picture of the frame that is asked for in the
+	// page.  The pack holds no delta, it holds the frame of the screen
+	// itself, so the frame that is asked for is written into the page and
+	// the walk is not needed.  The walk of the frames would leave the
+	// picture of the frame after the one that is asked for in the page:
+	// the walk of 1994 goes backward from the frame of the moment to the
+	// frame that is asked for, and the last delta of the walk is the delta
+	// of the frame that comes after the one that is asked for.
+	//
+	// The rectangle of the frame is dirty (the estimate of the time of the
+	// update of the screen counts it, and the clock of the game must count
+	// the same moments in the two paths).
+	_screen->applyPackComposite(_drawPage, _filename.c_str(), frameNum, _x, _y,
+			_width, _height, true);
 
 	_currentFrame = frameNum;
 
