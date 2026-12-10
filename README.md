@@ -354,18 +354,28 @@ runs anything:
     bash tools/kyra/run_port.sh info      # what the tree holds
     bash tools/kyra/run_port.sh game      # the game (the window of the desktop)
     bash tools/kyra/run_port.sh census    # the census of the draws
-    bash tools/kyra/run_port.sh frames    # the full frames of the animations
+    bash tools/kyra/run_port.sh scenes    # the table of the scenes of the game
+    bash tools/kyra/run_port.sh composites # the proof of the composites in a run
     bash tools/kyra/run_port.sh pack      # the pack of the PNGs
     bash tools/kyra/run_port.sh gates     # the gates of the tree
     bash tools/kyra/run_port.sh shot      # a screenshot of the screen
     bash tools/kyra/run_port.sh clean     # the artefacts of the build
 
-### 8. The full frames of the animations
+### 8. The scenes and the composites of the animations
 
-The frames of the pack of a movie are the **deltas** of the frames: the
-game draws a movie by XORing the deltas over the page of the screen.  A
-delta on its own is not a picture, so the frames of the pack of a movie
-are cropped and look broken.
+The pack holds three kinds of pictures of a movie, and the rule is the
+rule of the wave W42.6:
+
+* a movie the scripts of the game play **over a background**: the pack
+  holds the composite of the scene (see below);
+* a movie the scripts play **without a background**: the pack holds the
+  frames of the movie in the size of the movie;
+* a movie that is drawn into the page of the indices (the flag 0x10 of
+  the script): the pack holds the **deltas** of the frames, the way the
+  game of 1994 draws them (the runtime XORs them over the page).
+
+A picture of the game (a CPS) is in the pack in its **real size**, not in
+the size of the page of the screen.
 
 The composite of a scene is the picture of the background of the scene
 with the frames of the movie over it, the way of 1994.  The composite is
