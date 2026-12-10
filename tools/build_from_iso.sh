@@ -30,7 +30,10 @@
 #  10. the metadata of the movies is written: the number of the frames of
 #      every movie, the time between them and the sound that plays with
 #      them;
-#  11. the manifest of the assets is written again: it lists the tree of the
+#  11. the full frames of the animations are written: the picture of the
+#      screen for every frame of every movie of the game (the background of
+#      the scene with the frames of the movie over it);
+#  12. the manifest of the assets is written again: it lists the tree of the
 #      sound, which was made after the pack.
 #
 # The renderers of the sound (libADLMIDI, the bank of the General MIDI, MUNT
@@ -219,7 +222,20 @@ python3 tools/graphics/wsa_metadata.py --pack game/graphics/png \
     --out game/graphics/wsa || fail "the metadata of the movies failed"
 echo "the metadata of the movies: $(ls game/graphics/wsa 2>/dev/null | wc -l) files"
 
-step "11. the manifest of the assets"
+step "11. the full frames of the animations"
+# The picture of the screen for every frame of every movie of the game: the
+# background of the scene with the frames of the movie over it, the way of
+# 1994.  The tree is not in the pack: the runtime draws the background
+# itself.
+python3 tools/graphics/wsa_full_frames.py \
+    --pak-dir game/_iso/DATA --extra-pak-dir game/_iso/DATA/ENG \
+    --census docs/port/census/scenes \
+    --palette-dir docs/port/census/scenes/palettes \
+    --palettes docs/port/census/palettes \
+    --out game/graphics/full || fail "the full frames of the animations failed"
+echo "the full frames of the animations: $(ls game/graphics/full 2>/dev/null | grep -c 'WSA') movies"
+
+step "12. the manifest of the assets"
 # The manifest lists the tree of the sound, and the tree of the sound was
 # made after the pack: the manifest is written again.
 python3 tools/build_port_assets.py --iso-dir game/_iso/DATA --manifest-only \
