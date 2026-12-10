@@ -65,6 +65,14 @@ public:
 
 	virtual void displayFrame(int frameNum, int pageNum, int x, int y, uint16 flags, const uint8 *table1, const uint8 *table2) = 0;
 
+	/**
+	 * The movie is drawn over the background of the full screen (the CPS
+	 * of the same name): the pack holds the whole frame of the screen for
+	 * it, and the runtime writes the part of the frame that the
+	 * rectangle of the movie covers into the page.
+	 */
+	virtual void setComposite(bool composite) {}
+
 protected:
 	KyraEngine_v1 *_vm;
 	Screen *_screen;
@@ -89,18 +97,24 @@ public:
 
 	void displayFrame(int frameNum, int pageNum, int x, int y, uint16 flags, const uint8 *table1, const uint8 *table2) override;
 
+	// The movie is drawn over the background of the full screen (the CPS
+	// of the same name): the pack holds the whole frame of the screen.
+	void setComposite(bool composite) override { if (composite) _flags |= WF_COMPOSITE; }
+
 	enum WSAFlags {
 		WF_OFFSCREEN_DECODE = 0x10,
 		WF_NO_LAST_FRAME = 0x20,
 		WF_NO_FIRST_FRAME = 0x40,
 		WF_FLIPPED = 0x80,
 		WF_HAS_PALETTE = 0x100,
-		WF_XOR = 0x200
+		WF_XOR = 0x200,
+		WF_COMPOSITE = 0x400
 	};
 
 protected:
 	virtual void processFrame(int frameNum, uint8 *dst);
 	void displayPackDeltas(int frameNum);
+	void displayPackComposite(int frameNum);
 
 	lol::String _filename;
 

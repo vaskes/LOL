@@ -171,7 +171,10 @@ void WSAMovie_v1::displayFrame(int frameNum, int pageNum, int x, int y, uint16 f
 	// of every frame of such a movie, and the runtime lays it over the
 	// page.
 	if (_packOnly && !(_flags & WF_OFFSCREEN_DECODE)) {
-		displayPackDeltas(frameNum);
+		if (_flags & WF_COMPOSITE)
+			displayPackComposite(frameNum);
+		else
+			displayPackDeltas(frameNum);
 		return;
 	}
 
@@ -326,6 +329,87 @@ void WSAMovie_v1::displayPackDeltas(int frameNum) {
 
 	// The frame went straight into the page: the picture of the page is the
 	// picture of the frame now.  The composition of the screen in true
+	// colour must take the page and not the figure of the pack.
+	_screen->clearTrueColourRect(_drawPage, _x, _y, _width, _height);
+	// the draw is traced here
+	_screen->traceWsaDraw();
+
+	_screen->_curPage = pageBackUp;
+}
+
+// The pack of the PNGs: the whole frame of the screen.
+//
+// A movie that is drawn over the background of the full screen (the CPS
+// of the same name) is a full screen animation: the pack holds the
+// whole frame of the screen for every frame of the movie, the
+// background with the frame of the movie over it.  The runtime writes
+// the part of the frame that the rectangle of the movie covers into the
+// page, the way of 1994: the background is on the page already (the
+// runtime draws the CPS), and the frame of the movie is over it.
+//
+// The frame of the pack is the whole picture of the screen, and the
+// rectangle of the movie is a part of it: the picture of the page under
+// the movie is the picture of the background, and the frame of the movie
+// is over it.
+void WSAMovie_v1::displayPackComposite(int frameNum) {
+	const int pageBackUp = _screen->setCurPage(_drawPage);
+
+	if (_currentFrame == _numFrames) {
+		// The first draw of the movie is the draw of the base picture of
+		// the member into the page of the visible screen: the picture of
+		// the page is not written (the base picture of the corpus is empty,
+		// and the whole frame of the screen is the picture of the page of
+		// the draw), and the rectangle is dirty all the same.
+		_screen->applyPackComposite(_drawPage, _filename.c_str(), 0, _x, _y,
+				_width, _height, false);
+		_currentFrame = 0;
+	}
+
+	// the frames between the frame of the moment and the frame that is
+	// asked for: the runtime of 1994 processes them one by one, and the
+	// clock of the game counts the dirty rectangles.
+	int diffCount = ABS(_currentFrame - frameNum);
+	int frameStep = 1;
+	int frameCount;
+
+	if (_currentFrame < frameNum) {
+		frameCount = _numFrames - frameNum + _currentFrame;
+		if (diffCount > frameCount && !(_flags & WF_NO_LAST_FRAME))
+			frameStep = -1;
+		else
+			frameCount = diffCount;
+	} else {
+		frameCount = _numFrames - _currentFrame + frameNum;
+		if (frameCount >= diffCount || (_flags & WF_NO_LAST_FRAME)) {
+			frameStep = -1;
+			frameCount = diffCount;
+		}
+	}
+
+	if (frameStep > 0) {
+		uint16 cf = _currentFrame;
+		while (frameCount--) {
+			cf += frameStep;
+			_screen->applyPackComposite(_drawPage, _filename.c_str(), cf, _x, _y,
+					_width, _height, true);
+			if (cf == _numFrames)
+				cf = 0;
+		}
+	} else {
+		uint16 cf = _currentFrame;
+		while (frameCount--) {
+			if (cf == 0)
+				cf = _numFrames;
+			_screen->applyPackComposite(_drawPage, _filename.c_str(), cf, _x, _y,
+					_width, _height, true);
+			cf += frameStep;
+		}
+	}
+
+	_currentFrame = frameNum;
+
+	// The frame went straight into the page: the picture of the page is
+	// the picture of the frame now.  The composition of the screen in true
 	// colour must take the page and not the figure of the pack.
 	_screen->clearTrueColourRect(_drawPage, _x, _y, _width, _height);
 	// the draw is traced here

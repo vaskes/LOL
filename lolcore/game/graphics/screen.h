@@ -1093,6 +1093,24 @@ public:
 	bool applyPackDelta(int pageNum, const std::string &member, uint32 frame,
 														int x, int y, int w, int h, bool write);
 
+	/**
+	 * Write the part of the whole frame of the screen that the rectangle
+	 * of the movie covers into the page of the indices.
+	 *
+	 * The pack holds the whole frame of the screen for a movie that is
+	 * drawn over the background of the full screen (the CPS of the same
+	 * name): the colour of a pixel of the picture of the pack is the
+	 * colour of the entry of the palette of the background, and the index
+	 * of the colour is found with the palette the picture was baked with.
+	 *
+	 * @param pageNum  the page of the screen the frame is written into
+	 * @param member   the name of the member of the game
+	 * @param frame    the number of the frame inside the member
+	 * @return true when the frame was written into the page
+	 */
+	bool applyPackComposite(int pageNum, const std::string &member, uint32 frame,
+														int x, int y, int w, int h, bool write);
+
 	void traceWsaDraw();
 	// the palette goes to the host: this is the publication N
 	void publishPalette(const uint8 *colors, int start, int count);

@@ -2880,6 +2880,112 @@ bool Screen::applyPackDelta(int pageNum, const std::string &member, uint32 frame
 	return true;
 }
 
+// The pack of the PNGs: the whole frame of the screen.
+//
+// A movie that is drawn over the background of the full screen (the CPS
+// of the same name) is a full screen animation: the pack holds the
+// whole frame of the screen for every frame of the movie, the
+// background with the frame of the movie over it.  The runtime writes
+// the part of the frame that the rectangle of the movie covers into the
+// page of the indices, the way of 1994: the background is on the page
+// already (the runtime draws the CPS), and the frame of the movie is
+// over it.
+//
+// The colour of a pixel of the picture of the pack is the colour of the
+// entry of the palette of the background, and the index of the colour is
+// found with the palette the picture was baked with (tcRgbIndexOf).
+bool Screen::applyPackComposite(int pageNum, const std::string &member, uint32 frame,
+													int x, int y, int w, int h, bool write) {
+	if (!_trueColour)
+		return false;
+
+	if (pageNum < 0 || pageNum >= SCREEN_PAGE_NUM)
+		return false;
+
+	const lol::PackEntry *entry = findPackFigure(member, frame);
+	if (!entry)
+		return false;
+
+	// The picture of the pack is decoded once and kept: the animation that
+	// is drawn again and again must not decode its picture again.
+	const std::string cacheKey = entry->key() + ";" + entry->pak;
+	std::map<std::string, lol::PngImage>::iterator it = _tcPictures.find(cacheKey);
+	if (it == _tcPictures.end()) {
+		lol::PngImage image;
+		std::string error;
+		if (!_pack.loadPixels(*entry, image, &error)) {
+			fprintf(stderr, "PACK: the picture of %s could not be read: %s\n",
+					entry->key().c_str(), error.c_str());
+			return false;
+		}
+		it = _tcPictures.insert(std::make_pair(cacheKey, image)).first;
+	}
+
+	const lol::PngImage &image = it->second;
+
+	// The picture of the pack is the picture of the screen: the movie is
+	// drawn over it, and the parts of the movie that are outside of the
+	// screen are cut off, the way of 1994.
+	if ((int)image.width < SCREEN_W || (int)image.height < _screenHeight)
+		return false;
+
+	// The rectangle of the frame is the rectangle of the draw of 1994: the
+	// page is asked for the way the runtime of 1994 asks for it, and the
+	// rectangle is dirty (the estimate of the time of the update of the
+	// screen counts it, and the clock of the game must count the same
+	// moments in the two paths).
+	uint8 *page = getPageRect(pageNum, x, y, w, h);
+	if (!page)
+		return false;
+
+	if (!write) {
+		// The first draw of the movie is the draw of the base picture of
+		// the member into the page of the visible screen: the picture of
+		// the page is not written (the base picture of the corpus is empty,
+		// and the whole frame of the screen is the picture of the page of
+		// the draw), and the rectangle is dirty all the same.
+		clearTrueColourRect(pageNum, x, y, w, h);
+		return true;
+	}
+
+	for (int row = 0; row < h; row++) {
+		const int py = y + row;
+		if (py < 0 || py >= _screenHeight)
+			continue;
+		for (int col = 0; col < w; col++) {
+			const int px = x + col;
+			if (px < 0 || px >= SCREEN_W)
+				continue;
+
+			const uint8 *src = &image.pixels[((size_t)py * image.width + px) * 4];
+			// The transparent pixel of the pack is the pixel the frame does
+			// not hold: the page keeps the picture it has.
+			if (src[3] != 255)
+				continue;
+
+			// The index of the colour of the pixel: the picture of the pack
+			// holds the colour and not the index, and the index is found
+			// with the palette the picture was baked with.
+			const uint32 rgb = ((uint32)src[0] << 16) | ((uint32)src[1] << 8) |
+										(uint32)src[2];
+			const int idx = tcRgbIndexOf(member, rgb);
+			if (idx < 0)
+				continue;
+
+			const size_t at = (size_t)row * SCREEN_W + col;
+			page[at] = (uint8)idx;
+		}
+	}
+
+	// The frame went straight into the page: the picture of the page is
+	// the picture of the frame now.  The composition of the screen in true
+	// colour must take the page and not the figure of the pack that was
+	// under the rectangle of the frame.
+	clearTrueColourRect(pageNum, x, y, w, h);
+
+	return true;
+}
+
 void Screen::traceDraw(const char *member, int frame) {
 	fprintf(stderr, "DRAW: member %s frame %d out of the pack of the PNGs\n", member, frame);
 

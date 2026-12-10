@@ -57,6 +57,7 @@ from pak_indexer import build_index, merge_layer, ordered_paks  # noqa: E402
 from shp_renderer import apply_color_table, parse_shp, strip_cps_container  # noqa: E402
 from pack_page import frame_rgba_page, used_slots_page  # noqa: E402
 from tim_blocks import load_blocks  # noqa: E402
+from wsa_composite import composite_planes, kinds_of, place_of  # noqa: E402
 from wsa_port import WsaMember, looks_like_wsa  # noqa: E402
 
 TOOL_NAME = "tools/graphics/build_pack_colours.py"
@@ -402,6 +403,7 @@ def main(argv=None):
     # the copy of the container that is open is the copy the engine
     # reads.
     copies_of = {}
+    raw_of = {}
     for pak in ordered_paks(index, layer_prefixes):
         info = index["pak_files"][pak]
         path = info.get("path") or os.path.join(args.pak_dir, pak)
@@ -414,6 +416,14 @@ def main(argv=None):
                 handle.seek(entry["offset"])
                 raw = handle.read(entry["size"])
                 copies_of.setdefault(name, []).append((pak, raw))
+                raw_of[(name, pak)] = raw
+
+    # The two kinds of the movies: the movie that is drawn over the
+    # background of the full screen (a CPS of the same name) is a full
+    # screen animation, and the pack holds the whole frame of the screen
+    # for it.  The other movies are the animations of their own size.
+    # The background of the movie has to be in the delivery of the game.
+    kinds = kinds_of(args.tim, set(copies_of.keys()))
 
     members = sorted(copies_of.keys())
     if args.only_drawn:
@@ -466,13 +476,54 @@ def main(argv=None):
 
             x_add, y_add = 0, 0
             page_mode = False
+            composite = False
+            background_raw = None
             masks = []
             if kind == "WSA":
                 wsa = WsaMember(raw)
                 x_add, y_add = wsa.x_add, wsa.y_add
                 block = blocks.get(member)
                 page_mode = bool(block and block.get("page"))
-                if page_mode:
+                composite = (kinds.get(member) == 1) and bool(block and block.get("cps"))
+                if composite:
+                    # The movie is drawn over the background of the full
+                    # screen (the CPS of the same name): the pack holds
+                    # the whole frame of the screen.  The first frame is
+                    # the background, and the frames after it are the
+                    # background with the frame of the movie over it, at
+                    # the place of the movie.
+                    #
+                    # The background is the copy of the CPS that the
+                    # runtime reads: the first copy of the member.
+                    background_name = block["cps"]
+                    # The background is the copy of the background that the
+                    # runtime reads: the movie and its background are read
+                    # from the container that is open, and the copy of the
+                    # container of the movie is the copy of the background.
+                    # The copy of another container is a fallback for the
+                    # movie whose container holds no copy of the background
+                    # (the corpus of the cinematics has no such movie).
+                    background = None
+                    for other_pak, other_raw in copies_of.get(background_name, []):
+                        if other_pak in group["paks"]:
+                            background = other_raw
+                            break
+                    if background is None:
+                        for other_pak, other_raw in copies_of.get(background_name, []):
+                            background = other_raw
+                            break
+                    bitmap = decode_bitmap(background) if background else None
+                    if bitmap is None:
+                        print("ERROR: the background %s of %s does not decode" %
+                              (background_name, member), file=sys.stderr)
+                        errors += 1
+                        continue
+                    background_raw = background
+                    place_x, place_y = place_of(block, x_add, y_add)
+                    planes = composite_planes(wsa, bitmap[2], place_x, place_y)
+                    frames = [(SCREEN_W, SCREEN_H, plane.tobytes())
+                              for plane in planes]
+                elif page_mode:
                     # A movie that the engine draws into the page of the
                     # indices is a movie whose deltas are laid over the
                     # picture that is already on the page (the runtime,
@@ -497,7 +548,7 @@ def main(argv=None):
             # palette of the scene: the picture of the frame holds the
             # indices of the page, and the palette of the screen at the
             # draw of the movie is the palette of the scene.
-            pal_bytes = member_own_palette(raw)
+            pal_bytes = member_own_palette(background_raw if composite else raw)
             if pal_bytes is not None:
                 key = "own"
                 colors = [(pal_bytes[i * 3], pal_bytes[i * 3 + 1], pal_bytes[i * 3 + 2])
@@ -535,7 +586,7 @@ def main(argv=None):
             # colour of a pixel back into the index of the palette of the
             # screen with it, so the colours of the slots the member uses
             # must tell them apart.
-            slots = used_slots_page(frames, masks) if page_mode                 else used_slots(frames)
+            slots = used_slots_page(frames, masks) if (page_mode and not composite) else used_slots(frames)
             colors, moved = fix_palette(colors, slots)
             if moved:
                 print("NOTE: %s: %d slots of the palette were moved" % (member, moved))
@@ -563,7 +614,7 @@ def main(argv=None):
                 if frame is None:
                     continue
                 width, height, pixels = frame
-                if kind == "CPS":
+                if kind == "CPS" or composite:
                     rgba = frame_rgba_full(pixels, width, height, colors)
                 elif page_mode:
                     rgba = frame_rgba_page(pixels, width, height, colors,

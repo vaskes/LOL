@@ -54,8 +54,11 @@ import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
+from build_pack_colours import decode_bitmap, member_own_palette  # noqa: E402
 from measure_pack_alpha import read_png_rgba  # noqa: E402
 from tim_blocks import load_blocks  # noqa: E402
+from wsa_composite import composite_planes, kinds_of, place_of  # noqa: E402
+from wsa_port import WsaMember  # noqa: E402
 
 # The width of the page of the port (lolcore/game/graphics/screen.h).
 SCREEN_W = 640
@@ -496,7 +499,12 @@ def recover(pixel_codes, uniq, first):
 
 
 def container_members(root):
-    """The members of the corpus, out of the index of the containers."""
+    """The members of the corpus, out of the index of the containers.
+
+    A member can be in more than one container: the index holds one row
+    per copy of the member, and the copy of the container that the engine
+    opens is the copy the engine reads.
+    """
     path = os.path.join(root, "lolcore", "data", "lol_container_index_data.h")
     found = {}
     pattern = re.compile(r'\{"([^"]+)", "([^"]+)", (\d+), "([0-9a-f]+)"\}')
@@ -506,9 +514,7 @@ def container_members(root):
             if not match:
                 continue
             name = match.group(1)
-            if name in found:
-                continue
-            found[name] = match.group(2)
+            found.setdefault(name, []).append(match.group(2))
     return found
 
 
@@ -589,9 +595,16 @@ def main(argv=None):
     # the pack holds the delta of their frames, and the runtime lays
     # the delta over the page the way of 1994.
     page_mode = set()
+    kinds = {}
+    blocks = {}
     if os.path.exists(args.tim):
         blocks = load_blocks(args.tim)
         page_mode = set(name for name, block in blocks.items() if block.get("page"))
+        # The two kinds of the movies: the movie that is drawn over the
+        # background of the full screen (a CPS of the same name) is a
+        # full screen animation, and the pack holds the whole frame of
+        # the screen for it.
+        kinds = kinds_of(args.tim, set(members.keys()))
     else:
         print("WARNING: the blocks of the cinematics are not known: %s" % args.tim,
               file=sys.stderr)
@@ -600,13 +613,14 @@ def main(argv=None):
 
     report = []
     for name in names:
-        path = os.path.join(args.root, members[name])
+        path = os.path.join(args.root, members[name][0])
         if not os.path.exists(path):
             continue
         with open(path, "rb") as handle:
             data = handle.read()
         member = Member(data)
         in_page = name in page_mode
+        composite = kinds.get(name) == 1
         page, masks = simulate_page(member)
         picture = simulate_picture(member)
         delta = simulate_delta(member, with_wrap=in_page)
@@ -649,19 +663,80 @@ def main(argv=None):
             entry["pack_alpha_diff"] = None
             entry["pack_colour_diff"] = None
             entry["pack_index_diff"] = None
+            entry["pack_picture_diff"] = None
             entry["pack_page_mode"] = in_page
+            entry["pack_composite"] = composite
             if frames and palette and len(frames) == len(delta):
                 alpha_diff = 0
                 colour_diff = 0
                 index_diff = 0
+                picture_diff = 0
                 uniq, first = recover_indexes(palette)
                 pal = np.frombuffer(palette, dtype=np.uint8).reshape(256, 3)
                 pictures = simulate_picture(member) if not in_page else None
+                planes = None
+                if composite:
+                    # The pack holds the whole frame of the screen: the
+                    # background (the CPS of the same name) with the frame
+                    # of the movie over it, at the place of the movie.
+                    background_name = blocks.get(name, {}).get("cps")
+                    # The background is the copy of the background that the
+                    # runtime reads: the copy of the container of the movie
+                    # (the movie and its background are read from the
+                    # container that is open).
+                    background_path = ""
+                    if background_name:
+                        container = os.path.dirname(members[name][0])
+                        for candidate in members.get(background_name, []):
+                            if os.path.dirname(candidate) == container:
+                                background_path = os.path.join(args.root, candidate)
+                                break
+                        if not background_path:
+                            background_path = os.path.join(args.root, members[background_name][0])
+                    background_palette = None
+                    if background_name and os.path.exists(background_path):
+                        with open(background_path, "rb") as handle:
+                            background_data = handle.read()
+                        bitmap = decode_bitmap(background_data)
+                        if bitmap:
+                            place_x, place_y = place_of(blocks[name], member.x_add, member.y_add)
+                            planes = composite_planes(WsaMember(data), bitmap[2], place_x, place_y)
+                            raw_palette = member_own_palette(background_data)
+                            if raw_palette:
+                                background_palette = np.frombuffer(raw_palette, dtype=np.uint8).reshape(256, 3)
                 for index in range(len(delta)):
                     width, height, pixels = frames[index]
                     raw = np.frombuffer(pixels, dtype=np.uint8).reshape(height, width, 4)
                     transparent = raw[:, :, 3] == 0
-                    if in_page:
+                    if composite:
+                        # The whole frame of the screen: every pixel of it
+                        # is opaque, and the index of every pixel of it is
+                        # the index of the picture of 1994.
+                        if planes is None:
+                            alpha_diff += 1
+                            continue
+                        alpha_diff += int(np.count_nonzero(transparent))
+                        codes = (raw[:, :, 0].astype(np.int64) << 16) |                                 (raw[:, :, 1].astype(np.int64) << 8) |                                 raw[:, :, 2].astype(np.int64)
+                        got = recover(codes, uniq, first).ravel()
+                        want = planes[index].ravel().astype(np.int64)
+                        index_diff += int(np.count_nonzero(got != want))
+                        # the colour of the picture of the pack against
+                        # the palette the picture was baked with: the
+                        # picture of the pack holds the colour of every
+                        # value of the picture.
+                        mine = raw[:, :, :3].reshape(-1, 3)
+                        colour_diff += int(np.count_nonzero(np.any(mine != pal[want], axis=1)))
+                        # the picture of 1994: the colour of the value of
+                        # the picture under the palette of the background.
+                        # The tool of the palette moves the slots that
+                        # share their colour, and the picture of the pack
+                        # holds the colour of the moved slot there: the
+                        # picture of the pack is the picture of 1994
+                        # everywhere but in the moved slots.
+                        if background_palette is not None:
+                            true_colours = background_palette[want]
+                            picture_diff += int(np.count_nonzero(np.any(mine != true_colours, axis=1)))
+                    elif in_page:
                         # the pack holds the delta of the frame: the values
                         # the program of the frame writes and the mask of
                         # the pixels it writes.
@@ -688,6 +763,7 @@ def main(argv=None):
                 entry["pack_alpha_diff"] = alpha_diff
                 entry["pack_colour_diff"] = colour_diff
                 entry["pack_index_diff"] = index_diff
+                entry["pack_picture_diff"] = picture_diff
 
         report.append(entry)
 
@@ -730,6 +806,19 @@ def main(argv=None):
             print("  alpha %-16s %d pixels differ" % (entry["member"], entry["pack_alpha_diff"]))
         for entry in colour_bad[:10]:
             print("  colour %-16s %d pixels differ" % (entry["member"], entry["pack_colour_diff"]))
+
+        # The picture of the pack of a movie that is drawn over a
+        # background is the picture of 1994 everywhere but in the slots of
+        # the palette that the tool of the palette had to move (the slots
+        # that share their colour with another slot that the movie uses).
+        # The picture of the game is the same all the same: the runtime
+        # finds the index of every pixel of the picture of the pack, and
+        # the page holds the value of 1994.
+        picture_bad = [e for e in with_palette if e.get("pack_picture_diff")]
+        if picture_bad:
+            print("the picture of the pack is not the picture of 1994 in %d members:" % len(picture_bad))
+            for entry in picture_bad[:10]:
+                print("  picture %-16s %d pixels differ" % (entry["member"], entry["pack_picture_diff"]))
 
     if args.json:
         with open(args.json, "w") as handle:

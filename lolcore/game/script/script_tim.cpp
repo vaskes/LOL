@@ -729,6 +729,12 @@ int TIMInterpreter::initAnimStruct(int index, const char *filename, int x, int y
 				if (_drawPage2)
 					_screen->checkedPageUpdate(8, 4);
 				_screen->updateScreen();
+
+				// The background of the full screen is there: the movie is
+				// drawn over it, and the pack holds the whole frame of the
+				// screen for it (the background with the frame of the movie
+				// over it).
+				wsa->setComposite(true);
 			}
 
 			wsa->displayFrame(0, 0, x, y, 0, nullptr, nullptr);
