@@ -388,12 +388,13 @@ def main(argv=None):
     # NNN).
     palettes = {}
     for name in sorted(os.listdir(args.palette_dir)):
-        if not name.startswith("pal."):
-            continue
         path = os.path.join(args.palette_dir, name)
         if not os.path.isfile(path) or os.path.getsize(path) != 768:
             continue
-        key = "pub%s" % name[4:]
+        # The dumps of the host are named pal.NNN and their key is pubNNN;
+        # the palettes of the scenes of the game are named after the scene
+        # and their key is the name of the file.
+        key = "pub%s" % name[4:] if name.startswith("pal.") else name
         data, colors = read_palette(path)
         palettes[key] = {"sha256": sha256_bytes(data), "colors": colors, "path": path}
 

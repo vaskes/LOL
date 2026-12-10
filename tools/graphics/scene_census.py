@@ -1,0 +1,451 @@
+#!/usr/bin/env python3
+"""The census of the scenes of the game: the palette of every scene of the
+game and the key of the palette of every member of the pack.
+
+The pack of the true colour holds a picture of every frame of every member
+of the game, and the colour of a pixel of the picture is the colour of the
+entry of the palette of the scene the member was drawn in.  The runtime
+turns the colour back into the index of the palette of the screen, and the
+index is what the page of 1994 holds.  So the palette that a picture is
+baked with has to be the palette of the scene: the colours of the file on
+the disk are the colours of the game, and the baking does not change the
+game (the index of a colour is the index of the same colour of the scene).
+
+The census of the draws (docs/port/census) measures the palette of the
+screen at the moment of every draw of a member, and it is the truth.  It
+has seen the scenes of the intro and of the level 1 only: the game has many
+scenes (the cinematics of the history, the levels of the world), and a run
+that walks them all is a work of its own.  A member that the census has
+seen drawn during a fade is measured under the palette of the fade, and the
+palette of a fade is a black screen: the measurement alone can neither fill
+the pack nor be trusted as the palette of a scene.
+
+This tool derives the scenes of the game from the data of the game itself:
+
+  * a scene of a cutscene is its background: the script loads a bitmap (a
+    CPS) and plays the movies over it.  The file of the background carries
+    the palette of the screen at the moment it was drawn (the header of the
+    file, 768 bytes), and that is the palette of the scene;
+  * a scene of a level is the graphics of the level: the script of the
+    level (LEVELn.INI) names them, and the palette of the level is in the
+    .VCN of the graphics (the table of the colours of the level, the
+    fourth table of the file), or in the .PAL file that the script names;
+  * a member that carries a palette of its own (a movie with the flag of
+    the palette in its header) keeps it: the runtime loads it into the
+    palette of the screen when the movie is played (wsamovie.cpp), and the
+    colours of such a member do not depend on the scene.
+
+Usage:
+    python3 tools/graphics/scene_census.py --asm <dir of the listings> \\
+        --tim port/data/tim.json --pak-dir game/_iso/DATA \\
+        --extra-pak-dir game/_iso/DATA/ENG \\
+        --graphics-index port/data/graphics-index.json \\
+        --maps port/data/maps.json --manifest game/graphics/png/manifest.tsv \\
+        --out <dir of the census>
+"""
+
+import argparse
+import base64
+import collections
+import json
+import os
+import re
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+from build_pack_colours import member_own_palette  # noqa: E402
+from pak_indexer import build_index, merge_layer, ordered_paks  # noqa: E402
+from tim_blocks import load_blocks  # noqa: E402
+
+# The call of a listing: the address, the name of the call and its arguments.
+CALL_RE = re.compile(r"^([0-9A-F]{4}):.*?;\s*(olol_\w+)\((.*)\)\s*\[the id")
+# A string of the arguments: the name of a member of the game.
+STRING_RE = re.compile('"b\'(.*?)\'(?=[,")])')
+
+# The tables of the .VCN of a level: the length of the table of the shifts,
+# the table of the shifts, the table of the colours of the level (128
+# bytes), the palette of the level (384 bytes).
+# The runtime, LoLEngine::loadLevelGraphics (game/engine/scene_lol.cpp).
+VCN_SHIFT = 2
+VCN_COLOURS = 128
+VCN_PALETTE = 384
+
+
+def parse_calls(path):
+    """The calls of a listing of a script, in the order of the addresses."""
+    calls = []
+    with open(path, errors="replace") as handle:
+        for line in handle:
+            match = CALL_RE.match(line)
+            if not match:
+                continue
+            strings = STRING_RE.findall(match.group(3))
+            calls.append({
+                "address": int(match.group(1), 16),
+                "call": match.group(2),
+                "strings": strings,
+            })
+    return calls
+
+
+def expand6(palette):
+    """The 6 bit palette of a file of the game as the 8 bit palette of the
+    host: the expansion of the port is (v * 0xFF) / 0x3F (the palette of the
+    screen, Screen::setScreenPalette)."""
+    return bytes((v * 255) // 63 for v in palette)
+
+
+def is_degenerate(palette):
+    """The palette of a fade: the screen is black."""
+    if not palette:
+        return True
+    return not any(palette)
+
+
+def dumps_of(census, key):
+    """The palette that the census has measured under the key."""
+    if not census or not key.startswith("pub"):
+        return None
+    path = os.path.join(census, "palettes", "pal." + key[3:])
+    if not os.path.exists(path):
+        return None
+    return open(path, "rb").read()
+
+
+def palette_of_index(graphics_index, member):
+    """The palette of a member of the game that the data of the port holds
+    (the palettes of the files of the game that are not pictures: the .PAL
+    and the .COL files)."""
+    palettes = graphics_index.get("palettes", {})
+    if member in palettes:
+        return base64.b64decode(palettes[member])
+    return None
+
+
+def palette_of_vcn(maps, name):
+    """The palette of a level: the fourth table of the .VCN of the level."""
+    entry = maps.get("maps", {}).get(name + ".VCN")
+    if not entry:
+        return None
+    data = bytes.fromhex(entry["data"])
+    if len(data) < VCN_SHIFT:
+        return None
+    length = data[0] | (data[1] << 8)
+    offset = VCN_SHIFT + length + VCN_COLOURS
+    palette = data[offset:offset + VCN_PALETTE]
+    if len(palette) != VCN_PALETTE:
+        return None
+    # The palette of the level is the lower half of the palette of the
+    # screen: the upper half is the half of the scene that the level does
+    # not use.
+    return expand6(palette) + bytes(768 - VCN_PALETTE)
+
+
+def read_corpus(pak_dir, extra_pak_dirs):
+    """The members of the PAK corpus: the name and the bytes of every copy."""
+    index = build_index(pak_dir)
+    layer_prefixes = []
+    for extra in extra_pak_dirs:
+        merge_layer(index, extra)
+        layer_prefixes.append(os.path.basename(os.path.normpath(extra)).upper() + "/")
+    corpus = {}
+    for pak in ordered_paks(index, layer_prefixes):
+        info = index["pak_files"][pak]
+        path = info.get("path") or os.path.join(pak_dir, pak)
+        with open(path, "rb") as handle:
+            for entry in info["entries"]:
+                name = entry["name"].upper()
+                if not (name.endswith(".SHP") or name.endswith(".WSA")
+                        or name.endswith(".CPS")):
+                    continue
+                handle.seek(entry["offset"])
+                corpus.setdefault(name, []).append((pak, handle.read(entry["size"])))
+    return corpus
+
+
+def level_of_listing(name):
+    """The level of a listing: the name of the script names it."""
+    match = re.match(r"^LEVEL(\d+)\.", name)
+    if not match:
+        return None
+    return int(match.group(1))
+
+
+def graphics_of_level(asm_dir, level):
+    """The graphics of a level: the script LEVELn.INI names them."""
+    path = os.path.join(asm_dir, "LEVEL%d.INI.asm" % level)
+    if not os.path.exists(path):
+        return None, None
+    for call in parse_calls(path):
+        if call["call"] != "olol_loadLevelGraphics" or not call["strings"]:
+            continue
+        names = call["strings"]
+        return names[0].upper(), (names[1].upper() if len(names) > 1 else None)
+    return None, None
+
+
+def scenes_of_listing(path, level_graphics):
+    """The scenes of a script: the level it plays and the background of
+    every cutscene, and the members of the game that belong to them."""
+    level, level_palette = level_graphics
+    background = None
+    scenes = []
+    for call in parse_calls(path):
+        name = call["call"]
+        strings = call["strings"]
+        if name == "olol_loadLevelGraphics":
+            if strings:
+                level = strings[0].upper()
+            level_palette = strings[1].upper() if len(strings) > 1 else None
+            background = None
+        elif name == "olol_loadBitmap":
+            if strings:
+                background = strings[0].upper()
+        elif name in ("olol_loadLevelShapes", "olol_loadMonsterShapes",
+                      "olol_loadDoorShapes"):
+            if strings:
+                scenes.append({"member": strings[0].upper(),
+                               "scene": ("level", level, level_palette),
+                               "script": os.path.basename(path)})
+        elif name == "olol_initAnimStruct":
+            if strings:
+                scenes.append({
+                    "member": strings[0].upper() + ".WSA",
+                    "scene": ("background", background, None) if background
+                    else ("level", level, level_palette),
+                    "script": os.path.basename(path)})
+    return scenes
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    parser.add_argument("--asm", required=True,
+                        help="the directory of the listings of the scripts")
+    parser.add_argument("--tim", default="port/data/tim.json",
+                        help="the data of the cinematics")
+    parser.add_argument("--pak-dir", default="game/_iso/DATA")
+    parser.add_argument("--extra-pak-dir", action="append", default=[])
+    parser.add_argument("--graphics-index", default="port/data/graphics-index.json")
+    parser.add_argument("--maps", default="port/data/maps.json")
+    parser.add_argument("--manifest", default="game/graphics/png/manifest.tsv")
+    parser.add_argument("--census", default=None,
+                        help="the census of the draws (the measured keys)")
+    parser.add_argument("--out", required=True)
+    args = parser.parse_args(argv)
+
+    graphics_index = json.load(open(args.graphics_index))
+    maps = json.load(open(args.maps))
+    corpus = read_corpus(args.pak_dir, args.extra_pak_dir)
+
+    # The palette of the members of the corpus that carry one: the movie
+    # with the flag of the palette and the background of a cutscene (the
+    # palette of the screen at the moment it was drawn).
+    own_palette = {}
+    for name, copies in corpus.items():
+        for _pak, raw in copies:
+            palette = member_own_palette(raw)
+            if palette is not None:
+                own_palette.setdefault(name, palette)
+                break
+
+    # The members of the pack: the name and the container it is in.
+    members = {}
+    with open(args.manifest) as handle:
+        handle.readline()
+        for line in handle:
+            row = line.rstrip("\n").split("\t")
+            members.setdefault(row[1].upper(), row[0])
+
+    # The scenes of the cinematics: the blocks of the data of the
+    # cinematics name the movie and the background it is played over.
+    scenes = []
+    if args.tim and os.path.exists(args.tim):
+        for name, block in load_blocks(args.tim).items():
+            background = (block.get("cps") or "").upper()
+            scenes.append({
+                "member": name.upper(),
+                "scene": ("background", background, None) if background
+                else ("level", None, None),
+                "script": block.get("tim", "")})
+
+    # The scenes of the scripts of the levels.
+    levels = {}
+    for name in sorted(os.listdir(args.asm)):
+        if not name.endswith(".asm"):
+            continue
+        level = level_of_listing(name)
+        level_graphics = graphics_of_level(args.asm, level) if level else (None, None)
+        if level and level_graphics[0]:
+            levels[level] = level_graphics
+        for scene in scenes_of_listing(os.path.join(args.asm, name), level_graphics):
+            scenes.append(scene)
+
+    # The key of the palette of every scene.
+    keys = {}
+    palette_of = {}
+    members_of_scene = {}
+
+    def key_of_scene(scene):
+        kind, name, override = scene
+        if not name:
+            return None, None
+        if kind == "background":
+            palette = own_palette.get(name)
+            if palette is None:
+                return None, None
+            return "scn." + name, palette
+        if override:
+            palette = palette_of_index(graphics_index, override)
+            if palette is not None:
+                return ("scn." + override,
+                        expand6(palette[:VCN_PALETTE]) + bytes(768 - VCN_PALETTE))
+        palette = palette_of_vcn(maps, name)
+        if palette is None:
+            return None, None
+        return "scn." + name, palette
+
+    for scene in scenes:
+        key, palette = key_of_scene(scene["scene"])
+        if key is None:
+            continue
+        keys.setdefault(key, palette)
+        palette_of.setdefault(scene["member"], key)
+        members_of_scene.setdefault(key, set()).add(scene["member"])
+
+    # The scenery of a level is the shape of the graphics of the level: the
+    # engine loads it when the level starts (the table of the shapes of the
+    # levels, staticres_lol.cpp), and the script of the level names it only
+    # when it loads it itself.
+    for level in sorted(levels):
+        name, override = levels[level]
+        member = name + ".SHP"
+        if member not in members:
+            continue
+        key, palette = key_of_scene(("level", name, override))
+        if key is None:
+            continue
+        keys.setdefault(key, palette)
+        palette_of.setdefault(member, key)
+        members_of_scene.setdefault(key, set()).add(member)
+
+    # The backgrounds of the game are scenes of their own.
+    for member in members:
+        if member in palette_of:
+            continue
+        if member.endswith(".CPS") and member in own_palette:
+            key = "scn." + member
+            keys.setdefault(key, own_palette[member])
+            palette_of[member] = key
+            members_of_scene.setdefault(key, set()).add(member)
+
+    # The measured keys of the census of the draws: the truth, where the
+    # census has seen the member drawn.  A member that the census never
+    # saw drawn keeps the fallback key of the census, and the scene of the
+    # script is better than the fallback.
+    measured = {}
+    fallback = {}
+    draws_of = {}
+    if args.census:
+        path = os.path.join(args.census, "members.tsv")
+        if os.path.exists(path):
+            with open(path) as handle:
+                head = handle.readline().rstrip("\n").split("\t")
+                index = {name: i for i, name in enumerate(head)}
+                for line in handle:
+                    row = line.rstrip("\n").split("\t")
+                    draws = int(row[index["draws"]]) if "draws" in index else 0
+                    draws_of[row[index["member"]].upper()] = draws
+        path = os.path.join(args.census, "palette-keys.tsv")
+        if os.path.exists(path):
+            with open(path) as handle:
+                handle.readline()
+                for line in handle:
+                    row = line.rstrip("\n").split("\t")
+                    if len(row) < 2 or not row[0]:
+                        continue
+                    member = row[0].upper()
+                    if draws_of.get(member, 0) > 0:
+                        measured[member] = row[1]
+                    else:
+                        fallback[member] = row[1]
+
+    os.makedirs(args.out, exist_ok=True)
+    palettes_dir = os.path.join(args.out, "palettes")
+    os.makedirs(palettes_dir, exist_ok=True)
+
+    default_key = "pub568"
+    if fallback:
+        counts = collections.Counter(fallback.values())
+        default_key = counts.most_common(1)[0][0]
+
+    # The key of every member: the palette of their own, then the scene of
+    # the member, then the measurement of the census (when it is not the
+    # palette of a fade), then the fallback of the census.
+    rows = []
+    stats = {"measured": 0, "scene": 0, "fallback": 0, "own": 0}
+    for member in sorted(members):
+        key = None
+        if member in own_palette and member.endswith(".WSA"):
+            key = "own"
+            stats["own"] += 1
+        elif member in palette_of:
+            key = palette_of[member]
+            stats["scene"] += 1
+        if key is None or (key != "own" and is_degenerate(keys.get(key))):
+            measured_key = measured.get(member)
+            if measured_key == "own":
+                key = "own"
+            elif measured_key and not is_degenerate(dumps_of(args.census, measured_key)):
+                if key is None:
+                    key = measured_key
+                    stats["measured"] += 1
+            elif key is None and member in fallback:
+                key = fallback[member]
+                stats["fallback"] += 1
+        if not key:
+            key = default_key
+        rows.append((member, key))
+
+    with open(os.path.join(args.out, "palette-keys.tsv"), "w") as handle:
+        handle.write("member\tkey\n")
+        for member, key in rows:
+            handle.write("%s\t%s\n" % (member, key))
+
+    for key, palette in sorted(keys.items()):
+        with open(os.path.join(palettes_dir, key), "wb") as handle:
+            handle.write(palette)
+
+    with open(os.path.join(args.out, "scenes.tsv"), "w") as handle:
+        handle.write("scene\tkey\tmembers\n")
+        for key in sorted(members_of_scene):
+            handle.write("%s\t%s\t%d\n" % (key, key, len(members_of_scene[key])))
+
+    # The check of the scenes against the measurement: the palette of the
+    # scene of a member that the census has seen drawn is the palette that
+    # the census has measured.
+    check = {"same": 0, "other": 0, "none": 0}
+    for member, key in rows:
+        if not member in measured or not member in palette_of:
+            continue
+        measured_palette = dumps_of(args.census, measured[member])
+        scene_palette = keys.get(palette_of[member])
+        if measured_palette is None or scene_palette is None:
+            check["none"] += 1
+        elif measured_palette[:384] == scene_palette[:384]:
+            check["same"] += 1
+        else:
+            check["other"] += 1
+
+    print("the scenes: %d keys of the palettes" % len(keys))
+    print("the members of the pack: %d" % len(members))
+    print("  the palette of their own: %d" % stats["own"])
+    print("  the census measured: %d" % stats["measured"])
+    print("  the scene of the script: %d" % stats["scene"])
+    print("  the fallback of the census: %d" % stats["fallback"])
+    print("the check of the scenes against the measurement: %s" % check)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
