@@ -29,39 +29,33 @@ if [ ! -d "$DIR" ]; then
 	exit 1
 fi
 
-DELAY=$(python3 - "$DIR/meta.json" <<'PYEOF'
-import json
-import sys
+# The delay between the frames (the meta.json of the movie).
+DELAY=$(python3 -c 'import json,sys
 try:
     meta = json.load(open(sys.argv[1]))
 except Exception:
     print("")
-    raise SystemExit(0)
-print(meta.get("frame_delay_ms") or "")
-PYEOF
-)
+    sys.exit(0)
+print(meta.get("frame_delay_ms") or "")' "$DIR/meta.json")
 
-SOUND=$(python3 - "$ROOT/game/graphics/wsa/$MEMBER.json" <<'PYEOF'
-import json
-import os
-import sys
+# The sound of the movie (the metadata of the movie and the tree of the
+# sound).
+SOUND=$(python3 -c 'import json,os,sys
 path = sys.argv[1]
+root = sys.argv[2]
 if not os.path.exists(path):
     print("")
-    raise SystemExit(0)
+    sys.exit(0)
 try:
     meta = json.load(open(path))
 except Exception:
     print("")
-    raise SystemExit(0)
+    sys.exit(0)
 for sound in meta.get("sounds", []):
     name = sound.get("file") or ""
-    if name and os.path.exists(os.path.join(sys.argv[2], name)):
+    if name and os.path.exists(os.path.join(root, name)):
         print(name)
-        break
-PYEOF
-"$ROOT" "$ROOT/game/audio/wav"
-)
+        break' "$ROOT/game/graphics/wsa/$MEMBER.json" "$ROOT/game/audio/wav")
 
 if [ -z "$DELAY" ]; then
 	DELAY=160
@@ -75,10 +69,14 @@ if ! command -v ffmpeg >/dev/null 2>&1; then
 fi
 
 FPS=$(python3 -c "print(1000.0 / $DELAY)")
-ARGS=(-y -framerate "$FPS" -i "$DIR/frame_%03d.png")
 if [ -n "$SOUND" ] && [ -f "$ROOT/game/audio/wav/$SOUND" ]; then
-	ARGS=(-y -framerate "$FPS" -i "$DIR/frame_%03d.png" -i "$ROOT/game/audio/wav/$SOUND" -shortest)
+	echo "bake_animation.sh: $MEMBER, $FPS fps, the sound: $SOUND"
+	ffmpeg -y -framerate "$FPS" -i "$DIR/frame_%03d.png" \
+		-i "$ROOT/game/audio/wav/$SOUND" -shortest \
+		-pix_fmt yuv420p -vf "scale=640:400:flags=neighbor" "$OUT"
+else
+	echo "bake_animation.sh: $MEMBER, $FPS fps, no sound"
+	ffmpeg -y -framerate "$FPS" -i "$DIR/frame_%03d.png" \
+		-pix_fmt yuv420p -vf "scale=640:400:flags=neighbor" "$OUT"
 fi
-echo "bake_animation.sh: $MEMBER, $FPS fps, the sound: ${SOUND:-none}"
-ffmpeg "${ARGS[@]}" -pix_fmt yuv420p -vf "scale=640:400:flags=neighbor" "$OUT"
 echo "bake_animation.sh: the video: $OUT"
