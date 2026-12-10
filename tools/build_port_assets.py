@@ -94,22 +94,52 @@ STEPS = [
         "assets": ["{data}/tim.json"],
     },
     {
-        "name": "the pack of the colours (W9)",
-        "tool": "tools/graphics/build_pack_colours.py",
-        "args": ["--pak-dir", "{iso}", "--extra-pak-dir", "{extra}",
-                 "--keys", "{keys}", "--palette-dir", "{palettes}",
-                 "--tim", "{data}/tim.json",
-                 "--out", "{pack}", "--palettes-out", "{data}/pack-palettes.json"],
-        "assets": ["{data}/pack-palettes.json"],
-        "trees": ["{pack}"],
-    },
-    {
         "name": "the index of the graphics (W9)",
         "tool": "tools/graphics/build_port_data.py",
         "args": ["--pak-dir", "{iso}", "--layer-dir", "{layer}",
                  "--tim", "{data}/tim.json",
                  "--out", "{data}/graphics-index.json"],
         "assets": ["{data}/graphics-index.json"],
+    },
+    {
+        "name": "the maps of the levels (W18)",
+        "tool": "tools/build_port_maps.py",
+        "args": ["--pak-dir", "{iso}", "--out", "{data}/maps.json"],
+        "assets": ["{data}/maps.json"],
+    },
+    {
+        # The listings of the scripts: the census of the scenes reads them
+        # (the scripts of the game name the background of every scene and
+        # the movie that plays over it).
+        "name": "the listings of the scripts (W42.2)",
+        "tool": "tools/script_disasm.py",
+        "args": ["--repo", ".", "--script", "", "--out", "{census}/asm"],
+    },
+    {
+        # The census of the scenes: the palette of every scene of the game
+        # and the key of the palette of every member of the pack.  It runs
+        # before the pack is baked: the pack is baked with the keys of the
+        # scenes and with the palettes of them.
+        "name": "the census of the scenes (W42.2)",
+        "tool": "tools/graphics/scene_census.py",
+        "args": ["--asm", "{census}/asm", "--tim", "{data}/tim.json",
+                 "--pak-dir", "{iso}", "--extra-pak-dir", "{extra}",
+                 "--graphics-index", "{data}/graphics-index.json",
+                 "--maps", "{data}/maps.json",
+                 "--manifest", "{pack}/manifest.tsv",
+                 "--census", "{census}", "--palette-out", "{census}/palettes",
+                 "--out", "{census}/scenes"],
+    },
+    {
+        "name": "the pack of the colours (W9)",
+        "tool": "tools/graphics/build_pack_colours.py",
+        "args": ["--pak-dir", "{iso}", "--extra-pak-dir", "{extra}",
+                 "--keys", "{census}/scenes/palette-keys.tsv",
+                 "--palette-dir", "{census}/palettes",
+                 "--tim", "{data}/tim.json",
+                 "--out", "{pack}", "--palettes-out", "{data}/pack-palettes.json"],
+        "assets": ["{data}/pack-palettes.json"],
+        "trees": ["{pack}"],
     },
     {
         "name": "the fonts of the game (W12)",
@@ -137,12 +167,6 @@ STEPS = [
         "tool": "tools/build_port_wll.py",
         "args": ["--pak-dir", "{iso}", "--out", "{data}/walls.json"],
         "assets": ["{data}/walls.json"],
-    },
-    {
-        "name": "the maps of the levels (W18)",
-        "tool": "tools/build_port_maps.py",
-        "args": ["--pak-dir", "{iso}", "--out", "{data}/maps.json"],
-        "assets": ["{data}/maps.json"],
     },
     {
         "name": "the transparency of the levels (W19)",
@@ -552,6 +576,9 @@ def main(argv=None):
                         help="the file of the keys of the palettes")
     parser.add_argument("--palette-dir", default="docs/port/census/palettes",
                         help="the directory of the palettes")
+    parser.add_argument("--census-dir", default="docs/port/census",
+                        help="the directory of the census of the draws (the "
+                             "census of the scenes is written in it)")
     parser.add_argument("--data-dir", default="port/data",
                         help="the directory of the data of the port")
     parser.add_argument("--pack-dir", default="game/graphics/png",
@@ -606,6 +633,7 @@ def main(argv=None):
                 "extra": args.extra_pak_dir,
                 "keys": args.keys,
                 "palettes": args.palette_dir,
+                "census": args.census_dir,
                 "data": os.path.join(work, "data"),
                 "pack": os.path.join(work, "png"),
             }
@@ -622,6 +650,7 @@ def main(argv=None):
                 "extra": args.extra_pak_dir,
                 "keys": args.keys,
                 "palettes": args.palette_dir,
+                "census": args.census_dir,
                 "data": os.path.join(work, "data"),
                 "pack": os.path.join(work, "png"),
             }
@@ -633,6 +662,7 @@ def main(argv=None):
                 "extra": args.extra_pak_dir,
                 "keys": args.keys,
                 "palettes": args.palette_dir,
+                "census": args.census_dir,
                 "data": args.data_dir,
                 "pack": args.pack_dir,
             }

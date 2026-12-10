@@ -72,6 +72,27 @@ VCN_COLOURS = 128
 VCN_PALETTE = 384
 
 
+def args_of(text):
+    """The arguments of a call: the strings are taken out, the rest are
+    the values of the stack, in the order of the engine."""
+    clean = STRING_RE.sub(" ", text)
+    out = []
+    for token in clean.split(","):
+        token = token.strip()
+        if token:
+            out.append(token)
+    return out
+
+
+def number_of(token):
+    """The number of an argument of a call: the question mark is a value
+    the listing of the script does not know."""
+    try:
+        return int(token)
+    except (TypeError, ValueError):
+        return None
+
+
 def parse_calls(path):
     """The calls of a listing of a script, in the order of the addresses."""
     calls = []
@@ -85,6 +106,7 @@ def parse_calls(path):
                 "address": int(match.group(1), 16),
                 "call": match.group(2),
                 "strings": strings,
+                "args": args_of(match.group(3)),
             })
     return calls
 
@@ -187,10 +209,13 @@ def graphics_of_level(asm_dir, level):
 
 def scenes_of_listing(path, level_graphics):
     """The scenes of a script: the level it plays and the background of
-    every cutscene, and the members of the game that belong to them."""
+    every cutscene, and the members of the game that belong to them.
+    The animations of the script are collected as well: the movie, the
+    place of it and the sounds that play with it."""
     level, level_palette = level_graphics
     background = None
     scenes = []
+    animations = []
     for call in parse_calls(path):
         name = call["call"]
         strings = call["strings"]
@@ -202,6 +227,20 @@ def scenes_of_listing(path, level_graphics):
         elif name == "olol_loadBitmap":
             if strings:
                 background = strings[0].upper()
+        elif name == "olol_setupBackgroundAnimationPart":
+            # the parts of an animation: the sound of a part of it
+            index = number_of(call["args"][0]) if call["args"] else None
+            sfx = number_of(call["args"][8]) if len(call["args"]) > 8 else None
+            frame = number_of(call["args"][9]) if len(call["args"]) > 9 else None
+            for animation in animations:
+                if animation["index"] == index:
+                    if sfx is not None and sfx >= 0:
+                        animation["parts"].append((sfx, frame))
+                    break
+        elif name == "olol_playSoundEffect":
+            track = number_of(call["args"][0]) if call["args"] else None
+            if track is not None and animations:
+                animations[-1]["tracks"].append(track)
         elif name in ("olol_loadLevelShapes", "olol_loadMonsterShapes",
                       "olol_loadDoorShapes"):
             if strings:
@@ -215,7 +254,42 @@ def scenes_of_listing(path, level_graphics):
                     "scene": ("background", background, None) if background
                     else ("level", level, level_palette),
                     "script": os.path.basename(path)})
-    return scenes
+                animations.append(animation_of(call, background, level,
+                                               level_palette, path))
+    return scenes, animations
+
+
+def animation_of(call, background, level, level_palette, path):
+    """The animation of a call of the engine: the movie, the index of the
+    animation, the place of it on the screen, the number of the ticks
+    between the frames of it and the sounds that play with it.
+
+    The call of the engine (olol_initAnimStruct) names the movie (the
+    first argument is the name of the file), the index of the animation,
+    the place of it on the screen and the time between the frames of it.
+    The parts of the animation (olol_setupBackgroundAnimationPart) name
+    the sound of a part and the frame the sound plays at; the sounds the
+    script plays (olol_playSoundEffect) belong to the animation of the
+    moment.
+    """
+    args = call["args"]
+
+    def number(index):
+        return number_of(args[index]) if len(args) > index else None
+
+    return {
+        "member": call["strings"][0].upper() + ".WSA",
+        "index": number(1),
+        "x": number(2),
+        "y": number(3),
+        "delay": number(4),
+        "background": background,
+        "scene": ("background", background, None) if background
+        else ("level", level, level_palette),
+        "script": os.path.basename(path),
+        "tracks": [],
+        "parts": [],
+    }
 
 
 def main(argv=None):
@@ -232,6 +306,10 @@ def main(argv=None):
     parser.add_argument("--census", default=None,
                         help="the census of the draws (the measured keys)")
     parser.add_argument("--out", required=True)
+    parser.add_argument("--palette-out", default=None,
+                        help="the folder of the palettes of the scenes (the "
+                             "pack is baked with them and with the palettes "
+                             "of the census of the draws)")
     args = parser.parse_args(argv)
 
     graphics_index = json.load(open(args.graphics_index))
@@ -249,17 +327,25 @@ def main(argv=None):
                 own_palette.setdefault(name, palette)
                 break
 
-    # The members of the pack: the name and the container it is in.
+    # The members of the pack: the name and the container it is in.  The
+    # manifest of the pack is the list of them when the pack is made; when
+    # the census runs before the pack is baked (the census of the scenes
+    # runs before it), the corpus of the game is the list of them.
     members = {}
-    with open(args.manifest) as handle:
-        handle.readline()
-        for line in handle:
-            row = line.rstrip("\n").split("\t")
-            members.setdefault(row[1].upper(), row[0])
+    if args.manifest and os.path.exists(args.manifest):
+        with open(args.manifest) as handle:
+            handle.readline()
+            for line in handle:
+                row = line.rstrip("\n").split("\t")
+                members.setdefault(row[1].upper(), row[0])
+    else:
+        for name in corpus:
+            members.setdefault(name, "")
 
     # The scenes of the cinematics: the blocks of the data of the
     # cinematics name the movie and the background it is played over.
     scenes = []
+    animations = []
     if args.tim and os.path.exists(args.tim):
         for name, block in load_blocks(args.tim).items():
             background = (block.get("cps") or "").upper()
@@ -278,8 +364,12 @@ def main(argv=None):
         level_graphics = graphics_of_level(args.asm, level) if level else (None, None)
         if level and level_graphics[0]:
             levels[level] = level_graphics
-        for scene in scenes_of_listing(os.path.join(args.asm, name), level_graphics):
+        found, found_animations = scenes_of_listing(
+            os.path.join(args.asm, name), level_graphics)
+        for scene in found:
             scenes.append(scene)
+        for animation in found_animations:
+            animations.append(animation)
 
     # The key of the palette of every scene.
     keys = {}
@@ -371,7 +461,7 @@ def main(argv=None):
                         fallback[member] = row[1]
 
     os.makedirs(args.out, exist_ok=True)
-    palettes_dir = os.path.join(args.out, "palettes")
+    palettes_dir = args.palette_out or os.path.join(args.out, "palettes")
     os.makedirs(palettes_dir, exist_ok=True)
 
     default_key = "pub568"
@@ -416,6 +506,21 @@ def main(argv=None):
         with open(os.path.join(palettes_dir, key), "wb") as handle:
             handle.write(palette)
 
+    with open(os.path.join(args.out, "animations.tsv"), "w") as handle:
+        handle.write("member\tscript\tanim_index\tx\ty\tdelay_ticks\t"
+                     "background\tpalette_key\ttracks\tparts\n")
+        for animation in animations:
+            key, _palette = key_of_scene(animation["scene"])
+            tracks = ",".join(str(t) for t in animation["tracks"])
+            parts = ",".join("%d:%d" % (sfx, frame if frame is not None else 0)
+                             for sfx, frame in animation["parts"])
+            handle.write("\t".join([
+                animation["member"], animation["script"],
+                str(animation["index"]), str(animation["x"]),
+                str(animation["y"]), str(animation["delay"]),
+                animation["background"] or "", key or "", tracks, parts,
+            ]) + "\n")
+
     with open(os.path.join(args.out, "scenes.tsv"), "w") as handle:
         handle.write("scene\tkey\tmembers\n")
         for key in sorted(members_of_scene):
@@ -438,6 +543,7 @@ def main(argv=None):
             check["other"] += 1
 
     print("the scenes: %d keys of the palettes" % len(keys))
+    print("the animations of the scripts: %d" % len(animations))
     print("the members of the pack: %d" % len(members))
     print("  the palette of their own: %d" % stats["own"])
     print("  the census measured: %d" % stats["measured"])

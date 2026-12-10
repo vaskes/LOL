@@ -22,10 +22,15 @@
 #   7. the census of the draws is measured: the game is played, the palette
 #      under which every figure reaches the screen is written down, and the
 #      keys of the palettes are read out of the log of the run;
-#   8. the assets of the port are baked: the pack of the PNGs (the palette of
+#   8. the assets of the port are baked: the census of the scenes (the
+#      palette of every scene of the game and the key of the palette of
+#      every member of the pack), the pack of the PNGs (the palette of
 #      every figure is baked into its picture) and the tables of the game;
 #   9. the sound of the game is made: the voices, the effects and the music;
-#  10. the manifest of the assets is written again: it lists the tree of the
+#  10. the metadata of the movies is written: the number of the frames of
+#      every movie, the time between them and the sound that plays with
+#      them;
+#  11. the manifest of the assets is written again: it lists the tree of the
 #      sound, which was made after the pack.
 #
 # The renderers of the sound (libADLMIDI, the bank of the General MIDI, MUNT
@@ -162,7 +167,18 @@ else
     echo "the tree of the sound is already there"
 fi
 
-step "10. the manifest of the assets"
+step "10. the metadata of the movies"
+# The metadata of every movie of the pack: the number of the frames of it,
+# the time between the frames and the sound that plays with it.  The sound
+# is made in the step 9, so the tree of the sound is there.
+python3 tools/graphics/wsa_metadata.py --pack game/graphics/png \
+    --census docs/port/census/scenes --asm docs/port/census/scenes/asm \
+    --static port/data/static-data-v2.json \
+    --audio-index game/audio/wav/index.tsv --audio-root game/audio/wav \
+    --out game/graphics/wsa || fail "the metadata of the movies failed"
+echo "the metadata of the movies: $(ls game/graphics/wsa 2>/dev/null | wc -l) files"
+
+step "11. the manifest of the assets"
 # The manifest lists the tree of the sound, and the tree of the sound was
 # made after the pack: the manifest is written again.
 python3 tools/build_port_assets.py --iso-dir game/_iso/DATA --manifest-only \
