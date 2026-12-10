@@ -8,23 +8,37 @@ the colour of an earlier entry is turned into the wrong index, and the
 figure is drawn with the colour of another entry of the palette of the
 screen: the artefact of a black frame around a figure.
 
-This tool checks every pixel of every picture of the pack:
+The pack holds three kinds of pictures, and every kind has its own rule:
 
-  * the transparent pixel of a picture is the pixel of the index 0 of the
-    figure of 1994, and the opaque pixel is every other one;
-  * the colour of the opaque pixel is the colour of the entry of the
-    palette of the member that the figure uses, and
-  * that entry is the FIRST entry of the palette that has the colour.
+  * a member that is decoded off-screen (a picture of its own size): the
+    pack holds the picture of every frame, the transparent pixel of the
+    picture is the pixel of the index 0 of the figure of 1994 (the plot
+    of 1994 skips the run of it), and the opaque pixel is the colour of
+    the entry of the palette of the member;
+
+  * a member that is drawn into the page of the indices: the pack holds
+    the delta of every frame, the pixels the program of the frame does not
+    write are transparent in the picture of the pack, and the pixel the
+    program writes carries the colour of the value of the delta;
+
+  * a movie that is drawn over the background of the full screen (a CPS
+    of the same name): the pack holds the whole frame of the screen, and
+    every pixel of it is written (the index 0 of a picture of the screen
+    is a colour like any other).
+
+The kinds are the kinds of the builder (tools/graphics/build_pack_colours.py):
+the data of the cinematics (port/data/tim.json) tells which movie is drawn
+into the page and which is drawn over a background of the full screen.
 
 Usage:
     python3 tools/graphics/check_pack_palettes.py --pak-dir game/_iso/DATA \\
-        --keys docs/port/census/palette-keys.tsv \\
-        --palette-dir docs/port/census/palettes --pack game/graphics/png \\
-        --palettes port/data/pack-palettes.json
+        --extra-pak-dir game/_iso/DATA/ENG --tim port/data/tim.json \\
+        --pack game/graphics/png --palettes port/data/pack-palettes.json
 """
 
 import argparse
 import base64
+import hashlib
 import json
 import os
 import struct
@@ -33,10 +47,24 @@ import zlib
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from decode_frame4 import decode_frame4  # noqa: E402
-from pak_indexer import build_index, merge_layer  # noqa: E402
+from build_pack_colours import decode_bitmap  # noqa: E402
+from pak_indexer import build_index, merge_layer, ordered_paks  # noqa: E402
 from shp_renderer import apply_color_table, parse_shp, strip_cps_container  # noqa: E402
+from tim_blocks import load_blocks  # noqa: E402
+from wsa_composite import composite_planes, kinds_of, place_of  # noqa: E402
 from wsa_port import WsaMember, looks_like_wsa  # noqa: E402
+
+SCREEN_W = 320
+SCREEN_H = 200
+
+# The kinds of the pictures of the pack.
+PICTURE = "picture"    # the picture of a frame of its own size
+DELTA = "delta"        # the delta of a frame that is laid over the page
+SCREEN = "screen"      # the whole frame of the screen
+
+
+def sha256_bytes(data):
+    return hashlib.sha256(data).hexdigest()
 
 
 def read_png_rgba(path):
@@ -91,16 +119,58 @@ def read_png_rgba(path):
     return width, height, bytes(out)
 
 
-def decode_member(name, raw):
-    """The frames of the member: the indices of 1994 (the colour table of
-    the shape is applied, the way the plot of the shape of 1994 does)."""
-    if name.endswith('.CPS'):
+def background_bytes(block, paks, copies_of):
+    """The bytes of the background of a movie of the first kind.
+
+    The background is the copy of the CPS of the same name that the
+    container of the movie holds; the copy of another container is the
+    fallback (the builder, tools/graphics/build_pack_colours.py).
+    """
+    name = block.get("cps")
+    if not name:
         return None
+    for other_pak, other_raw in copies_of.get(name.upper(), []):
+        if other_pak in paks:
+            return other_raw
+    for other_pak, other_raw in copies_of.get(name.upper(), []):
+        return other_raw
+    return None
+
+
+def expected_frames(name, raw, block, kinds, copies_of, paks):
+    """The frames the pack holds for this member, and the kind of each.
+
+    The frames are the frames of the builder: the pictures of the member
+    of its own size, the deltas of the member that is drawn into the page,
+    or the whole frames of the screen of the movie that is drawn over the
+    background of the full screen.
+    """
+    if name.endswith('.CPS'):
+        bitmap = decode_bitmap(raw)
+        if bitmap is None:
+            return None
+        return [(SCREEN, bitmap[0], bitmap[1], bitmap[2])]
+
     if looks_like_wsa(raw):
         member = WsaMember(raw)
+        block = block or {}
+        if kinds.get(name) == 1 and block.get("cps"):
+            background = background_bytes(block, paks, copies_of)
+            bitmap = decode_bitmap(background) if background else None
+            if bitmap is None:
+                return None
+            place_x, place_y = place_of(block, member.x_add, member.y_add)
+            planes = composite_planes(member, bitmap[2], place_x, place_y)
+            return [(SCREEN, SCREEN_W, SCREEN_H, plane.tobytes())
+                    for plane in planes]
+        if block.get("page"):
+            decoded = member.decode_deltas(with_mask=True)
+            return [(DELTA, member.width, member.height, picture, mask)
+                    for picture, mask in decoded]
         pictures = member.decode()
-        return [(member.width, member.height, pictures[f])
+        return [(PICTURE, member.width, member.height, pictures[f])
                 for f in range(min(member.num_frames, len(pictures)))]
+
     container, _is_cps = strip_cps_container(raw)
     frames = parse_shp(container)
     if frames is None:
@@ -108,105 +178,173 @@ def decode_member(name, raw):
     out = []
     for frame in frames:
         if frame is None:
-            out.append(None)
             continue
         pixels = apply_color_table(frame['pixels'], frame['color_table'])
-        out.append((frame['width'], frame['height'], pixels))
+        out.append((PICTURE, frame['width'], frame['height'], pixels))
     return out
+
+
+def directory_of(name, pak, number):
+    """The directory of the pack that holds the copy of the member."""
+    kind = 'CPS' if name.endswith('.CPS') else ('WSA' if name.endswith('.WSA') else 'SHP')
+    if number == 0:
+        return os.path.join(kind, name)
+    return os.path.join(kind, name, pak.replace('/', '_'))
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.split('\n')[0])
-    parser.add_argument('--pak-dir', required=True)
+    parser.add_argument('--pak-dir', required=True,
+                        help="the directory of the PAK files of the game")
+    parser.add_argument('--extra-pak-dir', action='append', default=[],
+                        help="the layer of the language (the PAK files of it)")
+    parser.add_argument('--tim', required=True,
+                        help="the data of the cinematics (port/data/tim.json)")
+    parser.add_argument('--pack', required=True, help="the pack of the colours")
+    parser.add_argument('--palettes', required=True,
+                        help="the table of the palettes of the pack")
     parser.add_argument('--keys')
     parser.add_argument('--palette-dir')
-    parser.add_argument('--pack', required=True)
-    parser.add_argument('--palettes', required=True)
-    parser.add_argument('--extra-pak-dir', action='append', default=[])
     args = parser.parse_args(argv)
 
     index = build_index(args.pak_dir)
+    layer_prefixes = []
     for extra in args.extra_pak_dir:
         merge_layer(index, extra)
+        layer_prefixes.append(os.path.basename(os.path.normpath(extra)).upper() + '/')
+
+    # The members of the corpus, in the order the engine opens the
+    # containers: the copy of the member that the engine reads is the copy
+    # of the container that is open (the builder).
+    copies_of = {}
+    for pak in ordered_paks(index, layer_prefixes):
+        info = index['pak_files'][pak]
+        path = info.get('path') or os.path.join(args.pak_dir, pak)
+        with open(path, 'rb') as handle:
+            for entry in info['entries']:
+                name = entry['name'].upper()
+                if not (name.endswith('.SHP') or name.endswith('.WSA')
+                        or name.endswith('.CPS')):
+                    continue
+                handle.seek(entry['offset'])
+                copies_of.setdefault(name, []).append((pak, handle.read(entry['size'])))
+
+    corpus = set(copies_of.keys())
+    blocks = load_blocks(args.tim)
+    kinds = kinds_of(args.tim, corpus)
 
     with open(args.palettes) as handle:
         table = json.load(handle)
     palettes = table['palettes']
     members = table['members']
 
-    # the members of the PAK corpus
-    raw_of = {}
-    for pak, info in index['pak_files'].items():
-        for entry in info['entries']:
-            name = entry['name'].upper()
-            if not name.endswith('.SHP') and not name.endswith('.WSA'):
-                continue
-            if name in raw_of:
-                continue
-            path = entry.get('path') or os.path.join(args.pak_dir, pak)
-            with open(path, 'rb') as handle:
-                handle.seek(entry['offset'])
-                raw_of[name] = handle.read(entry['size'])
-
     problems = 0
     checked = 0
-    for name in sorted(raw_of.keys()):
-        key = members.get(name)
-        if key is None:
-            print('PROBLEM %s: the member has no palette in the table' % name)
-            problems += 1
-            continue
-        palette = base64.b64decode(palettes[key])
-        first = {}
-        for i in range(256):
-            color = (palette[i * 3], palette[i * 3 + 1], palette[i * 3 + 2])
-            if color not in first:
-                first[color] = i
-        frames = decode_member(name, raw_of[name])
-        if frames is None:
-            print('PROBLEM %s: the member does not decode' % name)
-            problems += 1
-            continue
-        for frame_no, frame in enumerate(frames):
-            if frame is None:
-                continue
-            width, height, pixels = frame
-            path = os.path.join(args.pack, 'SHP' if name.endswith('.SHP') else 'WSA',
-                               name, 'frame_%03d.png' % frame_no)
-            if not os.path.exists(path):
-                print('PROBLEM %s frame %d: the picture is missing' % (name, frame_no))
+    for name in sorted(copies_of.keys()):
+        block = blocks.get(name)
+        groups = []
+        for pak, raw in copies_of[name]:
+            digest = sha256_bytes(raw)
+            for group in groups:
+                if group['digest'] == digest:
+                    group['paks'].append(pak)
+                    break
+            else:
+                groups.append({'digest': digest, 'paks': [pak], 'raw': raw})
+
+        for number, group in enumerate(groups):
+            pak = group['paks'][0]
+            raw = group['raw']
+            key = members.get('%s@%s' % (name, pak)) or members.get(name)
+            if key is None:
+                print('PROBLEM %s: the member has no palette in the table' % name)
                 problems += 1
                 continue
-            pw, ph, rgba = read_png_rgba(path)
-            if pw != width or ph != height:
-                print('PROBLEM %s frame %d: the size of the picture is not the size of the frame' %
-                      (name, frame_no))
+            palette = base64.b64decode(palettes[key])
+            first = {}
+            for i in range(256):
+                color = (palette[i * 3], palette[i * 3 + 1], palette[i * 3 + 2])
+                if color not in first:
+                    first[color] = i
+
+            frames = expected_frames(name, raw, block, kinds, copies_of,
+                                     group['paks'])
+            if frames is None:
+                print('PROBLEM %s: the member does not decode' % name)
                 problems += 1
                 continue
-            bad_transparent = 0
-            bad_color = 0
-            bad_first = 0
-            for i in range(width * height):
-                idx = pixels[i]
-                alpha = rgba[i * 4 + 3]
-                color = (rgba[i * 4], rgba[i * 4 + 1], rgba[i * 4 + 2])
-                if alpha != 255:
-                    if idx != 0:
-                        bad_transparent += 1
-                    continue
-                if idx == 0:
-                    bad_transparent += 1
-                    continue
-                if palette[idx * 3:idx * 3 + 3] != bytes(color):
-                    bad_color += 1
-                    continue
-                if first[color] != idx:
-                    bad_first += 1
-            checked += 1
-            if bad_transparent or bad_color or bad_first:
-                print('PROBLEM %s frame %d: %d transparent, %d colour, %d first' %
-                      (name, frame_no, bad_transparent, bad_color, bad_first))
+
+            directory = os.path.join(args.pack, directory_of(name, pak, number))
+            if not os.path.isdir(directory):
+                print('PROBLEM %s: the directory %s of the copy is missing' %
+                      (name, directory))
                 problems += 1
+                continue
+            have = sorted(f for f in os.listdir(directory)
+                          if f.startswith('frame_') and f.endswith('.png'))
+            if len(have) != len(frames):
+                print('PROBLEM %s: the copy holds %d pictures, the member has %d frames' %
+                      (name, len(have), len(frames)))
+                problems += 1
+
+            for frame_no, frame in enumerate(frames):
+                mode, width, height, pixels = frame[0], frame[1], frame[2], frame[3]
+                mask = frame[4] if mode == DELTA else None
+                path = os.path.join(directory, 'frame_%03d.png' % frame_no)
+                if not os.path.exists(path):
+                    print('PROBLEM %s frame %d: the picture is missing' % (name, frame_no))
+                    problems += 1
+                    continue
+                pw, ph, rgba = read_png_rgba(path)
+                if pw != width or ph != height:
+                    print('PROBLEM %s frame %d: the size of the picture is not the size of the frame' %
+                          (name, frame_no))
+                    problems += 1
+                    continue
+
+                bad_transparent = 0
+                bad_color = 0
+                bad_first = 0
+                for i in range(width * height):
+                    idx = pixels[i]
+                    alpha = rgba[i * 4 + 3]
+                    color = (rgba[i * 4], rgba[i * 4 + 1], rgba[i * 4 + 2])
+                    if mode == SCREEN:
+                        # every pixel of the picture of the screen is written
+                        if alpha != 255:
+                            bad_transparent += 1
+                            continue
+                    elif mode == DELTA:
+                        # the pixels the program of the frame does not
+                        # write are transparent in the picture of the pack
+                        if mask[i]:
+                            if alpha != 255:
+                                bad_transparent += 1
+                                continue
+                        else:
+                            if alpha == 255:
+                                bad_transparent += 1
+                            continue
+                    else:
+                        # the index 0 of the figure is transparent
+                        if alpha != 255:
+                            if idx != 0:
+                                bad_transparent += 1
+                            continue
+                        if idx == 0:
+                            bad_transparent += 1
+                            continue
+                    if palette[idx * 3:idx * 3 + 3] != bytes(color):
+                        bad_color += 1
+                        continue
+                    if first[color] != idx:
+                        bad_first += 1
+
+                checked += 1
+                if bad_transparent or bad_color or bad_first:
+                    print('PROBLEM %s frame %d: %d transparent, %d colour, %d first' %
+                          (name, frame_no, bad_transparent, bad_color, bad_first))
+                    problems += 1
 
     print('checked %d pictures of the pack, %d problems' % (checked, problems))
     return 1 if problems else 0
