@@ -201,9 +201,20 @@ has_roms() {
 # mark of it) or the folder of the disc that holds DATA/
 has_iso() {
     [ -d "$1" ] || return 1
-    if [ -f "$1/00.TLK" ]; then return 0; fi
-    if [ -d "$1/DATA" ] && [ -f "$1/DATA/00.TLK" ]; then return 0; fi
+    if [ -f "$1/GENERAL.PAK" ] && [ -f "$1/STARTUP.PAK" ] && [ -f "$1/00.TLK" ]; then return 0; fi
+    if [ -d "$1/DATA" ] && [ -f "$1/DATA/GENERAL.PAK" ] && [ -f "$1/DATA/STARTUP.PAK" ] \
+            && [ -f "$1/DATA/00.TLK" ]; then return 0; fi
     return 1
+}
+
+# the copy of the game in the tree is said about when it is not whole: the
+# build cannot use it, and the player has to know why the build went on
+# with another copy
+warn_broken_iso() {
+    [ -d "$1" ] || return 0
+    has_iso "$1" && return 0
+    ls "$1"/*.TLK "$1"/*.PAK "$1"/DATA/*.TLK "$1"/DATA/*.PAK >/dev/null 2>&1 || return 0
+    echo "  the copy of the game in $1 is not whole: the containers of the common layer are not in it"
 }
 
 is_file() {
@@ -319,6 +330,10 @@ elif [ -z "$ISO_VALUE" ]; then
 else
     ISO_STATE="$STATE"
 fi
+
+# the copies of the game in the tree are checked
+warn_broken_iso "$TREE/game/_iso"
+warn_broken_iso "$TREE/game/_iso/DATA"
 
 # the source of ScummVM 2026.4.0
 if resolve "${SCUMMVM_SRC:-}" "${FILE_SCUMMVM_SRC:-}" has_scummvm \

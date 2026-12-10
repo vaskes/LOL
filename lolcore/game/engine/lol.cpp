@@ -1096,9 +1096,18 @@ void LoLEngine::loadItemIconShapes() {
 		delete[] _itemIconShapes;
 	}
 
-	_screen->loadBitmap("ITEMICN.SHP", 3, 3, 0);
+	// The wave W42.4: the number of the shapes is read out of the page of
+	// the member, and a member that is not there is a page of no shapes.
+	// The count is checked here, or the engine reads the memory of the heap
+	// as the count of the shapes and dies on it.
+	if (!_screen->loadBitmap("ITEMICN.SHP", 3, 3, 0))
+		error("the member ITEMICN.SHP is not in the tree: the copy of the game is not whole");
+
 	const uint8 *shp = _screen->getCPagePtr(3);
 	_numItemIconShapes = READ_LE_UINT16(shp);
+	if (_numItemIconShapes <= 0 || _numItemIconShapes > 4096)
+		error("the member ITEMICN.SHP holds no shapes: the copy of the game is not whole");
+
 	_itemIconShapes = new uint8*[_numItemIconShapes];
 	for (int i = 0; i < _numItemIconShapes; i++)
 		_itemIconShapes[i] = _screen->makeShapeCopy(shp, i);
@@ -1106,9 +1115,14 @@ void LoLEngine::loadItemIconShapes() {
 	_screen->setMouseCursor(0, 0, _itemIconShapes[0]);
 
 	if (!_gameShapes) {
-		_screen->loadBitmap("GAMESHP.SHP", 3, 3, 0);
+		if (!_screen->loadBitmap("GAMESHP.SHP", 3, 3, 0))
+			error("the member GAMESHP.SHP is not in the tree: the copy of the game is not whole");
+
 		shp = _screen->getCPagePtr(3);
 		_numGameShapes = READ_LE_UINT16(shp);
+		if (_numGameShapes <= 0 || _numGameShapes > 4096)
+			error("the member GAMESHP.SHP holds no shapes: the copy of the game is not whole");
+
 		_gameShapes = new uint8*[_numGameShapes];
 		for (int i = 0; i < _numGameShapes; i++)
 			_gameShapes[i] = _screen->makeShapeCopy(shp, i);

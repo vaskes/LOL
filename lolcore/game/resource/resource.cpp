@@ -333,6 +333,17 @@ uint8 *Resource::fileData(const lol::Path &file, uint32 *size) {
 		return nullptr;
 
 	uint32 bufferSize = stream->size();
+	// A member of no bytes is not a member: the file of the member is not
+	// there, and a buffer of no bytes would be read as the data of the
+	// member (the wave W42.4: the build of a tree without the game in it
+	// died of a segfault).
+	if (bufferSize == 0) {
+		delete stream;
+		if (size)
+			*size = 0;
+		return nullptr;
+	}
+
 	uint8 *buffer = new uint8[bufferSize];
 	assert(buffer);
 	if (size)

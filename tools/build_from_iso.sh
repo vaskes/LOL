@@ -55,17 +55,51 @@ step() {
 JOBS=${JOBS:-$(nproc 2>/dev/null || echo 4)}
 
 step "1. the copy of the game"
+# The copy of the game is the folder of the disc: the containers of the
+# common layer are in it (GENERAL.PAK, STARTUP.PAK), and the layer of the
+# language is in ENG/.  The folder of the common layer is found by the
+# content of the folder and not by the name of a subfolder: the copy of the
+# common layer has an empty DATA/ in it, and a copy that is put one level
+# too high is a tree without the game in it (the wave W42.4: the build of
+# such a tree died of a segfault).
 if [ -n "$ISO" ]; then
     [ -d "$ISO" ] || fail "no such folder: $ISO"
-    mkdir -p game/_iso
-    if [ -d "$ISO/DATA" ]; then
-        # the folder of the disc (the one that holds DATA/)
-        cp -rn "$ISO"/. game/_iso/ 2>/dev/null || true
+    COMMON=""
+    if [ -f "$ISO/GENERAL.PAK" ] && [ -f "$ISO/STARTUP.PAK" ]; then
+        # the folder of the common layer itself
+        COMMON="$ISO"
+    elif [ -f "$ISO/DATA/GENERAL.PAK" ] && [ -f "$ISO/DATA/STARTUP.PAK" ]; then
+        # the folder of the disc that holds the common layer in DATA/
+        COMMON="$ISO/DATA"
     else
-        # the folder DATA/ of the disc itself
-        cp -rn "$ISO" game/_iso/DATA 2>/dev/null || true
+        fail "the folder $ISO is not the copy of the game: there is no GENERAL.PAK in it"
     fi
-    echo "the copy of the game: $ISO -> game/_iso"
+    mkdir -p game/_iso/DATA
+    cp -rn "$COMMON"/. game/_iso/DATA/ ||
+        fail "the copy of the game failed ($COMMON -> game/_iso/DATA): the disk may be full"
+    if [ "$COMMON" != "$ISO" ]; then
+        # the layers of the languages are next to the common layer in the
+        # folder of the disc
+        for layer in ENG FRE GER SPA ITA; do
+            [ -d "$ISO/$layer" ] || continue
+            mkdir -p "game/_iso/DATA/$layer"
+            cp -rn "$ISO/$layer"/. "game/_iso/DATA/$layer"/ ||
+                fail "the copy of the layer $layer failed"
+        done
+    fi
+    # The copy is checked: every file of the source is in the copy, and it
+    # is the same size.  A copy that is not whole is a tree that cannot be
+    # built, and the failure of the build has to be said here, and not seen
+    # later as a crash of the engine.
+    SRC=$(cd "$COMMON" && find . -type f -printf '%P %s\n' | LC_ALL=C sort)
+    DST=$(cd game/_iso/DATA && find . -type f -printf '%P %s\n' | LC_ALL=C sort)
+    MISSING=$(comm -23 <(printf '%s\n' "$SRC") <(printf '%s\n' "$DST"))
+    if [ -n "$MISSING" ]; then
+        echo "build_from_iso.sh: the copy of the game is not whole:" >&2
+        printf '%s\n' "$MISSING" | head -20 >&2
+        fail "the copy of the game failed ($COMMON -> game/_iso/DATA)"
+    fi
+    echo "the copy of the game: $COMMON -> game/_iso/DATA ($(printf '%s\n' "$DST" | grep -c '') files)"
 fi
 [ -d game/_iso/DATA ] || fail "there is no game/_iso/DATA: the files of the CD image are not in the tree"
 

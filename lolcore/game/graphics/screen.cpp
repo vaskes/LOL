@@ -5921,24 +5921,29 @@ bool Screen::loadBitmapFromPack(const char *filename, int tempPage, int dstPage,
 	return true;
 }
 
-void Screen::loadBitmap(const char *filename, int tempPage, int dstPage, Palette *pal, bool skip) {
+bool Screen::loadBitmap(const char *filename, int tempPage, int dstPage, Palette *pal, bool skip) {
 	// The pack of the PNGs: the bitmap is served out of the pack, and the
 	// file of the original game is not read.
 	if (_trueColour && loadBitmapFromPack(filename, tempPage, dstPage, pal))
-		return;
+		return true;
 
 	// The pack of the PNGs: the member is served out of the pack, and the
 	// file of the original game is not read.  The geometry of the member is
 	// the data of the port.
 	if (_trueColour && buildShapeTableFromIndex(filename, tempPage, dstPage))
-		return;
+		return true;
 
 	uint32 fileSize;
 	uint8 *srcData = _vm->resource()->fileData(filename, &fileSize);
 
 	if (!srcData) {
 		warning("couldn't load bitmap: '%s'", filename);
-		return;
+		// The member is not there: the page is cleared, so that the caller
+		// does not read the data of the member that was there before (the
+		// wave W42.4: the build of a tree without the game in it died of a
+		// segfault).
+		memset(getPagePtr(dstPage), 0, _screenPageSize);
+		return false;
 	}
 
 	if (skip)
@@ -5983,6 +5988,7 @@ void Screen::loadBitmap(const char *filename, int tempPage, int dstPage, Palette
 		srcData -= 4;
 
 	delete[] srcData;
+	return true;
 }
 
 bool Screen::loadPalette(const char *filename, Palette &pal) {

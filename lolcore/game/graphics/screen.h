@@ -1128,7 +1128,17 @@ public:
 	void rectClip(int &x, int &y, int w, int h);
 
 	// misc
-	virtual void loadBitmap(const char *filename, int tempPage, int dstPage, Palette *pal, bool skip=false);
+	/**
+	 * Put the bitmap of a member of the game into a page.
+	 *
+	 * @param filename  the name of the member
+	 * @param tempPage  the page the bitmap is drawn into before it is copied
+	 * @param dstPage   the page of the screen the bitmap is drawn into
+	 * @param pal       the palette of the bitmap
+	 * @param skip      true when the four bytes of the head are to be skipped
+	 * @return true when the member was there
+	 */
+	virtual bool loadBitmap(const char *filename, int tempPage, int dstPage, Palette *pal, bool skip=false);
 
 	/**
 	 * Put the data of a bitmap that is already decoded into a page.
