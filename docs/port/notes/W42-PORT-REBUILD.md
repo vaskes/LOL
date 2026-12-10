@@ -115,7 +115,12 @@ pack into `game/graphics/wsa`:
   (`olol_assignCustomSfx`).  The time of the sound is the time of the
   WAV file of the pack of the sound.
 
-296 movies, 118 sounds.
+296 movies, 118 sounds.  The time between the frames is in the scripts of
+the game (146 movies) or in the engine (the movies of the cinematics: the
+command that opens a movie of a TIM gives it ten ticks, 69 movies).  The
+81 movies that the engine plays by itself (the pictures of the interface,
+the shapes of the levels) have no time in the scripts: their JSON says so
+("delay_source": null).
 
 ## 6. The gates
 
@@ -129,6 +134,12 @@ pack into `game/graphics/wsa`:
 * the criterion of the wave W24: ok;
 * the two paths of the acceptance: 192 000 pixels, 0 differences (the
   two lines about the fades are the property of the pack of 04.12 too);
+* the tree of the operator: the rebuild of the tree with the script of
+  the kit makes the pack of the tree of the port byte for byte (the
+  digest of the manifest of the pack of the two trees is the same one:
+  136f4d690354df2005ba728e5070b3d6fcb75ace339a9629cb0ed23fe3a221bd),
+  and the criterion of the palettes of the pack: 10 550 pictures, 0
+  problems;
 * the pipeline from a clean tree: the pack of the clean tree is the pack
   of the tree, byte for byte.
 

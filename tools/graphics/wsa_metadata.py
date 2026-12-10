@@ -59,6 +59,10 @@ TOOL_NAME = "tools/graphics/wsa_metadata.py"
 # (lolcore/game/engine/kyra_v1.cpp: the tick is a sixtieth of a second).
 TICK_MS = 16
 
+# The delay of the movies of the cinematics: the command of the engine that
+# opens a movie of a TIM gives it ten ticks (TIMInterpreter::cmd_initWSA).
+CINEMATIC_DELAY = 10
+
 # The call of a listing: the address, the name of the call and its
 # arguments.
 CALL_RE = re.compile(r"^([0-9A-F]{4}):.*?;\s*(olol_\w+)\((.*)\)\s*\[the id")
@@ -285,6 +289,7 @@ def scenes_of_census(census):
             if not member:
                 continue
             delay = number_of(value(row, "delay_ticks", ""))
+            source = "the script"
             scene = {
                 "script": value(row, "script"),
                 "background": value(row, "background"),
@@ -292,7 +297,9 @@ def scenes_of_census(census):
                 "x": number_of(value(row, "x", "")),
                 "y": number_of(value(row, "y", "")),
                 "frame_delay_ticks": delay,
-                "duration_ms": (delay * TICK_MS) if delay is not None else None,
+                "frame_delay_ms": None,
+                "duration_ms": None,
+                "delay_source": source,
                 "tracks": [int(t) for t in value(row, "tracks").split(",")
                            if t.strip().isdigit()],
                 "parts": [],
@@ -303,6 +310,27 @@ def scenes_of_census(census):
                 sfx, _, frame = part.partition(":")
                 scene["parts"].append((int(sfx), int(frame or 0)))
             out.setdefault(member, []).append(scene)
+    return out
+
+
+def cinematic_members(tim_path):
+    """The movies of the cinematics: the names of the files of the cinematics.
+
+    The table of the strings of every cinematics names the files of it (the
+    movie of the scene, the voice of the line).  The name of a movie is
+    written with or without the extension of the file."""
+    out = set()
+    try:
+        document = json.load(open(tim_path))
+    except (IOError, OSError, ValueError):
+        return out
+    for tim in (document.get("tim") or {}).values():
+        if not isinstance(tim, dict):
+            continue
+        for name in tim.get("strings") or []:
+            name = str(name).upper()
+            out.add(name)
+            out.add(name + ".WSA")
     return out
 
 
@@ -335,6 +363,8 @@ def main(argv=None):
     parser.add_argument("--static-resource", default="port/data/kyra.dat",
                         help="the static resource of the engine (the table "
                              "of the names of the sounds)")
+    parser.add_argument("--tim", default="port/data/tim.json",
+                        help="the data of the cinematics (the movies of them)")
     parser.add_argument("--audio-index", default="game/audio/wav/index.tsv",
                         help="the index of the sound")
     parser.add_argument("--audio-root", default="game/audio/wav",
@@ -348,6 +378,7 @@ def main(argv=None):
 
     movies = movies_of_pack(args.pack)
     scenes = scenes_of_census(args.census)
+    cinematics = cinematic_members(args.tim)
     sfx_index = sfx_index_of(args.static)
     names = sfx_names(args.asm, sfx_index,
                       sfx_table_of(args.static_resource))
@@ -365,6 +396,33 @@ def main(argv=None):
             if scene["frame_delay_ticks"] is not None:
                 delay = scene["frame_delay_ticks"]
                 break
+        if delay is None and member in cinematics:
+            # a movie of a cinematics: the engine opens it with the delay of
+            # ten ticks
+            delay = CINEMATIC_DELAY
+            the_scenes = the_scenes + [{
+                "script": "the cinematics",
+                "background": "",
+                "palette": "",
+                "x": None,
+                "y": None,
+                "frame_delay_ticks": delay,
+                "frame_delay_ms": delay * TICK_MS,
+                "duration_ms": delay * TICK_MS,
+                "delay_source": "the engine (the cinematics)",
+                "tracks": [],
+                "parts": [],
+            }]
+        for scene in the_scenes:
+            ticks = scene["frame_delay_ticks"]
+            if ticks is None:
+                continue
+            # a delay of zero ticks means that the frame of the moment is
+            # drawn again on the next turn of the loop of the game: a tick
+            ticks = max(ticks, 1)
+            scene["frame_delay_ticks"] = ticks
+            scene["frame_delay_ms"] = ticks * args.tick_ms
+            scene["duration_ms"] = ticks * args.tick_ms
 
         sounds = []
         seen = set()
@@ -401,6 +459,8 @@ def main(argv=None):
             "frame_delay_ticks": delay,
             "duration_ms": (info["frames"] * delay * args.tick_ms)
                            if delay is not None else None,
+            "delay_source": (the_scenes[0]["delay_source"]
+                             if the_scenes else None),
             "scenes": the_scenes,
             "sounds": sounds,
         }
