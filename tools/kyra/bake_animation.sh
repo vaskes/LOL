@@ -3,12 +3,13 @@
 #
 #   bash tools/kyra/bake_animation.sh <MEMBER> [the file of the video]
 #
-# The frames are the full frames of the screen (the tree
-# game/graphics/full): 320x200, the background of the scene with the movie
-# over it.  The time between the frames is the delay of the game (the
-# meta.json of the movie holds it in milliseconds), and the sound of the
-# movie is the WAV of the tree of the sound (the metadata of the movie,
-# game/graphics/wsa/<MEMBER>.json, holds the name of it).
+# The frames are the composite of the scene (the tree of the pack of the
+# PNGs, game/graphics/png/WSA/<MEMBER>@<BACKGROUND>@<x>x<y>): the picture
+# of the background of the scene with the frames of the movie over it.  The
+# time between the frames is the delay of the game (the metadata of the
+# movie, game/graphics/wsa/<MEMBER>.json, holds it in milliseconds), and
+# the sound of the movie is the WAV of the tree of the sound (the metadata
+# of the movie holds the name of it).
 #
 # Without ffmpeg the frames are only listed: the tree of the frames is the
 # delivery, and ffmpeg is not in every machine.
@@ -20,23 +21,29 @@ if [ -z "$MEMBER" ]; then
 	echo "bake_animation.sh: the name of a movie is needed (ACCEPT.WSA)" >&2
 	exit 2
 fi
-OUT=${2:-$ROOT/game/graphics/full/$MEMBER/movie.mp4}
+OUT=${2:-$ROOT/run/$MEMBER.mp4}
 
-DIR=$ROOT/game/graphics/full/$MEMBER
-if [ ! -d "$DIR" ]; then
-	echo "bake_animation.sh: no frames of $MEMBER in $DIR" >&2
-	echo "bake_animation.sh: make them with: bash tools/kyra/run_port.sh frames" >&2
+# The frames of the movie: the composite of the scene in the pack of the
+# PNGs.  A movie that is played over two backgrounds has two composites.
+DIR=$(python3 -c 'import glob,os,sys
+root = os.path.join(sys.argv[1], "WSA")
+name = sys.argv[2]
+found = sorted(glob.glob(os.path.join(root, name + "@*")))
+print(found[0] if found else "")' "$ROOT/game/graphics/png" "$MEMBER")
+if [ -z "$DIR" ] || [ ! -d "$DIR" ]; then
+	echo "bake_animation.sh: no composite of $MEMBER in the pack of the PNGs" >&2
+	echo "bake_animation.sh: make the pack with: bash tools/kyra/run_port.sh pack" >&2
 	exit 1
 fi
 
-# The delay between the frames (the meta.json of the movie).
+# The delay between the frames (the metadata of the movie).
 DELAY=$(python3 -c 'import json,sys
 try:
     meta = json.load(open(sys.argv[1]))
 except Exception:
     print("")
     sys.exit(0)
-print(meta.get("frame_delay_ms") or "")' "$DIR/meta.json")
+print(meta.get("frame_delay_ms") or meta.get("frame_delay") or "")' "$ROOT/game/graphics/wsa/$MEMBER.json")
 
 # The sound of the movie (the metadata of the movie and the tree of the
 # sound).

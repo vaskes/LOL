@@ -47,7 +47,8 @@ import zlib
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from build_pack_colours import decode_bitmap  # noqa: E402
+from build_pack_colours import (crop_plane, decode_bitmap,  # noqa: E402
+                                member_own_palette, picture_size)
 from pak_indexer import build_index, merge_layer, ordered_paks  # noqa: E402
 from shp_renderer import apply_color_table, parse_shp, strip_cps_container  # noqa: E402
 from tim_blocks import load_blocks  # noqa: E402
@@ -119,6 +120,49 @@ def read_png_rgba(path):
     return width, height, bytes(out)
 
 
+def read_scenes(path):
+    # The table of the scenes: the mode of the draw of every movie and the
+    # real size of the picture of every bitmap of the game.
+    #
+    # The table is made by the tool tools/graphics/wsa_backgrounds.py: it
+    # reads the listings of the scripts of the game and tells, for every
+    # animation that is played, the background of the scene it is played
+    # over and the place of the animation on the screen.
+    #
+    # The flags of the draw of the script say how the movie is drawn: the
+    # movie that is drawn into the page of the indices is a movie whose
+    # deltas are laid over the picture of the page, and the pack holds the
+    # deltas of its frames.
+    page_of = {}
+    sizes = {}
+    if not path or not os.path.exists(path):
+        return page_of, sizes
+    with open(path) as handle:
+        header = handle.readline().rstrip("\n").split("\t")
+        index = dict((name, number) for number, name in enumerate(header))
+        for line in handle:
+            row = line.rstrip("\n").split("\t")
+            if len(row) < len(header):
+                continue
+
+            def value(name, default=""):
+                number = index.get(name)
+                if number is None or number >= len(row):
+                    return default
+                return row[number]
+
+            member = value("member").upper()
+            background = value("background").upper()
+            if member and value("page") == "True":
+                page_of[member] = True
+            if background:
+                x = int(value("bg_src_x", "0") or 0) + int(value("bg_w", "0") or 0)
+                y = int(value("bg_src_y", "0") or 0) + int(value("bg_h", "0") or 0)
+                size = sizes.get(background, (0, 0))
+                sizes[background] = (max(size[0], x), max(size[1], y))
+    return page_of, sizes
+
+
 def background_bytes(block, paks, copies_of):
     """The bytes of the background of a movie of the first kind.
 
@@ -137,7 +181,8 @@ def background_bytes(block, paks, copies_of):
     return None
 
 
-def expected_frames(name, raw, block, kinds, copies_of, paks):
+def expected_frames(name, raw, block, kinds, copies_of, paks,
+                    page_of=None, sizes=None):
     """The frames the pack holds for this member, and the kind of each.
 
     The frames are the frames of the builder: the pictures of the member
@@ -149,7 +194,12 @@ def expected_frames(name, raw, block, kinds, copies_of, paks):
         bitmap = decode_bitmap(raw)
         if bitmap is None:
             return None
-        return [(SCREEN, bitmap[0], bitmap[1], bitmap[2])]
+        # The picture of a bitmap of the game is the picture of the file: it
+        # is not the size of the page of the screen, and the pack holds it
+        # in its real size.
+        width, height, plane = bitmap
+        w, h = picture_size(name, plane, width, height, sizes or {})
+        return [(SCREEN, w, h, crop_plane(plane, width, height, w, h))]
 
     if looks_like_wsa(raw):
         member = WsaMember(raw)
@@ -163,7 +213,7 @@ def expected_frames(name, raw, block, kinds, copies_of, paks):
             planes = composite_planes(member, bitmap[2], place_x, place_y)
             return [(SCREEN, SCREEN_W, SCREEN_H, plane.tobytes())
                     for plane in planes]
-        if block.get("page"):
+        if block.get("page") or (page_of or {}).get(name):
             decoded = member.decode_deltas(with_mask=True)
             return [(DELTA, member.width, member.height, picture, mask)
                     for picture, mask in decoded]
@@ -205,6 +255,9 @@ def main(argv=None):
                         help="the table of the palettes of the pack")
     parser.add_argument('--keys')
     parser.add_argument('--palette-dir')
+    parser.add_argument('--backgrounds',
+                        help="the table of the scenes: the animations that "
+                             "the scripts of the game play over a background")
     args = parser.parse_args(argv)
 
     index = build_index(args.pak_dir)
@@ -232,6 +285,10 @@ def main(argv=None):
     corpus = set(copies_of.keys())
     blocks = load_blocks(args.tim)
     kinds = kinds_of(args.tim, corpus)
+
+    # The mode of the draw of the movies of the scripts of the game and the
+    # real size of the pictures of the game.
+    page_of, sizes = read_scenes(args.backgrounds)
 
     with open(args.palettes) as handle:
         table = json.load(handle)
@@ -268,7 +325,7 @@ def main(argv=None):
                     first[color] = i
 
             frames = expected_frames(name, raw, block, kinds, copies_of,
-                                     group['paks'])
+                                     group['paks'], page_of, sizes)
             if frames is None:
                 print('PROBLEM %s: the member does not decode' % name)
                 problems += 1

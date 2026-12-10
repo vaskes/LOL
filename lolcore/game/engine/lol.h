@@ -346,6 +346,18 @@ public:
 
 	void pauseEngineIntern(bool pause) override;
 
+	/**
+	 * The composite of the scene of a movie: the movie of the scene is
+	 * played over the background of the scene, and the pack of the PNGs
+	 * holds the picture of the background with the frames of the movie over
+	 * it.  The composite is bound when the movie is played: the script of
+	 * the game creates the movies of the scene before it loads the
+	 * background of the scene.
+	 *
+	 * @param animIndex  the index of the animation of the movie
+	 */
+	void bindSceneComposite(int animIndex) override;
+
 	Screen *screen() override;
 	GUI *gui() const override;
 
@@ -1226,6 +1238,10 @@ private:
 	// the name of the shape file of the level of the moment (the census of
 	// the draws, the wave W9)
 	lol::String _levelShpName;
+
+	// The background of the scene: the bitmap of the game that the script of
+	// the game loaded last.  The animation of the scene is drawn over it.
+	std::string _sceneBackground;
 
 	const int8 *_dscWalls;
 

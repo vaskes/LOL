@@ -296,6 +296,68 @@ class Annotator(object):
         return None
 
 
+def eval_op(op, val1, val2):
+    """The operation of the EMC: the interpreter of the port, op_eval.
+
+    The port: lolcore/game/script/script.cpp, EMCInterpreter::op_eval.
+    The first value is the one that was pushed last (the top of the
+    stack), and the operations are not symmetric: the subtraction is
+    val2 - val1, the division is val2 / val1, the shift is val2 >> val1.
+    """
+    if val1 is None or val2 is None:
+        return None
+    if op == 0:
+        return 1 if (val2 and val1) else 0
+    if op == 1:
+        return 1 if (val2 or val1) else 0
+    if op == 2:
+        return 1 if val1 == val2 else 0
+    if op == 3:
+        return 1 if val1 != val2 else 0
+    if op == 4:
+        return 1 if val1 > val2 else 0
+    if op == 5:
+        return 1 if val1 >= val2 else 0
+    if op == 6:
+        return 1 if val1 < val2 else 0
+    if op == 7:
+        return 1 if val1 <= val2 else 0
+    if op == 8:
+        return val1 + val2
+    if op == 9:
+        return val2 - val1
+    if op == 10:
+        return val1 * val2
+    if op == 11:
+        return val2 // val1 if val1 else None
+    if op == 12:
+        return val2 >> val1
+    if op == 13:
+        return val2 << val1
+    if op == 14:
+        return val1 & val2
+    if op == 15:
+        return val1 | val2
+    if op == 16:
+        return val2 % val1 if val1 else None
+    if op == 17:
+        return val1 ^ val2
+    return None
+
+
+def negate_op(op, value):
+    """The negation of the EMC: the interpreter of the port, op_negate."""
+    if value is None:
+        return None
+    if op == 0:
+        return 0 if value else 1
+    if op == 1:
+        return -value
+    if op == 2:
+        return ~value
+    return None
+
+
 def simulate(script, region, annot):
     """The arguments of the calls: the stack of the function is simulated.
 
@@ -348,13 +410,11 @@ def simulate(script, region, annot):
                 stack.pop()
         elif opcode == OP_NEGATE:
             if stack:
-                stack[-1] = None
+                stack[-1] = negate_op(param, stack[-1])
         elif opcode == OP_EVAL:
-            if stack:
-                stack.pop()
-            if stack:
-                stack.pop()
-            stack.append(None)
+            val1 = stack.pop() if stack else None
+            val2 = stack.pop() if stack else None
+            stack.append(eval_op(param, val1, val2))
         elif opcode == OP_SETRETANDJMP:
             if stack:
                 stack.pop()

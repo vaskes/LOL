@@ -73,6 +73,25 @@ public:
 	 */
 	virtual void setComposite(bool composite) {}
 
+	/**
+	 * The name of the file of the movie: the member of the game.
+	 */
+	virtual const std::string &filename() const { static const std::string empty; return empty; }
+
+	/**
+	 * The movie is drawn over the background of the scene: the pack holds
+	 * the whole frame of the scene for it (the background with the
+	 * animation of it over it), and the runtime draws the part of the
+	 * frame that the animation covers.
+	 *
+	 * @param member  the name of the composite in the pack
+	 * @param srcX    the place of the animation in the picture of the
+	 *                background
+	 * @param srcY    the place of the animation in the picture of the
+	 *                background
+	 */
+	virtual void setSceneComposite(const std::string &member, int srcX, int srcY) {}
+
 protected:
 	KyraEngine_v1 *_vm;
 	Screen *_screen;
@@ -100,6 +119,17 @@ public:
 	// The movie is drawn over the background of the full screen (the CPS
 	// of the same name): the pack holds the whole frame of the screen.
 	void setComposite(bool composite) override { if (composite) _flags |= WF_COMPOSITE; }
+
+	// The movie is drawn over the background of the scene: the pack holds
+	// the whole frame of the scene for it.
+	void setSceneComposite(const std::string &member, int srcX, int srcY) override {
+		_sceneComposite = member;
+		_sceneSrcX = srcX;
+		_sceneSrcY = srcY;
+	}
+
+	// The name of the file of the movie: the member of the game.
+	const std::string &filename() const override { return _filename.str(); }
 
 	enum WSAFlags {
 		WF_OFFSCREEN_DECODE = 0x10,
@@ -131,6 +161,11 @@ protected:
 	// the frames of the animation are out of the pack of the PNGs: the file
 	// of the original game is not read, and the frames are not decoded
 	bool _packOnly;
+	// the composite of the scene: the background of the scene with the
+	// animation of it over it, and the place of the animation in it
+	std::string _sceneComposite;
+	int _sceneSrcX = 0;
+	int _sceneSrcY = 0;
 };
 
 class WSAMovieAmiga : public WSAMovie_v1 {

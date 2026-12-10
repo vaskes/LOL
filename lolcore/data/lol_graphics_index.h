@@ -69,6 +69,30 @@ struct AnimationEntry {
 	uint16 deltaBufferSize = 0;
 };
 
+/** The composite of a scene: the background of the scene with the
+ *  animation of it over it.  The picture of the composite is in the pack
+ *  of the PNGs, and it is the size of the picture of the background. */
+struct SceneEntry {
+	/** The name of the composite in the pack. */
+	std::string member;
+
+	/** The place of the animation inside the picture of the background. */
+	int ax = 0;
+	int ay = 0;
+
+	/** The size of the animation. */
+	uint16 width = 0;
+	uint16 height = 0;
+
+	/** The place of the picture of the background on the screen. */
+	int canvasX = 0;
+	int canvasY = 0;
+
+	/** The size of the picture of the background. */
+	uint16 canvasWidth = 0;
+	uint16 canvasHeight = 0;
+};
+
 /**
  * The index of the graphics of the port: the tables of the shapes, the
  * tables of the frames of the animations and the palettes of the members
@@ -109,11 +133,20 @@ public:
 	const std::vector<uint8_t> *palette(const std::string &member,
 	                                     const std::string &pak = "") const;
 
+	/** The composite of the scene of the animation: the background of the
+	 *  scene, the movie of it and the place of it on the screen.  Null
+	 *  when the scripts of the game play the animation without such a
+	 *  background. */
+	const SceneEntry *scene(const std::string &background,
+	                         const std::string &member,
+	                         int x, int y) const;
+
 private:
 	bool _loaded = false;
 	std::map<std::string, std::vector<ShapeEntry> > _shapes;
 	std::map<std::string, AnimationEntry> _animations;
 	std::map<std::string, std::vector<uint8_t> > _palettes;
+	std::map<std::string, SceneEntry> _scenes;
 };
 
 } // namespace lol

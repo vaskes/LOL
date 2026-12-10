@@ -100,6 +100,7 @@ bool GraphicsIndex::load(const std::string &root, std::string *error) {
 	_shapes.clear();
 	_animations.clear();
 	_palettes.clear();
+	_scenes.clear();
 	_loaded = false;
 
 	Path path = Path(root.c_str()).join(Path("port")).join(Path("data")).join(Path(kIndexFile));
@@ -182,6 +183,30 @@ bool GraphicsIndex::load(const std::string &root, std::string *error) {
 		}
 	}
 
+	const JSONValue *scenes = document->member("scenes");
+	if (scenes && scenes->isObject()) {
+		for (const auto &entry : scenes->members()) {
+			if (!entry.second || !entry.second->isObject())
+				continue;
+
+			SceneEntry scene;
+			const JSONValue *member = entry.second->member("member");
+			if (!member || !member->isString())
+				continue;
+			scene.member = member->asString();
+			scene.ax = (int)number(entry.second->member("ax"));
+			scene.ay = (int)number(entry.second->member("ay"));
+			scene.width = (uint16)number(entry.second->member("width"));
+			scene.height = (uint16)number(entry.second->member("height"));
+			scene.canvasX = (int)number(entry.second->member("canvas_x"));
+			scene.canvasY = (int)number(entry.second->member("canvas_y"));
+			scene.canvasWidth = (uint16)number(entry.second->member("canvas_width"));
+			scene.canvasHeight = (uint16)number(entry.second->member("canvas_height"));
+			if (!scene.member.empty())
+				_scenes[entry.first] = scene;
+		}
+	}
+
 	_loaded = !_shapes.empty() || !_animations.empty();
 	if (error)
 		*error = "the index of the graphics: " + std::to_string(_shapes.size()) +
@@ -243,6 +268,21 @@ const std::vector<uint8_t> *GraphicsIndex::palette(const std::string &member,
 	std::map<std::string, std::vector<uint8_t> >::const_iterator it =
 		_palettes.find(name);
 	if (it == _palettes.end())
+		return nullptr;
+	return &it->second;
+}
+
+const SceneEntry *GraphicsIndex::scene(const std::string &background,
+                                            const std::string &member,
+                                            int x, int y) const {
+	if (background.empty() || member.empty())
+		return nullptr;
+
+	char key[256];
+	snprintf(key, sizeof(key), "%s|%s|%d|%d", background.c_str(),
+	         member.c_str(), x, y);
+	std::map<std::string, SceneEntry>::const_iterator it = _scenes.find(key);
+	if (it == _scenes.end())
 		return nullptr;
 	return &it->second;
 }

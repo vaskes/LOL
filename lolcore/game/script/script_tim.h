@@ -92,9 +92,15 @@ public:
 	void init(int animIndex, Movie *wsa, int x, int y, int wsaCopyParams, int frameDelay);
 	void reset(int animIndex, bool clearStruct);
 
+	// The composite of the scene of every movie is gone: the background of
+	// the scene is a new one, and the composite of the old background would
+	// draw the wrong picture over the screen.
+	void clearSceneComposites();
+
 	void displayFrame(int animIndex, int page, int frame, int flags = -1);
 
 	const Movie *getWsaCPtr(int animIndex) { return (animIndex >= 0 && animIndex < 6) ? _animations[animIndex].wsa : 0; }
+	Movie *getWsa(int animIndex) { return (animIndex >= 0 && animIndex < 6) ? _animations[animIndex].wsa : 0; }
 	int getAnimX(int animIndex) { return (animIndex >= 0 && animIndex < 6) ? _animations[animIndex].x : 0; }
 	int getAnimY(int animIndex) { return (animIndex >= 0 && animIndex < 6) ? _animations[animIndex].y : 0; }
 

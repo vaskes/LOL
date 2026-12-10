@@ -158,8 +158,14 @@ void WSAMovie_v1::displayFrame(int frameNum, int pageNum, int x, int y, uint16 f
 		return;
 
 	// the census of the draws (the wave W9): the animation of the moment
+	//
+	// The composite of the scene: the pack holds the picture of the
+	// background of the scene with the animation of it over it, and the
+	// runtime draws the part of it that the animation covers.
 	_screen->setWsaDraw(_filename.c_str(), frameNum, _packOnly,
-		                      (_flags & WF_OFFSCREEN_DECODE) != 0);
+	                      (_flags & WF_OFFSCREEN_DECODE) != 0,
+	                      _sceneComposite.empty() ? nullptr : _sceneComposite.c_str(),
+	                      _sceneSrcX, _sceneSrcY);
 
 	_x = x;
 	_y = y;

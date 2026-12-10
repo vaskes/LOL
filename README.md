@@ -367,17 +367,17 @@ game draws a movie by XORing the deltas over the page of the screen.  A
 delta on its own is not a picture, so the frames of the pack of a movie
 are cropped and look broken.
 
-The full frames are the picture of the screen for every frame of every
-movie of the game: the background of the scene with the frames of the
-movie over it, the way of 1994, 320x200 every frame:
+The composite of a scene is the picture of the background of the scene
+with the frames of the movie over it, the way of 1994.  The composite is
+in the pack of the PNGs: `game/graphics/png/WSA/<MEMBER>@<BACKGROUND>@<x>x<y>`.
+The frame of the composite is the real size of the picture of the
+background, and the runtime draws the part of it that the movie covers.
 
-    bash tools/kyra/run_port.sh frames
+The table of the scenes is made from the listings of the scripts of the
+game: it tells, for every movie that is played, the background of the
+scene it is played over and the place of it on the screen.
 
-The tree is `game/graphics/full`: the frames of every movie, the metadata
-of every movie (the place, the delay, the background, the palette), the
-manifest and the summary.  The tree is not in the pack: the runtime draws
-the background itself, and a full screen PNG in the pack would break the
-draw.
+    bash tools/kyra/run_port.sh scenes
 
 The video of a movie is baked from the frames, with the delay of the game
 and the sound of the movie:

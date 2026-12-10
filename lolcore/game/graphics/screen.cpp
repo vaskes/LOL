@@ -637,7 +637,8 @@ bool Screen::drawPackFigure(int pageNum, const std::string &member, uint32 frame
 							bool skipTransparent,
 							const char **why,
 							int plotFunc, const uint8 *unkPtr1,
-							const uint8 *unkPtr2) {
+							const uint8 *unkPtr2, const char *srcMember,
+							int srcX, int srcY) {
 	if (!_trueColour) {
 		if (why)
 			*why = "the pack is not read";
@@ -650,17 +651,30 @@ bool Screen::drawPackFigure(int pageNum, const std::string &member, uint32 frame
 		return false;
 	}
 
-	const lol::PackEntry *entry = findPackFigure(member, frame);
+	// The composite of the scene: the picture of the pack is the picture
+	// of the background of the scene, and the frame of the animation is the
+	// part of it that the animation covers.
+	const std::string source = (srcMember && *srcMember) ? std::string(srcMember) : member;
+
+	const lol::PackEntry *entry = findPackFigure(source, frame);
 	if (!entry) {
 		if (why)
 			*why = "the pack has no figure of it";
 		return false;
 	}
 
-	const int writerId = tcWriterId(member, frame);
+	const int writerId = tcWriterId(source, frame);
 
 	// The size of the picture of the pack is the size of the frame.
-	if ((int)entry->width != w || (int)entry->height != h) {
+	if (srcMember && *srcMember) {
+		// The picture is the composite of the scene: the frame of the
+		// animation is a part of it.
+		if ((int)entry->width < srcX + w || (int)entry->height < srcY + h) {
+			if (why)
+				*why = "the picture of the composite is too small for the frame";
+			return false;
+		}
+	} else if ((int)entry->width != w || (int)entry->height != h) {
 		if (why)
 			*why = "the size of the figure is not the size of the shape";
 		return false;
@@ -681,7 +695,10 @@ bool Screen::drawPackFigure(int pageNum, const std::string &member, uint32 frame
 	}
 
 	const lol::PngImage &image = it->second;
-	if (image.width != w || image.height != h)
+	if (srcMember && *srcMember) {
+		if (image.width < srcX + w || image.height < srcY + h)
+			return false;
+	} else if (image.width != w || image.height != h)
 		return false;
 
 	// The frame of the page: the picture of the pack and the mask of the
@@ -721,7 +738,7 @@ bool Screen::drawPackFigure(int pageNum, const std::string &member, uint32 frame
 			// index of the figure, and the figure is lost when the two do
 			// not agree.
 			uint8 *page = getPagePtr(pageNum);
-			const uint8 *src = &image.pixels[((size_t)row * image.width + col) * 4];
+			const uint8 *src = &image.pixels[((size_t)(srcY + row) * image.width + (srcX + col)) * 4];
 			const size_t at = (size_t)py * SCREEN_W + px;
 
 			// The index of the colour of the pixel: the picture of the
@@ -743,7 +760,7 @@ bool Screen::drawPackFigure(int pageNum, const std::string &member, uint32 frame
 			} else {
 				const uint32 rgb = ((uint32)src[0] << 16) | ((uint32)src[1] << 8) |
 								(uint32)src[2];
-				idx = tcRgbIndexOf(member, rgb);
+				idx = tcRgbIndexOf(source, rgb);
 				if (idx == 0 && !opaque)
 					// The plot of the draw does not write the pixels of the
 					// index 0: the page keeps what was under them.
@@ -789,7 +806,7 @@ bool Screen::drawPackFigure(int pageNum, const std::string &member, uint32 frame
 	for (size_t i = 0; i < _tcFigures.size(); i++) {
 		TcFigure &f = _tcFigures[i];
 		if (f.pageNum == pageNum && f.x == x && f.y == y && f.w == w && f.h == h) {
-			f.member = member;
+			f.member = source;
 			f.frame = frame;
 			f.opaque = opaque;
 			known = true;
@@ -799,7 +816,7 @@ bool Screen::drawPackFigure(int pageNum, const std::string &member, uint32 frame
 	if (!known) {
 		TcFigure f;
 		f.pageNum = pageNum;
-		f.member = member;
+		f.member = source;
 		f.frame = frame;
 		f.x = x;
 		f.y = y;
@@ -2201,7 +2218,8 @@ void Screen::copyWsaRect(int x, int y, int w, int h, int dimState, int plotFunc,
 					"the draw of the frame is not a plain one (the plot %d)", plotFunc);
 				why = whyBuffer;
 			}
-			else if (!packServesMember(_wsaMember.str())) {
+			else if (!_wsaComposite.empty() ? !packServesComposite(_wsaComposite.str())
+			                              : !packServesMember(_wsaMember.str())) {
 				// The pack holds another copy of the member: the copy of the
 				// container that the engine does not read.
 				why = "the pack holds another copy of the member";
@@ -2211,8 +2229,12 @@ void Screen::copyWsaRect(int x, int y, int w, int h, int dimState, int plotFunc,
 					fprintf(stderr, "WSA: member %s frame %d plot %d at %d,%d %dx%d whole %d opaque %d page %d\n",
 					        _wsaMember.c_str(), _wsaFrame, plotFunc, x, y, w, h,
 					        wholeFrame ? 1 : 0, opaquePlot ? 1 : 0, _curPage);
-				packDrawn = drawPackFigure(_curPage, _wsaMember.c_str(), _wsaFrame, x, y, w, h,
-					opaquePlot, !opaquePlot, &why, packPlot, unkPtr1, unkPtr2);
+				packDrawn = drawPackFigure(_curPage, _wsaComposite.empty() ? _wsaMember.c_str()
+				                                                 : _wsaComposite.c_str(),
+				                        _wsaFrame, x, y, w, h,
+					opaquePlot, !opaquePlot, &why, packPlot, unkPtr1, unkPtr2,
+					_wsaComposite.empty() ? nullptr : _wsaComposite.c_str(),
+					_wsaSrcX, _wsaSrcY);
 			}
 
 			// The frame that was drawn out of the pack is a change of the
@@ -2778,11 +2800,25 @@ lol::String Screen::pageMember(const uint8 *pageData) const {
 	return it->second;
 }
 
-void Screen::setWsaDraw(const char *member, int frame, bool packOnly, bool offscreen) {
+void Screen::setWsaDraw(const char *member, int frame, bool packOnly, bool offscreen,
+                        const char *composite, int srcX, int srcY) {
 	_wsaMember = member ? member : "";
 	_wsaFrame = frame;
 	_wsaPackOnly = packOnly;
 	_wsaOffscreen = offscreen;
+	_wsaComposite = composite ? composite : "";
+	_wsaSrcX = srcX;
+	_wsaSrcY = srcY;
+}
+
+// The pack of the PNGs: the composite of a scene is a member of the pack
+// that no container of the game holds: the copy of the member of the
+// container of the movie is the copy of the composite.
+bool Screen::packServesComposite(const std::string &member) const {
+	if (member.empty())
+		return false;
+
+	return _pack.firstOf(member, "") != nullptr;
 }
 
 // The pack of the PNGs: a movie that the engine draws into the page of the
@@ -2986,18 +3022,24 @@ bool Screen::applyPackComposite(int pageNum, const std::string &member, uint32 f
 	return true;
 }
 
+// The census of the draws: it is asked for with the environment, so that
+// the log of a run does not talk about the palettes of the draws.
+static bool censusAsked() {
+	static int census = -1;
+	if (census < 0) {
+		const char *env = getenv("LOL_CENSUS");
+		census = (env && *env && strcmp(env, "0") != 0) ? 1 : 0;
+	}
+	return census != 0;
+}
+
 void Screen::traceDraw(const char *member, int frame) {
 	fprintf(stderr, "DRAW: member %s frame %d out of the pack of the PNGs\n", member, frame);
 
 	// The census of the draws wants to know the palette of the screen
 	// under every draw of a figure.  It is written only when the census is
 	// asked for, so that the log of a run does not talk about palettes.
-	static int census = -1;
-	if (census < 0) {
-		const char *env = getenv("LOL_CENSUS");
-		census = (env && *env && strcmp(env, "0") != 0) ? 1 : 0;
-	}
-	if (census)
+	if (censusAsked())
 		fprintf(stderr, "CENSUS: member %s frame %d palette pub%d\n", member, frame, _palettePubIndex);
 }
 
@@ -3012,6 +3054,13 @@ void Screen::traceShapeDraw(const uint8 *shapeData) {
 void Screen::traceWsaDraw() {
 	if (_wsaMember.empty())
 		return;
+
+	// The composite of the scene: the picture of the pack that the frame of
+	// the animation is drawn out of.  It holds the background of the scene
+	// and the frame of the animation in it.
+	if (!_wsaComposite.empty() && censusAsked())
+		fprintf(stderr, "CENSUS: composite %s frame %d at %d,%d\n",
+		        _wsaComposite.c_str(), _wsaFrame, _wsaSrcX, _wsaSrcY);
 
 	traceDraw(_wsaMember.c_str(), _wsaFrame);
 }
@@ -5885,19 +5934,28 @@ bool Screen::loadBitmapFromPack(const char *filename, int tempPage, int dstPage,
 	// The picture of the pack is in true colour: the index of the colour
 	// of the pixel is found in the palette of the bitmap, and the index is
 	// what the page of 1994 holds.
-	const size_t count = MIN((size_t)_screenPageSize, (size_t)image.width * image.height);
-	for (size_t i = 0; i < count; i++) {
-		const uint32 rgb = ((uint32)image.pixels[i * 4 + 0] << 16) |
-						((uint32)image.pixels[i * 4 + 1] << 8) |
-						(uint32)image.pixels[i * 4 + 2];
-		// The palette the picture was baked with is the palette of the
-		// bitmap: it is the palette of the pack.
-		int index = _pack.paletteIndex(member, rgb, packContainer(member));
-		if (index < 0) {
-			std::map<uint32, int>::const_iterator it = bitmapIndex.find(rgb);
-			index = (it != bitmapIndex.end()) ? it->second : 0;
+	// The picture of a bitmap of the game is the picture of the file: it is
+	// in the left upper corner of the page of the screen, and it is not the
+	// size of the page.  The lines of the picture are copied one by one, and
+	// the rest of the page keeps the index 0.
+	for (int row = 0; row < (int)image.height; row++) {
+		for (int col = 0; col < (int)image.width; col++) {
+			const size_t at = (size_t)row * SCREEN_W + col;
+			if (at >= (size_t)_screenPageSize)
+				break;
+			const size_t i = (size_t)row * image.width + col;
+			const uint32 rgb = ((uint32)image.pixels[i * 4 + 0] << 16) |
+							((uint32)image.pixels[i * 4 + 1] << 8) |
+							(uint32)image.pixels[i * 4 + 2];
+			// The palette the picture was baked with is the palette of the
+			// bitmap: it is the palette of the pack.
+			int index = _pack.paletteIndex(member, rgb, packContainer(member));
+			if (index < 0) {
+				std::map<uint32, int>::const_iterator it = bitmapIndex.find(rgb);
+				index = (it != bitmapIndex.end()) ? it->second : 0;
+			}
+			dstData[at] = (uint8)index;
 		}
-		dstData[i] = (uint8)index;
 	}
 
 	// The bitmap covers the whole screen: the figures of the pack that the

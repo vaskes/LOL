@@ -94,10 +94,30 @@ STEPS = [
         "assets": ["{data}/tim.json"],
     },
     {
+        # The listings of the scripts: the table of the scenes is made out
+        # of them (the scripts of the game name the background of every
+        # scene and the movie that plays over it).
+        "name": "the listings of the scripts (W42.2)",
+        "tool": "tools/script_disasm.py",
+        "args": ["--repo", ".", "--script", "", "--out", "{census}/asm"],
+    },
+    {
+        # The table of the scenes: the animations that the scripts of the
+        # game play over the background of the scene.  The index of the
+        # graphics holds the composite of every scene of it, and the pack
+        # holds the picture of the background with the animation over it.
+        "name": "the table of the scenes (W42.6)",
+        "tool": "tools/graphics/wsa_backgrounds.py",
+        "args": ["--asm", "{census}/asm",
+                 "--out", "{census}/scenes/backgrounds.tsv",
+                 "--summary", "{census}/scenes/backgrounds.json"],
+    },
+    {
         "name": "the index of the graphics (W9)",
         "tool": "tools/graphics/build_port_data.py",
         "args": ["--pak-dir", "{iso}", "--layer-dir", "{layer}",
                  "--tim", "{data}/tim.json",
+                 "--scenes", "{census}/scenes/backgrounds.tsv",
                  "--out", "{data}/graphics-index.json"],
         "assets": ["{data}/graphics-index.json"],
     },
@@ -108,14 +128,6 @@ STEPS = [
         "assets": ["{data}/maps.json"],
     },
     {
-        # The listings of the scripts: the census of the scenes reads them
-        # (the scripts of the game name the background of every scene and
-        # the movie that plays over it).
-        "name": "the listings of the scripts (W42.2)",
-        "tool": "tools/script_disasm.py",
-        "args": ["--repo", ".", "--script", "", "--out", "{census}/asm"],
-    },
-    {
         # The census of the scenes: the palette of every scene of the game
         # and the key of the palette of every member of the pack.  It runs
         # before the pack is baked: the pack is baked with the keys of the
@@ -124,6 +136,7 @@ STEPS = [
         "tool": "tools/graphics/scene_census.py",
         "args": ["--asm", "{census}/asm", "--tim", "{data}/tim.json",
                  "--pak-dir", "{iso}", "--extra-pak-dir", "{extra}",
+                 "--backgrounds", "{census}/scenes/backgrounds.tsv",
                  "--graphics-index", "{data}/graphics-index.json",
                  "--maps", "{data}/maps.json",
                  "--manifest", "{pack}/manifest.tsv",
@@ -137,6 +150,7 @@ STEPS = [
                  "--keys", "{census}/scenes/palette-keys.tsv",
                  "--palette-dir", "{census}/palettes",
                  "--tim", "{data}/tim.json",
+                 "--scenes", "{census}/scenes/backgrounds.tsv",
                  "--out", "{pack}", "--palettes-out", "{data}/pack-palettes.json"],
         "assets": ["{data}/pack-palettes.json"],
         "trees": ["{pack}"],

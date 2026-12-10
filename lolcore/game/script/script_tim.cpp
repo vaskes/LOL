@@ -839,6 +839,11 @@ int TIMInterpreter::cmd_initWSA(const uint16 *param) {
 	const char *filename = (const char *)(_currentTim->text + READ_LE_UINT16(_currentTim->text + (param[1]<<1)));
 
 	slot.anim = initAnimStruct(index, filename, slot.x, slot.y, 10, slot.offscreen, slot.wsaFlags);
+
+	// The composite of the scene: the movie of the scene is played over the
+	// background of the scene, and the pack holds the picture of the
+	// background with the frames of the movie over it.
+	_vm->bindSceneComposite(index);
 	return 1;
 }
 

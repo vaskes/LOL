@@ -42,6 +42,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
+from build_pack_colours import decode_bitmap, picture_box  # noqa: E402
 from pak_indexer import build_index, merge_layer, ordered_paks  # noqa: E402
 from tim_blocks import load_blocks  # noqa: E402
 from shp_renderer import parse_shp, strip_cps_container  # noqa: E402
@@ -142,6 +143,9 @@ def main(argv=None):
     parser.add_argument("--tim", default="port/data/tim.json",
                         help="the file of the data of the cinematics")
     parser.add_argument("--out", required=True, help="the file of the data of the port")
+    parser.add_argument("--scenes", default=None,
+                        help="the table of the scenes: the animations that "
+                             "the scripts of the game play over a background")
     args = parser.parse_args(argv)
 
     index = build_index(args.pak_dir)
@@ -242,8 +246,83 @@ def main(argv=None):
                                  "delta": 0}
             empty.append(name)
 
+    # The composites of the scenes: the background of the scene with the
+    # animation of it over it.  The index holds the name of the composite
+    # of every scene (the background, the movie and the place of it), the
+    # place of the animation inside the picture of the background, and the
+    # geometry of the composite.
+    scenes = {}
+    if args.scenes and os.path.exists(args.scenes):
+        with open(args.scenes) as handle:
+            header = handle.readline().rstrip("\n").split("\t")
+            column = dict((name, number) for number, name in enumerate(header))
+            for line in handle:
+                row = line.rstrip("\n").split("\t")
+                if len(row) < len(header):
+                    continue
+
+                def value(name, default=""):
+                    number = column.get(name)
+                    if number is None or number >= len(row):
+                        return default
+                    return row[number]
+
+                background = value("background").upper()
+                member = value("member").upper()
+                if not background or not member:
+                    continue
+                if value("page") == "True":
+                    # The movie is drawn into the page of the indices: the
+                    # pack holds the deltas of its frames.
+                    continue
+                x = int(value("x", "0") or 0)
+                y = int(value("y", "0") or 0)
+                bg_src_x = int(value("bg_src_x", "0") or 0)
+                bg_src_y = int(value("bg_src_y", "0") or 0)
+                bg_w = int(value("bg_w", "0") or 0)
+                bg_h = int(value("bg_h", "0") or 0)
+                bg_dst_x = int(value("bg_dst_x", "0") or 0)
+                bg_dst_y = int(value("bg_dst_y", "0") or 0)
+                ax = int(value("ax", "0") or 0)
+                ay = int(value("ay", "0") or 0)
+                name = "%s@%s@%dx%d" % (member, background, x, y)
+                key = "%s|%s|%d|%d" % (background, member, x, y)
+
+                raw = None
+                for pak, data in members_of.get(background, []):
+                    raw = data
+                    break
+                if raw is None:
+                    continue
+                bitmap = decode_bitmap(raw)
+                if bitmap is None:
+                    continue
+                movie = animations.get(member)
+                if movie is None:
+                    continue
+                scenes[key] = {
+                    "member": name,
+                    "ax": ax - bg_src_x,
+                    "ay": ay - bg_src_y,
+                    "width": movie["width"],
+                    "height": movie["height"],
+                    "canvas_x": bg_dst_x,
+                    "canvas_y": bg_dst_y,
+                    "canvas_width": bg_w,
+                    "canvas_height": bg_h,
+                }
+                animations[name] = {
+                    "frames": movie["frames"],
+                    "width": bg_w,
+                    "height": bg_h,
+                    "x_add": 0,
+                    "y_add": 0,
+                    "flags": movie["flags"],
+                    "delta": movie["delta"],
+                }
+
     document = {"version": 1, "shapes": shapes, "animations": animations,
-                "palettes": palettes}
+                "palettes": palettes, "scenes": scenes}
 
     directory = os.path.dirname(os.path.abspath(args.out))
     if directory and not os.path.isdir(directory):
@@ -256,6 +335,7 @@ def main(argv=None):
     print("the animations: %d members, %d frames" %
           (len(animations), sum(v["frames"] for v in animations.values())))
     print("the palettes of the members: %d" % len(palettes))
+    print("the composites of the scenes: %d" % len(scenes))
     print("the members that are not read: %d %s" % (len(errors), sorted(errors)[:8]))
     print("the members that the original delivery did not have: %d %s" %
           (len(empty), empty))

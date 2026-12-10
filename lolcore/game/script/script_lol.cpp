@@ -37,6 +37,7 @@
 #ifdef ENABLE_LOL
 
 #include "data/lol_finale.h"
+#include "data/lol_graphics_index.h"
 #include "game/engine/lol.h"
 #include "game/graphics/screen_lol.h"
 #include "game/graphics/wsamovie.h"
@@ -637,6 +638,7 @@ int LoLEngine::olol_initAnimStruct(EMCState *script) {
 
 int LoLEngine::olol_playAnimationPart(EMCState *script) {
 	debugC(3, kDebugLevelScriptFuncs, "LoLEngine::olol_playAnimationPart(%p) (%d, %d, %d, %d)", (const void *)script, stackPos(0), stackPos(1), stackPos(2), stackPos(3));
+	bindSceneComposite(stackPos(0));
 	_tim->animator()->playPart(stackPos(0), stackPos(1), stackPos(2), stackPos(3));
 	return 1;
 }
@@ -712,8 +714,45 @@ int LoLEngine::olol_setupBackgroundAnimationPart(EMCState *script) {
 
 int LoLEngine::olol_startBackgroundAnimation(EMCState *script) {
 	debugC(3, kDebugLevelScriptFuncs, "LoLEngine::olol_startBackgroundAnimation(%p) (%d, %d)", (const void *)script, stackPos(0), stackPos(1));
+	bindSceneComposite(stackPos(0));
 	_tim->animator()->start(stackPos(0), stackPos(1));
 	return 1;
+}
+
+// The composite of the scene: the movie of the scene is played over the
+// background of the scene, and the pack holds the picture of the background
+// with the frames of the movie over it.  The background of the scene is
+// known when the movie is played, not when it is created: the script of the
+// game creates the movies of the scene before it loads the background of it
+// (the dra of the level 8 is created before the puddle is loaded).
+void LoLEngine::bindSceneComposite(int animIndex) {
+	if (_sceneBackground.empty())
+		return;
+
+	Movie *movie = _tim->animator()->getWsa(animIndex);
+	if (!movie)
+		return;
+
+	std::string member = movie->filename();
+	for (size_t i = 0; i < member.size(); i++)
+		member[i] = (char)toupper((unsigned char)member[i]);
+	if (member.empty())
+		return;
+
+	const int x = _tim->animator()->getAnimX(animIndex);
+	const int y = _tim->animator()->getAnimY(animIndex);
+	const lol::SceneEntry *scene = lol::GraphicsIndex::instance().scene(
+		_sceneBackground, member, x, y);
+
+	// The trace of the scenes: the background of the scene, the movie of it
+	// and the composite of the pack that the runtime draws it out of.
+	if (getenv("LOL_TRACE_SCENES"))
+		fprintf(stderr, "SCENE: the background %s the movie %s at %d,%d: %s\n",
+		        _sceneBackground.c_str(), member.c_str(), x, y,
+		        scene ? scene->member.c_str() : "no composite of the scene");
+
+	if (scene)
+		movie->setSceneComposite(scene->member, scene->ax, scene->ay);
 }
 
 int LoLEngine::olol_fadeToBlack(EMCState *script) {
@@ -735,8 +774,24 @@ int LoLEngine::olol_fadePalette(EMCState *script) {
 int LoLEngine::olol_loadBitmap(EMCState *script) {
 	debugC(3, kDebugLevelScriptFuncs, "LoLEngine::olol_loadBitmap(%p) (%s, %d)", (const void *)script, stackPosString(0), stackPos(1));
 	_screen->loadBitmap(stackPosString(0), 3, 3, &_screen->getPalette(3));
-	if (stackPos(1) != 2)
-		_screen->copyPage(3, stackPos(1));
+
+	// The bitmap of the game is the background of the scene: the script of
+	// the game copies the picture of it into the page of the screen, and it
+	// reads the picture of the page the script asks for.  The copy into the
+	// page 2 was missing: the scene had no background at all.
+	_screen->copyPage(3, stackPos(1));
+
+	// The background of the scene: the animation of the scene is drawn over
+	// it, and the pack holds the picture of the background with the
+	// animation of it over it (the composite of the scene).
+	_sceneBackground = stackPosString(0);
+	for (size_t i = 0; i < _sceneBackground.size(); i++)
+		_sceneBackground[i] = (char)toupper((unsigned char)_sceneBackground[i]);
+
+	// The background of the scene is a new one: the composite of the scene
+	// of every movie is gone.  The composite of the old background would
+	// draw the wrong picture over the screen.
+	_tim->animator()->clearSceneComposites();
 	return 1;
 }
 
@@ -2698,6 +2753,7 @@ int LoLEngine::tlol_playSoundEffect(const TIM *tim, const uint16 *param) {
 
 int LoLEngine::tlol_startBackgroundAnimation(const TIM *tim, const uint16 *param) {
 	debugC(3, kDebugLevelScriptFuncs, "LoLEngine::tlol_startBackgroundAnimation(%p, %p) (%d, %d)", (const void *)tim, (const void *)param, param[0], param[1]);
+	bindSceneComposite(param[0]);
 	_tim->animator()->start(param[0], param[1]);
 	return 1;
 }

@@ -154,6 +154,14 @@ public:
 	virtual Screen *screen() = 0;
 	virtual TextDisplayer *text() { return _text; }
 	virtual GUI *gui() const { return 0; }
+
+	/**
+	 * The composite of the scene of a movie: the pack of the PNGs holds the
+	 * picture of the background of the scene with the frames of the movie
+	 * over it.  The engine of the game of 1994 does not know it: the method
+	 * is empty there.
+	 */
+	virtual void bindSceneComposite(int animIndex) { (void)animIndex; }
 	Sound *sound() { return _sound; }
 	StaticResource *staticres() { return _staticres; }
 	TimerManager *timer() { return _timer; }

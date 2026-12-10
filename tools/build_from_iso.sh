@@ -216,24 +216,20 @@ step "10. the metadata of the movies"
 # the time between the frames and the sound that plays with it.  The sound
 # is made in the step 9, so the tree of the sound is there.
 python3 tools/graphics/wsa_metadata.py --pack game/graphics/png \
-    --census docs/port/census/scenes --asm docs/port/census/scenes/asm \
+    --census docs/port/census/scenes --asm docs/port/census/asm \
     --static port/data/static-data-v2.json \
     --audio-index game/audio/wav/index.tsv --audio-root game/audio/wav \
     --out game/graphics/wsa || fail "the metadata of the movies failed"
 echo "the metadata of the movies: $(ls game/graphics/wsa 2>/dev/null | wc -l) files"
 
-step "11. the full frames of the animations"
-# The picture of the screen for every frame of every movie of the game: the
-# background of the scene with the frames of the movie over it, the way of
-# 1994.  The tree is not in the pack: the runtime draws the background
-# itself.
-python3 tools/graphics/wsa_full_frames.py \
-    --pak-dir game/_iso/DATA --extra-pak-dir game/_iso/DATA/ENG \
-    --census docs/port/census/scenes \
-    --palette-dir docs/port/census/scenes/palettes \
-    --palettes docs/port/census/palettes \
-    --out game/graphics/full || fail "the full frames of the animations failed"
-echo "the full frames of the animations: $(ls game/graphics/full 2>/dev/null | grep -c 'WSA') movies"
+step "11. the table of the scenes"
+# The animations that the scripts of the game play over the background of the
+# scene: the pack holds the picture of the background with the animation of
+# it over it (the composite of the scene).
+python3 tools/graphics/wsa_backgrounds.py --asm docs/port/census/asm \
+    --out docs/port/census/scenes/backgrounds.tsv \
+    --summary docs/port/census/scenes/backgrounds.json || fail "the table of the scenes failed"
+echo "the table of the scenes: $(grep -c '' docs/port/census/scenes/backgrounds.tsv) rows"
 
 step "12. the manifest of the assets"
 # The manifest lists the tree of the sound, and the tree of the sound was

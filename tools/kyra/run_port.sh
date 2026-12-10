@@ -11,9 +11,13 @@
 #            census (--input=FILE) with --quit-frames=N.
 #   census   the census of the draws: the measurement of the palettes of
 #            the screen and the keys of the palettes of the members.
-#   frames   the full frames of the animations: the background of the scene
-#            with the frames of every movie of the game, 320x200 (the tree
-#            game/graphics/full).
+#   scenes   the table of the scenes: the animations that the scripts of the
+#            game play over the background of the scene (the file
+#            docs/port/census/scenes/backgrounds.tsv).
+#   composites the proof of the composites: a run of the port that plays the
+#            movies over the background of the scene and writes the
+#            composites it drew into the log (the file
+#            docs/port/census/scenes/composites.log).
 #   pack     the pack of the PNGs: the true colour of every member of the
 #            game (the tree game/graphics/png).
 #   gates    the gates of the tree: the palettes of the pack, the movies,
@@ -21,12 +25,12 @@
 #   shot     a screenshot of the screen (the file shot.bmp in the work dir).
 #   clean    the artefacts of the build: the directories build* and the
 #            dumps of the fades.
-#   all      frames and gates.
+#   all      the table of the scenes and the gates.
 #
 # The examples:
 #
 #   bash tools/kyra/run_port.sh info
-#   bash tools/kyra/run_port.sh frames
+#   bash tools/kyra/run_port.sh scenes
 #   bash tools/kyra/run_port.sh gates
 #   bash tools/kyra/run_port.sh game --quit-frames=2000 --screenshot=/tmp/a.bmp
 #
@@ -63,7 +67,8 @@ done
 PACK_MANIFEST=$ROOT/game/graphics/png/manifest.tsv
 ISO_DIR=$ROOT/game/_iso/DATA
 CENSUS_DIR=$ROOT/docs/port/census
-FULL_DIR=$ROOT/game/graphics/full
+SCENES_DIR=$ROOT/docs/port/census/scenes
+SCENES_TABLE=$SCENES_DIR/backgrounds.tsv
 
 # The working directory: the dumps of the fade go there.
 WORK=${LOL_WORK:-$ROOT/run}
@@ -129,8 +134,9 @@ make_pack() {
 		exit 1
 	fi
 	python3 "$ROOT/$PACK_TOOL" --pak-dir "$ISO_DIR" --extra-pak-dir "$ISO_DIR/ENG" \
-		--keys "$ROOT/$CENSUS_DIR/palette-keys.tsv" \
+		--keys "$ROOT/$SCENES_DIR/palette-keys.tsv" \
 		--palette-dir "$ROOT/$CENSUS_DIR/palettes" \
+		--scenes "$SCENES_TABLE" \
 		--out "$ROOT/game/graphics/png" \
 		--palettes-out "$ROOT/port/data/pack-palettes.json"
 }
@@ -165,13 +171,13 @@ info)
 	else
 		say "the game: none ($ISO_DIR)"
 	fi
-	if [ -d "$FULL_DIR" ]; then
-		say "the full frames: $(ls "$FULL_DIR" | grep -c 'WSA') movies in $FULL_DIR"
+	if [ -f "$SCENES_TABLE" ]; then
+		say "the table of the scenes: $(grep -c '' "$SCENES_TABLE") rows"
 	else
-		say "the full frames: none ($FULL_DIR)"
+		say "the table of the scenes: none ($SCENES_TABLE)"
 	fi
 	say "the census: $CENSUS_DIR"
-	say "the modes: info game census frames pack gates shot clean all"
+	say "the modes: info game census scenes composites pack gates shot clean all"
 	;;
 
 game)
@@ -201,16 +207,25 @@ census)
 	say "the census: $CENSUS_DIR/census.log"
 	;;
 
-frames)
-	need_game
-	say "the full frames of the animations: the background of the scene with the frames of every movie"
-	python3 "$ROOT/tools/graphics/wsa_full_frames.py" \
-		--pak-dir "$ISO_DIR" --extra-pak-dir "$ISO_DIR/ENG" \
-		--census "$CENSUS_DIR/scenes" \
-		--palette-dir "$CENSUS_DIR/scenes/palettes" \
-		--palettes "$CENSUS_DIR/palettes" \
-		--out "$FULL_DIR" "$@"
-	say "the full frames: $FULL_DIR"
+scenes)
+	say "the table of the scenes: the animations that the scripts of the game play over a background"
+	python3 "$ROOT/tools/graphics/wsa_backgrounds.py" --asm "$CENSUS_DIR/asm" \
+		--out "$SCENES_TABLE" --summary "$SCENES_DIR/backgrounds.json" "$@"
+	say "the table of the scenes: $SCENES_TABLE"
+	;;
+
+composites)
+	need_binary
+	need_pack
+	say "the proof of the composites: the movies over the background of the scene"
+	mkdir -p "$SCENES_DIR"
+	( cd "$ROOT" && LOL_CENSUS=1 SDL_AUDIODRIVER=dummy LOL_FADE_DUMP=0 "$BIN" --path=. --lang=en \
+		--virtual-clock --input=docs/port/playthrough/level1-scenes.txt \
+		--quit-frames=20000 --quit-iterations=700000 \
+		--trace-input > "$SCENES_DIR/composites.log" 2>&1 )
+	say "the composites that the run drew:"
+	grep "CENSUS: composite" "$SCENES_DIR/composites.log" | sed "s/ frame .*/ /" | sort | uniq -c
+	say "the log of the proof: $SCENES_DIR/composites.log"
 	;;
 
 pack)
@@ -225,6 +240,7 @@ gates)
 	say "the gates of the tree"
 	( cd "$ROOT" && python3 tools/graphics/check_pack_palettes.py --pak-dir "$ISO_DIR" \
 		--extra-pak-dir "$ISO_DIR/ENG" --tim port/data/tim.json \
+		--backgrounds "$SCENES_TABLE" \
 		--pack game/graphics/png --palettes port/data/pack-palettes.json )
 	( cd "$ROOT" && python3 tools/graphics/check_wsa_page.py --root "$ROOT" --pack )
 	( cd "$ROOT" && python3 tools/graphics/check_cinematic_members.py )
@@ -254,13 +270,13 @@ clean)
 
 all)
 	need_game
-	"$0" frames
+	"$0" scenes
 	"$0" gates
 	;;
 
 *)
 	say "the mode is unknown: $MODE"
-	say "the modes: info game census frames pack gates shot clean all"
+	say "the modes: info game census scenes composites pack gates shot clean all"
 	exit 2
 	;;
 esac

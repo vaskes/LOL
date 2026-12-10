@@ -106,6 +106,14 @@ void TimAnimator::reset(int animIndex, bool clearStruct) {
 	}
 }
 
+void TimAnimator::clearSceneComposites() {
+	for (int i = 0; i < TIM::kWSASlots; i++) {
+		Animation *anim = &_animations[i];
+		if (anim->wsa)
+			anim->wsa->setSceneComposite("", 0, 0);
+	}
+}
+
 void TimAnimator::displayFrame(int animIndex, int page, int frame, int flags) {
 	Animation *anim = &_animations[animIndex];
 	if ((anim->wsaCopyParams & 0x4000) != 0)

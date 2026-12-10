@@ -207,7 +207,35 @@ def graphics_of_level(asm_dir, level):
     return None, None
 
 
-def scenes_of_listing(path, level_graphics):
+def read_backgrounds(path):
+    """The background of every animation that the scripts of the game play.
+
+    The table is made by the tool tools/graphics/wsa_backgrounds.py: the
+    background of an animation is the background of the page when the
+    animation is played, and not the background of the page when the
+    animation is created (the script creates the animations of a scene
+    before it loads the background of the scene).
+    """
+    table = {}
+    if not path or not os.path.exists(path):
+        return table
+    with open(path) as handle:
+        header = handle.readline().rstrip("\n").split("\t")
+        index = dict((name, number) for number, name in enumerate(header))
+        for line in handle:
+            row = line.rstrip("\n").split("\t")
+            if len(row) < len(header):
+                continue
+            script = row[index["script"]] if "script" in index else ""
+            member = row[index["member"]].upper() if "member" in index else ""
+            background = row[index["background"]].upper() if "background" in index else ""
+            if not member:
+                continue
+            table.setdefault((script, member), background)
+    return table
+
+
+def scenes_of_listing(path, level_graphics, backgrounds=None):
     """The scenes of a script: the level it plays and the background of
     every cutscene, and the members of the game that belong to them.
     The animations of the script are collected as well: the movie, the
@@ -249,8 +277,16 @@ def scenes_of_listing(path, level_graphics):
                                "script": os.path.basename(path)})
         elif name == "olol_initAnimStruct":
             if strings:
+                member = strings[0].upper() + ".WSA"
+                # The background of the animation is the background of the
+                # page when the animation is played: the table of the
+                # scenes knows it (the tool wsa_backgrounds.py).
+                if backgrounds is not None:
+                    found = backgrounds.get((os.path.basename(path), member))
+                    if found is not None:
+                        background = found
                 scenes.append({
-                    "member": strings[0].upper() + ".WSA",
+                    "member": member,
                     "scene": ("background", background, None) if background
                     else ("level", level, level_palette),
                     "script": os.path.basename(path)})
@@ -306,6 +342,9 @@ def main(argv=None):
     parser.add_argument("--census", default=None,
                         help="the census of the draws (the measured keys)")
     parser.add_argument("--out", required=True)
+    parser.add_argument("--backgrounds", default=None,
+                        help="the table of the scenes: the background of "
+                             "every animation that the scripts play")
     parser.add_argument("--palette-out", default=None,
                         help="the folder of the palettes of the scenes (the "
                              "pack is baked with them and with the palettes "
@@ -356,6 +395,7 @@ def main(argv=None):
                 "script": block.get("tim", "")})
 
     # The scenes of the scripts of the levels.
+    backgrounds = read_backgrounds(args.backgrounds)
     levels = {}
     for name in sorted(os.listdir(args.asm)):
         if not name.endswith(".asm"):
@@ -365,7 +405,7 @@ def main(argv=None):
         if level and level_graphics[0]:
             levels[level] = level_graphics
         found, found_animations = scenes_of_listing(
-            os.path.join(args.asm, name), level_graphics)
+            os.path.join(args.asm, name), level_graphics, backgrounds)
         for scene in found:
             scenes.append(scene)
         for animation in found_animations:

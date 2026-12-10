@@ -646,7 +646,8 @@ public:
 	                    bool skipTransparent = false,
 	                    const char **why = nullptr,
                     int plotFunc = 0, const uint8 *unkPtr1 = nullptr,
-                    const uint8 *unkPtr2 = nullptr);
+                    const uint8 *unkPtr2 = nullptr, const char *srcMember = nullptr,
+                    int srcX = 0, int srcY = 0);
 
 	/**
 	 * The geometry of the draw of 1994, for a figure of the pack that the
@@ -874,6 +875,12 @@ public:
 	 */
 	bool packServesMember(const std::string &member) const;
 
+	/** True when the pack holds the composite of a scene: the picture of the
+	 *  background of the scene with the animation of it over it.  The
+	 *  composite is a member of the pack that no container of the game
+	 *  holds. */
+	bool packServesComposite(const std::string &member) const;
+
 	/**
 	 * The name of the container the engine reads the member from.
 	 *
@@ -1066,7 +1073,8 @@ public:
 	// the animation that is drawn at the moment.  The flag tells that the
 	// frame of the animation comes out of the pack of the PNGs: there is no
 	// frame of 1994 to hold, and the page of the indices is not written.
-	void setWsaDraw(const char *member, int frame, bool packOnly = false, bool offscreen = false);
+	void setWsaDraw(const char *member, int frame, bool packOnly = false, bool offscreen = false,
+	                const char *composite = nullptr, int srcX = 0, int srcY = 0);
 	// the draw of the shape of the moment, with the palette of the moment
 	void traceShapeDraw(const uint8 *shapeData);
 	// the draw of the animation of the moment, with the palette of the moment
@@ -1282,6 +1290,11 @@ protected:
 	// the frame of the animation comes out of the pack of the PNGs
 	bool _wsaPackOnly;
 	bool _wsaOffscreen;
+	// the composite of the scene: the background of the scene with the
+	// animation of it over it, and the place of the animation in it
+	lol::String _wsaComposite;
+	int _wsaSrcX = 0;
+	int _wsaSrcY = 0;
 
 	bool _useOverlays;
 	int _fontStyles;

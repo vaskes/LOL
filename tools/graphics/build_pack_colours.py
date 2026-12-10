@@ -349,6 +349,296 @@ def read_keys(path):
     return keys
 
 
+
+def read_scenes(path):
+    """The table of the scenes: the animations that the scripts of the game
+    play over a background of the game.
+
+    The table is made by the tool tools/graphics/wsa_backgrounds.py: it
+    reads the listings of the scripts of the game and tells, for every
+    animation that is played, the background of the scene it is played
+    over and the place of the animation on the screen.
+    """
+    scenes = []
+    if not path or not os.path.exists(path):
+        return scenes
+    with open(path) as handle:
+        header = handle.readline().rstrip("\n").split("\t")
+        index = dict((name, number) for number, name in enumerate(header))
+        for line in handle:
+            row = line.rstrip("\n").split("\t")
+            if len(row) < len(header):
+                continue
+
+            def value(name, default=""):
+                number = index.get(name)
+                if number is None or number >= len(row):
+                    return default
+                return row[number]
+
+            background = value("background").upper()
+            member = value("member").upper()
+            if not member:
+                # A movie that no script plays over a background: the mode of
+                # its draw is known all the same (the flags of the script).
+                continue
+            scenes.append({
+                "script": value("script"),
+                "member": member,
+                "background": background,
+                "x": int(value("x", "0") or 0),
+                "y": int(value("y", "0") or 0),
+                "bg_x": int(value("bg_x", "0") or 0),
+                "bg_y": int(value("bg_y", "0") or 0),
+                "bg_w": int(value("bg_w", "0") or 0),
+                "bg_h": int(value("bg_h", "0") or 0),
+                "bg_src_x": int(value("bg_src_x", "0") or 0),
+                "bg_src_y": int(value("bg_src_y", "0") or 0),
+                "bg_dst_x": int(value("bg_dst_x", "0") or 0),
+                "bg_dst_y": int(value("bg_dst_y", "0") or 0),
+                "ax": int(value("ax", "0") or 0),
+                "ay": int(value("ay", "0") or 0),
+                "page": value("page") == "True",
+            })
+            if not background:
+                # The movie is played without a background of the scene: the
+                # composite of the scene is not made for it.
+                scenes[-1]["background"] = ""
+    return scenes
+
+
+def picture_box(plane, width, height):
+    """The box of the picture of a bitmap of the game: the rectangle of the
+    pixels that are not the index 0.  The picture of a bitmap of the game
+    is in the left upper corner of the page of the screen, and the rest of
+    the page is the colour of the index 0."""
+    x1, y1, x2, y2 = width, height, -1, -1
+    for y in range(height):
+        row = plane[y * width:(y + 1) * width]
+        for x in range(width):
+            if row[x]:
+                if x < x1:
+                    x1 = x
+                if x > x2:
+                    x2 = x
+                if y < y1:
+                    y1 = y
+                if y > y2:
+                    y2 = y
+    if x2 < 0:
+        return (0, 0, width, height)
+    return (x1, y1, x2 - x1 + 1, y2 - y1 + 1)
+
+
+def crop_plane(plane, width, height, w, h):
+    """The part of the picture of a bitmap of the game that the game shows.
+
+    The picture of a bitmap of the game is in the left upper corner of the
+    page of the screen: the pack holds the picture in its real size, and
+    the rest of the page of the screen is the colour of the index 0.
+    """
+    out = bytearray(w * h)
+    for row in range(min(h, height)):
+        src = row * width
+        dst = row * w
+        out[dst:dst + min(w, width)] = plane[src:src + min(w, width)]
+    return bytes(out)
+
+
+def picture_size(name, plane, width, height, sizes):
+    """The real size of the picture of a bitmap of the game.
+
+    The size is the region that the scripts of the game copy into the page
+    of the screen, and the box of the pixels that are not the index 0: the
+    picture of the file is never the size of the page of the screen.
+    """
+    w = h = 0
+    if name in sizes:
+        w, h = sizes[name]
+    bx, by, bw, bh = picture_box(plane, width, height)
+    return (max(w, bx + bw), max(h, by + bh))
+
+
+def scene_name(scene):
+    """The name of the composite of a scene in the pack."""
+    return "%s@%s@%dx%d" % (scene["member"], scene["background"],
+                            scene["x"], scene["y"])
+
+
+def bake_scenes(args, scenes, copies_of, palettes_out, members_out, rows, tool_commit):
+    """The composites of the scenes: the background of the scene with the
+    animation of it over it.
+
+    The frame of the composite is the size of the picture of the
+    background (the real size of it, not the size of the page of the
+    screen), and the animation is drawn over the background at the place
+    of the screen that the script of the game gives it.
+    """
+    if not scenes:
+        return 0, 0, 0
+
+    # One composite for every background, movie and place: the same movie
+    # may be played over two backgrounds (the dra of the level 8 is played
+    # over the puddle and over the pedestal).
+    unique = []
+    seen = set()
+    for scene in scenes:
+        key = (scene["member"], scene["background"], scene["x"], scene["y"])
+        if key in seen:
+            continue
+        seen.add(key)
+        unique.append(scene)
+
+    count = 0
+    frames_total = 0
+    bytes_total = 0
+    errors = 0
+
+    for scene in unique:
+        member = scene["member"]
+        background = scene["background"]
+        if not background:
+            # The movie is played without a background of the scene: there
+            # is no composite of the scene for it.
+            continue
+        if scene["page"]:
+            # The movie is drawn into the page of the indices: the deltas
+            # of the frames are laid over the picture of the page, and the
+            # pack holds the deltas, not the frames of the screen.
+            print("SKIP: %s is drawn into the page, the pack holds its deltas" %
+                  member)
+            continue
+        if background not in copies_of or member not in copies_of:
+            print("ERROR: the scene of %s over %s is not in the delivery" %
+                  (member, background), file=sys.stderr)
+            errors += 1
+            continue
+
+        background_raw = copies_of[background][0][1]
+        member_raw = copies_of[member][0][1]
+        bitmap = decode_bitmap(background_raw)
+        if bitmap is None:
+            print("ERROR: the background %s does not decode" % background,
+                  file=sys.stderr)
+            errors += 1
+            continue
+        _kind, frames = decode_member(member, member_raw)
+        if not frames:
+            print("ERROR: the movie %s does not decode" % member, file=sys.stderr)
+            errors += 1
+            continue
+
+        palette = member_own_palette(background_raw)
+        if palette is None:
+            print("ERROR: the background %s has no palette" % background,
+                  file=sys.stderr)
+            errors += 1
+            continue
+        colors = [(palette[i * 3], palette[i * 3 + 1], palette[i * 3 + 2])
+                  for i in range(256)]
+
+        # A movie that carries a palette of its own is drawn with it: the
+        # pixels of the animation are the colours of its own palette.
+        movie_palette = member_own_palette(member_raw)
+        if movie_palette is None:
+            movie_colors = colors
+        else:
+            movie_colors = [(movie_palette[i * 3], movie_palette[i * 3 + 1],
+                             movie_palette[i * 3 + 2]) for i in range(256)]
+
+        width, height, plane = bitmap
+        # The picture of the background: the region of the picture of the
+        # bitmap of the game that the script of the game copies into the
+        # page of the screen.  The composite is that picture with the
+        # animation of the scene over it.
+        cx, cy = scene["bg_src_x"], scene["bg_src_y"]
+        cw, ch = scene["bg_w"], scene["bg_h"]
+        if cw <= 0 or ch <= 0:
+            cw, ch = picture_box(plane, width, height)[2:]
+        # The place of the animation inside the picture of the background.
+        ax = scene["ax"] - cx
+        ay = scene["ay"] - cy
+        movie_w, movie_h, _pixels = frames[0]
+
+        name = scene_name(scene)
+        directory = os.path.join("WSA", name)
+        pak = copies_of[member][0][0]
+
+        # The slots of the palette that the composite uses: the picture of
+        # the background and the frames of the movie.  The slots that share
+        # their colour are moved by the rule of the palette of the pack, so
+        # that the runtime turns every colour of the picture back into the
+        # index it was drawn with.
+        slots = set()
+        for row in range(ch):
+            source = (cy + row) * width + cx
+            slots.update(plane[source:source + cw])
+        for picture in frames:
+            slots.update(picture[2])
+        colors, moved = fix_palette(colors, slots)
+        if moved:
+            print("NOTE: %s: %d slots of the palette were moved" % (name, moved))
+
+        for number, frame in enumerate(frames):
+            fw, fh, pixels = frame
+            canvas = bytearray()
+            for row in range(ch):
+                source = (cy + row) * width + cx
+                canvas += plane[source:source + cw]
+            for row in range(fh):
+                target = (ay + row) * cw + ax
+                if target < 0 or target + fw > cw * ch:
+                    continue
+                source = pixels[row * fw:(row + 1) * fw]
+                for column in range(fw):
+                    value = source[column]
+                    if value:
+                        canvas[target + column] = value
+            rgba = bytearray(frame_rgba_full(bytes(canvas), cw, ch, colors))
+            if movie_palette is not None:
+                # The animation carries a palette of its own: the pixels of
+                # the animation are the colours of that palette.
+                for row in range(fh):
+                    target = (ay + row) * cw + ax
+                    if target < 0 or target + fw > cw * ch:
+                        continue
+                    source = pixels[row * fw:(row + 1) * fw]
+                    for column in range(fw):
+                        value = source[column]
+                        if not value:
+                            continue
+                        r, g, b = movie_colors[value] if value < len(movie_colors) \
+                                  else (255, 0, 255)
+                        at = (target + column) * 4
+                        rgba[at] = r
+                        rgba[at + 1] = g
+                        rgba[at + 2] = b
+                        rgba[at + 3] = 255
+            data = png_bytes(cw, ch, bytes(rgba))
+            rel = os.path.join(directory, "frame_%03d.png" % number)
+            path = os.path.join(args.out, rel)
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "wb") as handle:
+                handle.write(data)
+            rows.append([
+                pak, name, str(number), rel, str(cw), str(ch),
+                sha256_bytes(data), "0", "0", TOOL_NAME, tool_commit,
+            ])
+            count += 1
+            frames_total += 1
+            bytes_total += len(data)
+
+        # The palette of the composite: the palette of the background of
+        # the scene, in the form of the table of the palettes of the pack.
+        member_palette = palette_id(colors)
+        palettes_out[member_palette] = colors
+        members_out[name] = member_palette
+        print("SCENE  %-16s %-16s %4d frames  %4dx%-4d at %d,%d" % (
+            member, background, len(frames), cw, ch, ax, ay))
+
+    return count, frames_total, bytes_total
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--pak-dir", required=True)
@@ -368,6 +658,9 @@ def main(argv=None):
                         help="the file of the data of the cinematics")
     parser.add_argument("--only-drawn", action="store_true",
                         help="to build only the members the keys file names")
+    parser.add_argument("--scenes", default=None,
+                        help="the table of the scenes (the animations that "
+                             "the scripts of the game play over a background)")
     args = parser.parse_args(argv)
 
     index = build_index(args.pak_dir) if not (args.index and os.path.exists(args.index)) \
@@ -382,6 +675,33 @@ def main(argv=None):
     # The blocks of the cinematics: the place and the mode of the draw of
     # every movie.
     blocks = load_blocks(args.tim)
+
+    # The mode of the page of the movies that the scripts of the game
+    # draw into the page of the indices: the flags of the draw of the
+    # script say it (the bit 0x10 of the flags), and the pack holds the
+    # deltas of the frames of such a movie.
+    scenes = read_scenes(args.scenes)
+
+    page_of = {}
+    for scene in scenes:
+        if scene["page"]:
+            page_of[scene["member"]] = True
+
+    # The real size of the picture of every bitmap of the game: the region
+    # that the scripts of the game copy into the page of the screen.
+    picture_sizes = {}
+    for scene in scenes:
+        x = scene["bg_src_x"] + scene["bg_w"]
+        y = scene["bg_src_y"] + scene["bg_h"]
+        size = picture_sizes.get(scene["background"], (0, 0))
+        picture_sizes[scene["background"]] = (max(size[0], x), max(size[1], y))
+
+    # The background of the scene of every animation: the animation is drawn
+    # over it, and the palette of the scene is the palette of the background.
+    background_of_member = {}
+    for scene in scenes:
+        if scene["background"]:
+            background_of_member.setdefault(scene["member"], scene["background"])
 
     # The palettes of the keys: the dump of the host of every publication
     # of the palette (the file pal.NNN is the palette of the publication
@@ -475,6 +795,14 @@ def main(argv=None):
                 errors += 1
                 continue
 
+            if kind == "CPS":
+                # The picture of a bitmap of the game is the picture of the
+                # file: it is not the size of the page of the screen.  The
+                # pack holds the picture in its real size.
+                fw, fh, plane = frames[0]
+                w, h = picture_size(member, plane, fw, fh, picture_sizes)
+                frames = [(w, h, crop_plane(plane, fw, fh, w, h))]
+
             x_add, y_add = 0, 0
             page_mode = False
             composite = False
@@ -484,7 +812,7 @@ def main(argv=None):
                 wsa = WsaMember(raw)
                 x_add, y_add = wsa.x_add, wsa.y_add
                 block = blocks.get(member)
-                page_mode = bool(block and block.get("page"))
+                page_mode = bool(block and block.get("page")) or page_of.get(member, False)
                 composite = (kinds.get(member) == 1) and bool(block and block.get("cps"))
                 if composite:
                     # The movie is drawn over the background of the full
@@ -550,6 +878,13 @@ def main(argv=None):
             # indices of the page, and the palette of the screen at the
             # draw of the movie is the palette of the scene.
             pal_bytes = member_own_palette(background_raw if composite else raw)
+            if pal_bytes is None and member in background_of_member:
+                # The animation is drawn over the background of the scene:
+                # the palette of the scene is the palette of the background.
+                scene_palette = member_own_palette(
+                    copies_of[background_of_member[member]][0][1])
+                if scene_palette is not None:
+                    pal_bytes = scene_palette
             if pal_bytes is not None:
                 key = "own"
                 colors = [(pal_bytes[i * 3], pal_bytes[i * 3 + 1], pal_bytes[i * 3 + 2])
@@ -647,6 +982,15 @@ def main(argv=None):
             print("%-16s %-4s %4d frames  %-6s %s" % (
                 member, kind, len(frames), key, ",".join(group["paks"])))
 
+    # The composites of the scenes: the background of the scene with
+    # the animation of it over it.  The frame of a composite is the size
+    # of the picture of the background.
+    scene_pngs, scene_frames, scene_bytes = bake_scenes(
+        args, scenes, copies_of, palettes_out, members_out, rows, tool_commit)
+    png_count += scene_pngs
+    frames_total += scene_frames
+    bytes_total += scene_bytes
+
     header = ["pak", "member", "frame", "png", "width", "height",
               "sha256_png", "x_add", "y_add", "tool", "tool_commit"]
     manifest = os.path.join(args.out, "manifest.tsv")
@@ -665,6 +1009,7 @@ def main(argv=None):
         "manifest_rows": len(rows),
         "errors": errors,
         "the_palette_keys": sorted(set(key_of.values())),
+        "the_composites": scene_pngs,
     }
     with open(os.path.join(args.out, "summary.json"), "w") as handle:
         json.dump(summary, handle, indent=1, sort_keys=True)

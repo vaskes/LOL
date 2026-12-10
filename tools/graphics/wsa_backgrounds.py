@@ -1,0 +1,666 @@
+#!/usr/bin/env python3
+"""The animations of the game and the background of their scene.
+
+The scripts of the game (the EMC listings) name every animation of the
+game: the call `olol_initAnimStruct` names the movie, the index of the
+animation, the place of it on the screen, the time between its frames and
+the flags of the draw.  The call `olol_loadBitmap` names the background of
+the scene: the bitmap of the scene is on the page of the screen from that
+moment on, and every animation that is played over it is drawn over that
+background.
+
+The place of the background on the screen is named by the call
+`olol_copyRegion` that follows the call `olol_loadBitmap`: the region of
+the picture of the background is copied to the page of the screen, and the
+animation is drawn at its own place on the page.
+
+The flags of the draw say how the movie is drawn (the runtime of the port,
+`TIMInterpreter::initAnimStruct` and `WSAMovie_v2::open`):
+
+  * the bit 0x10 of the flags is the mode of the page: the movie is drawn
+    into the page of the indices (the deltas of the frames are XORed over
+    the picture of the page) when the bit is set, and the movie is decoded
+    off-screen and copied into the page (the plot of the figure) when the
+    bit is clear;
+  * the bits 12 to 15 of the flags are the plot of the copy (the plot 0
+    is the plot of the shape: the run of the index 0 is not written).
+
+The flags of the scripts are expressions of the EMC, and the listing of
+the scripts prints them as the value of the expression (`tools/script_disasm.py`
+evaluates them).
+
+**The background of an animation is the background that is on the page when
+the animation is played, not the background that is on the page when the
+animation is created.**  The script creates the animations of a scene
+before it loads the background of the scene (the dra of the level 8 is
+created before the puddle is loaded), and the animation is played after
+the background is loaded.
+
+The tool builds the flow of the script (the graph of the calls: the jumps
+of the code, the calls of the functions and the returns of them), computes
+the tree of the dominators of it, and takes for every animation that is
+played the background that dominates the call that plays it: the bitmap
+that the script loaded before it, and the region of the picture of the
+bitmap that the script copied to the page of the screen.
+
+The tool writes the table of the animations:
+
+    script  index  member  x  y  flags  plot  page  background
+    canvas_x  canvas_y  canvas_w  canvas_h  ax  ay  level  group
+
+The canvas is the place of the background on the screen: the animation is
+drawn over the background at (ax, ay) inside the canvas, and the frame of
+the animation is the whole canvas with the animation over it.
+
+The usage:
+    python3 tools/graphics/wsa_backgrounds.py --asm docs/port/census/asm \\
+        --out docs/port/census/scenes/backgrounds.tsv \\
+        --summary docs/port/census/scenes/backgrounds.json
+"""
+
+import argparse
+import collections
+import json
+import os
+import re
+import sys
+
+TOOL_NAME = "tools/graphics/wsa_backgrounds.py"
+
+# The call of the engine: the address, the name of the call and its
+# arguments.
+CALL_RE = re.compile(r"^([0-9A-F]{4}):\s+[0-9A-F]{4}\s+sysCall\s+\d+\s+;\s+"
+                     r"(olol_\w+)\((.*?)\)\s*\[the id")
+# A string of the arguments: the name of a member of the game.
+STRING_RE = re.compile('"b\'(.*?)\'(?=[,")])')
+# The header of a region of the code: the main code or a function.
+REGION_MAIN_RE = re.compile(r"^=== the main code of the script: the words (\d+)\.\.(\d+)")
+REGION_FUNC_RE = re.compile(r"^=== the function (\d+): the descriptor 0x[0-9A-F]+ "
+                             r"at the word (\d+), the code at (\d+)")
+# The line of an instruction of the listing.
+INSTR_RE = re.compile(r"^([0-9A-F]{4}):\s+[0-9A-F]{4}\s+(\S+)(?:\s+(.*))?$")
+# The line of the data of the script (the second word of an instruction of
+# two words is printed as the data).
+DATA_RE = re.compile(r"^([0-9A-F]{4}):\s+[0-9A-F]{4}\s+\.word\b")
+# The label of a place of the code.
+LABEL_RE = re.compile(r"^L([0-9A-F]{4}):$")
+
+# The bit of the flags of the draw that says that the movie is drawn into
+# the page of the indices (the runtime, TIMInterpreter::initAnimStruct).
+FLAG_PAGE = 0x10
+# The bits of the flags of the draw that are the plot of the copy.
+PLOT_SHIFT = 12
+PLOT_MASK = 0xF
+
+
+def split_args(text):
+    """The arguments of a call: the strings are kept in their place."""
+    out = []
+    current = ""
+    in_string = False
+    for char in text:
+        if char == '"':
+            in_string = not in_string
+            current += char
+            continue
+        if char == "," and not in_string:
+            out.append(current.strip())
+            current = ""
+            continue
+        current += char
+    if current.strip():
+        out.append(current.strip())
+    return out
+
+
+def number_of(token):
+    """The number of an argument: the question mark is a value the script
+    does not know (the value is computed at the run of the script)."""
+    if token is None:
+        return None
+    token = token.strip()
+    try:
+        return int(token)
+    except ValueError:
+        return None
+
+
+def name_of(token):
+    """The name of a member of the game: the string of the argument."""
+    if token is None:
+        return ""
+    found = STRING_RE.findall(token)
+    return found[0].upper() if found else ""
+
+
+def placement_of(args):
+    """The place of the background on the screen: the region of the picture
+    of the background that the script copies to the page of the screen.
+
+    The region is (x1, y1, w, h) of the picture of the background, and it
+    is copied to (x2, y2) of the page of the screen.
+    """
+    def number(index):
+        return number_of(args[index]) if len(args) > index else None
+
+    return (number(0), number(1), number(4), number(5), number(2), number(3))
+
+
+def level_of(name):
+    """The level of the script: the name of the script names it."""
+    match = re.match(r"^LEVEL(\d+)\.", name)
+    return int(match.group(1)) if match else None
+
+
+class Listing(object):
+    """The listing of one script: the regions of the code and the calls."""
+
+    def __init__(self, path):
+        self.path = path
+        self.name = os.path.basename(path)[:-4]
+        self.level = level_of(self.name)
+        self.regions = []       # (name, start, end)
+        self.instr = {}         # the address: (the mnemonic, the operand)
+        self.size = {}          # the address: the size in words
+        self.calls = {}         # the address: the call of the engine
+        self.labels = {}        # the label: the address
+        self._parse()
+
+    def _parse(self):
+        with open(self.path, errors="replace") as handle:
+            lines = handle.read().splitlines()
+
+        region = None
+        for number, line in enumerate(lines):
+            match = REGION_MAIN_RE.match(line)
+            if match:
+                region = ("main", int(match.group(1)), int(match.group(2)) + 1)
+                self.regions.append(region)
+                continue
+            match = REGION_FUNC_RE.match(line)
+            if match:
+                region = ("function " + match.group(1), int(match.group(3)), None)
+                self.regions.append(region)
+                continue
+            match = LABEL_RE.match(line)
+            if match:
+                self.labels["L" + match.group(1)] = int(match.group(1), 16)
+                continue
+            code, sep, comment = line.partition(";")
+            match = INSTR_RE.match(code.rstrip())
+            if not match:
+                continue
+            addr = int(match.group(1), 16)
+            mnemonic = match.group(2)
+            operand = (match.group(3) or "").strip()
+            if mnemonic == ".word":
+                continue
+            self.instr[addr] = (mnemonic, operand)
+            # The instruction of two words prints its second word as the
+            # data of the script: the size of the instruction in words is
+            # the number of the words it takes.
+            size = 1
+            if number + 1 < len(lines):
+                data = DATA_RE.match(lines[number + 1])
+                if data and int(data.group(1), 16) == addr + 1:
+                    size = 2
+            self.size[addr] = size
+            match = CALL_RE.match(line)
+            if match:
+                self.calls[addr] = (match.group(2), split_args(match.group(3)))
+
+        # The end of the region of every function: the start of the next
+        # one (the code of the functions follows the code of the main).
+        for index, (_, start, end) in enumerate(self.regions):
+            if end is None:
+                if index + 1 < len(self.regions):
+                    end = self.regions[index + 1][1]
+                else:
+                    end = max(self.instr) + 1 if self.instr else start
+                self.regions[index] = (self.regions[index][0], start, end)
+
+    def region_of(self, addr):
+        for name, start, end in self.regions:
+            if start <= addr < end:
+                return (name, start, end)
+        return None
+
+
+def build_flow(listing):
+    """The flow of the script: the successors of every instruction.
+
+    The code of the main script and the code of every function are the
+    regions of the flow.  A jump to the start of a function is a call (the
+    function returns to the instruction after the jump), and the return of
+    a function goes back to every place the function is called from.
+    """
+    instr = listing.instr
+    succ = collections.defaultdict(list)
+    preds = collections.defaultdict(list)
+    region_of = {}
+    for name, start, end in listing.regions:
+        for addr in instr:
+            if start <= addr < end:
+                region_of[addr] = name
+
+    starts = dict((start, name) for name, start, _ in listing.regions)
+
+    # The calls: the jump to the start of a function is a call when the
+    # instruction before it is the push of the return place.
+    calls = {}                # the address of the jump: the continuation
+    call_targets = {}         # the name of the function: the continuations
+    for addr in sorted(instr):
+        mnemonic, operand = instr[addr]
+        if mnemonic != "jmp":
+            continue
+        target = listing.labels.get(operand)
+        if target is None:
+            continue
+        previous = listing.instr.get(addr - 1)
+        if previous and previous[0] == "pushRetOrPos" and previous[1] == "1" \
+                and target in starts:
+            calls[addr] = addr + listing.size[addr]
+            call_targets.setdefault(starts[target], []).append(addr + listing.size[addr])
+
+    for addr in sorted(instr):
+        mnemonic, operand = instr[addr]
+        size = listing.size[addr]
+        region = region_of.get(addr)
+        out = []
+        if mnemonic == "jmp":
+            target = listing.labels.get(operand)
+            if target is not None:
+                out.append(target)
+        elif mnemonic.startswith("ifNotJmp"):
+            target = listing.labels.get(operand)
+            if target is not None:
+                out.append(target)
+            out.append(addr + size)
+        elif mnemonic == "popRetOrPos" and operand == "1":
+            # The return of the function: the place of the call.
+            name = region
+            for continuation in call_targets.get(name, []):
+                out.append(continuation)
+        else:
+            out.append(addr + size)
+        succ[addr] = [target for target in out if target in instr]
+        for target in succ[addr]:
+            preds[target].append(addr)
+
+    roots = [start for _, start, _ in listing.regions]
+    return succ, preds, roots, region_of
+
+
+def dominators(succ, preds, roots):
+    """The tree of the dominators of the flow (the algorithm of Cooper,
+    Harvey and Kennedy): every node of the tree is the node that every
+    path to the node goes through."""
+    # The root of the graph is a virtual node: every region of the code
+    # is an entry of the graph (the engine starts the functions of the
+    # table by their index, and the main code has no index).
+    virtual = -1
+    graph = dict(succ)
+    graph[virtual] = list(roots)
+    incoming = collections.defaultdict(list)
+    for node, targets in graph.items():
+        for target in targets:
+            incoming[target].append(node)
+
+    order = []
+    seen = set()
+
+    def visit(node):
+        stack = [(node, iter(graph.get(node, [])))]
+        seen.add(node)
+        while stack:
+            current, iterator = stack[-1]
+            advanced = False
+            for target in iterator:
+                if target not in seen:
+                    seen.add(target)
+                    stack.append((target, iter(graph.get(target, []))))
+                    advanced = True
+                    break
+            if not advanced:
+                stack.pop()
+                order.append(current)
+
+    visit(virtual)
+
+    rpo = list(reversed(order))
+    number = dict((node, index) for index, node in enumerate(rpo))
+    idom = {virtual: virtual}
+
+    def intersect(a, b):
+        while a != b:
+            while number[a] > number[b]:
+                a = idom[a]
+            while number[b] > number[a]:
+                b = idom[b]
+        return a
+
+    changed = True
+    while changed:
+        changed = False
+        for node in rpo:
+            if node == virtual:
+                continue
+            # Only the predecessors that are known already take part in the
+            # step: the dominator of a node is a predecessor of it that is
+            # known, and the others are taken into account later.
+            sources = [p for p in incoming.get(node, []) if p in idom]
+            if not sources:
+                continue
+            new = sources[0]
+            for other in sources[1:]:
+                new = intersect(new, other)
+            if idom.get(node) != new:
+                idom[node] = new
+                changed = True
+    return idom, number
+
+
+def analyse_script(path):
+    """The animations of one script and the background of every one of them."""
+    listing = Listing(path)
+    succ, preds, roots, region_of = build_flow(listing)
+    idom, number = dominators(succ, preds, roots)
+
+    # The chain of the dominators of a node: the nearest one is the first.
+    def chain(node):
+        out = []
+        seen = set()
+        while node is not None and node >= 0 and node not in seen:
+            seen.add(node)
+            out.append(node)
+            node = idom.get(node)
+        return out
+
+    # The calls of the engine, by the address.
+    calls = listing.calls
+
+    # The background of the moment, in the order of the addresses: the
+    # bitmap that the script loaded last and the region of its picture
+    # that the script copied to the page of the screen.  The functions of
+    # the table of the script are started by the engine (the trigger of
+    # the function), and the flow of the code does not tell what the page
+    # holds when the engine starts them: the order of the addresses is
+    # the best that the listing can say about them.
+    linear = {}
+    member = ""
+    page = None
+    canvas = None
+    for addr in sorted(calls):
+        name, args = calls[addr]
+        if name == "olol_loadBitmap":
+            member = name_of(args[0]) if args else ""
+            page = number_of(args[1]) if len(args) > 1 else None
+            # The bitmap of the page of the screen is the background
+            # itself: the picture is on the screen, and the size of it is
+            # the size of the picture of the bitmap.
+            if page == 0:
+                canvas = (0, 0, None, None, 0, 0)
+        elif name == "olol_copyRegion":
+            src = number_of(args[6]) if len(args) > 6 else None
+            dst = number_of(args[7]) if len(args) > 7 else None
+            if dst == 0:
+                place = placement_of(args)
+                # The picture of the background is copied from its top left
+                # corner: a copy of another part of the page is the copy
+                # of the window of the scene, not the background.
+                if place[0] == 0 and place[1] == 0:
+                    canvas = place
+        linear[addr] = (member, canvas)
+
+    # The background of a node: the bitmap that dominates it, and the
+    # region of the picture of the bitmap that the script copied to the
+    # page of the screen.
+    def background_of(node):
+        # The chain of the dominators is walked from the root of the flow
+        # to the node: the state of the page is the state of the last
+        # bitmap that the script loaded, and the region of the picture of
+        # the bitmap that the script copied to the page of the screen.
+        member = ""
+        page = None
+        canvas = None
+        for node_id in reversed(chain(node)):
+            call = calls.get(node_id)
+            if call is None:
+                continue
+            name, args = call
+            if name == "olol_loadBitmap":
+                member = name_of(args[0]) if args else ""
+                page = number_of(args[1]) if len(args) > 1 else None
+                # The bitmap of the page of the screen is the background
+                # itself: the picture is on the screen, and the size of
+                # it is the size of the picture of the bitmap.
+                if page == 0:
+                    canvas = (0, 0, None, None, 0, 0)
+            elif name == "olol_copyRegion":
+                src = number_of(args[6]) if len(args) > 6 else None
+                dst = number_of(args[7]) if len(args) > 7 else None
+                if dst == 0:
+                    place = placement_of(args)
+                    # The picture of the background is copied from its top
+                    # left corner: a copy of another part of the page is
+                    # the copy of the window of the scene, not the
+                    # background.
+                    if place[0] == 0 and place[1] == 0:
+                        canvas = place
+        return member, canvas
+
+    # The animation of an index: the call that created it.
+    created = {}
+    for addr, (name, args) in sorted(calls.items()):
+        if name != "olol_initAnimStruct" or not args:
+            continue
+        member = name_of(args[0])
+        if not member:
+            continue
+        index = number_of(args[1])
+        created.setdefault(index, []).append({
+            "address": addr,
+            "member": member + ".WSA",
+            "index": index,
+            "x": number_of(args[2]),
+            "y": number_of(args[3]),
+            "delay": number_of(args[4]),
+            "flags": number_of(args[5]),
+        })
+
+    rows = []
+    problems = []
+
+    for addr, (name, args) in sorted(calls.items()):
+        if name not in ("olol_startBackgroundAnimation", "olol_playAnimationPart"):
+            continue
+        index = number_of(args[0]) if args else None
+        if index is None:
+            continue
+        # The animation that is played: the creation of it that dominates
+        # the call, or the nearest one of the index.
+        dominators_of_index = [item for item in chain(addr)
+                               if item in [c["address"] for c in created.get(index, [])]]
+        chosen = None
+        if dominators_of_index:
+            chosen = created[index][[c["address"] for c in created[index]]
+                                    .index(dominators_of_index[0])]
+        elif created.get(index):
+            chosen = created[index][-1]
+            problems.append("the animation %d is played at %04X but the "
+                            "creation of it does not dominate the call"
+                            % (index, addr))
+        if chosen is None:
+            problems.append("the animation %d is played at %04X but it is "
+                            "not created" % (index, addr))
+            continue
+
+        # The background of the page when the animation is played: the
+        # bitmap that dominates the call that plays it.  When the flow of
+        # the code does not tell it (the engine starts the functions of
+        # the table of the script, and the flow of the code of a level is
+        # a loop), the background of the creation of the animation is the
+        # background of the scene: the part of the code that creates the
+        # animation is the part that loads the background of the scene.
+        member, canvas = background_of(addr)
+        how = "dominator"
+        created_member, created_canvas = background_of(chosen["address"])
+        created_how = "dominator"
+        if not member:
+            member, canvas = created_member, created_canvas
+            how = created_how
+        if not member:
+            member, canvas = linear.get(addr, ("", None))
+            how = "order"
+        if not member:
+            member, canvas = linear.get(chosen["address"], ("", None))
+            how = "order"
+        if not canvas:
+            # The place of the background on the screen is not in the flow
+            # of the code that dominates the call: the order of the
+            # addresses knows it.
+            for other_member, other_canvas in (linear.get(addr, ("", None)),
+                                               linear.get(chosen["address"], ("", None))):
+                if other_canvas and other_member == member:
+                    canvas = other_canvas
+                    break
+        flags = chosen["flags"]
+        row = {
+            "script": listing.name,
+            "index": index,
+            "member": chosen["member"],
+            "x": chosen["x"],
+            "y": chosen["y"],
+            "flags": flags,
+            "plot": ((flags >> PLOT_SHIFT) & PLOT_MASK) if flags is not None else None,
+            "page": bool(flags & FLAG_PAGE) if flags is not None else None,
+            "background": member,
+            "canvas": canvas,
+            "level": listing.level,
+            "call": name,
+            "address": addr,
+            "how": how,
+            "background_created": created_member,
+            "canvas_created": created_canvas,
+        }
+        if created_member != member:
+            problems.append("the animation %s is played at %04X over %s but "
+                            "it is created over %s" %
+                            (row["member"], addr, member or "nothing",
+                             created_member or "nothing"))
+        # The place of the animation has to be inside the canvas of the
+        # background: the animation is drawn over the background.
+        if canvas and row["x"] is not None and row["y"] is not None:
+            sx, sy, cw, ch, dx, dy = canvas
+            if cw is not None and ch is not None and dx is not None and dy is not None:
+                if not (dx <= row["x"] < dx + cw and dy <= row["y"] < dy + ch):
+                    problems.append("the animation %s is played at %04X at "
+                                    "(%s, %s), which is outside of the "
+                                    "background %s" %
+                                    (row["member"], addr, row["x"], row["y"],
+                                     member))
+        rows.append(row)
+
+    return rows, problems
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    parser.add_argument("--asm", required=True,
+                        help="the folder with the listings of the scripts")
+    parser.add_argument("--out", required=True,
+                        help="the file with the table of the animations")
+    parser.add_argument("--summary", default=None,
+                        help="the file with the summary of the table")
+    args = parser.parse_args(argv)
+
+    rows = []
+    problems = []
+    for name in sorted(os.listdir(args.asm)):
+        if not name.endswith(".asm"):
+            continue
+        found, issues = analyse_script(os.path.join(args.asm, name))
+        rows.extend(found)
+        problems.extend("%s: %s" % (name[:-4], issue) for issue in issues)
+
+    header = ["script", "index", "member", "x", "y", "flags", "plot", "page",
+              "background", "bg_x", "bg_y", "bg_w", "bg_h", "bg_src_x",
+              "bg_src_y", "bg_dst_x", "bg_dst_y", "ax", "ay", "level", "group",
+              "call", "address", "how"]
+    os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
+    with open(args.out, "w") as handle:
+        handle.write("\t".join(header) + "\n")
+        for row in rows:
+            canvas = row["canvas"]
+            sx, sy, cw, ch, dx, dy = canvas if canvas else (None,) * 6
+            # The place of the background on the screen: the picture of the
+            # background is copied to (dx, dy) of the page, and the region
+            # of the picture that is copied starts at (sx, sy).
+            bx = dx - sx if (dx is not None and sx is not None) else None
+            by = dy - sy if (dy is not None and sy is not None) else None
+            ax = row["x"] - bx if (bx is not None and row["x"] is not None) else None
+            ay = row["y"] - by if (by is not None and row["y"] is not None) else None
+            group = "%s/%s" % (row["level"], row["background"]) if row["background"] else ""
+            handle.write("\t".join("" if v is None else str(v) for v in [
+                row["script"], row["index"], row["member"], row["x"], row["y"],
+                row["flags"], row["plot"], row["page"], row["background"],
+                bx, by, cw, ch, sx, sy, dx, dy, ax, ay, row["level"], group,
+                row["call"], row["address"], row["how"],
+            ]) + "\n")
+
+    # The groups of the background: every animation of a group is played
+    # over the same background.
+    groups = collections.OrderedDict()
+    for row in rows:
+        if not row["background"]:
+            continue
+        key = (row["level"], row["background"], row["canvas"])
+        group = groups.setdefault(key, {"members": [], "rows": 0})
+        if row["member"] not in group["members"]:
+            group["members"].append(row["member"])
+        group["rows"] += 1
+
+    members = sorted(set(row["member"] for row in rows))
+    with_background = sorted(set(row["member"] for row in rows if row["background"]))
+    page_movies = sorted(set(row["member"] for row in rows if row["page"]))
+    summary = {
+        "tool": TOOL_NAME,
+        "scripts": len([n for n in os.listdir(args.asm) if n.endswith(".asm")]),
+        "rows": len(rows),
+        "members": len(members),
+        "members_with_background": len(with_background),
+        "members_in_page_mode": len(page_movies),
+        "groups": {},
+        "problems": problems,
+    }
+    for key, group in groups.items():
+        group["members"].sort()
+        summary["groups"]["%s/%s" % (key[0], key[1])] = {
+            "background": key[1],
+            "placement": key[2],
+            "members": group["members"],
+            "rows": group["rows"],
+        }
+
+    if args.summary:
+        with open(args.summary, "w") as handle:
+            json.dump(summary, handle, indent=1, sort_keys=True)
+            handle.write("\n")
+
+    print("the scripts: %d" % summary["scripts"])
+    print("the animations that are played: %d rows, %d movies" % (len(rows), len(members)))
+    print("the movies over a background: %d" % len(with_background))
+    print("the movies that the scripts draw into the page: %d" % len(page_movies))
+    print("the groups of the background: %d" % len(groups))
+    for key in sorted(summary["groups"]):
+        group = summary["groups"][key]
+        print("  %-26s %-16s %s" % (key, group["background"],
+                                    ", ".join(group["members"])))
+    for problem in problems:
+        print("PROBLEM: %s" % problem)
+    print("the table: %s" % args.out)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
