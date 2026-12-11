@@ -382,9 +382,111 @@ def dominators(succ, preds, roots):
     return idom, number
 
 
-def analyse_script(path):
+# The place of the scene-window scene of a level on the page of the screen:
+# the picture of the background is copied to (112, 0) and the window of the
+# scene is 176 by 120 (the copyRegion of drawScene).  A movie of a scene that
+# the script sets up through a computed load is played inside that window, at
+# its own place over the picture.
+SCENE_WINDOW = (0, 0, 176, 120, 112, 0)
+
+
+def resolved_scene_loads(lua_path):
+    """The .CPS names that the scripts of a level load through a computed index.
+
+    The disassembly of a script prints a computed loadBitmap index as ``?``
+    (``olol_loadBitmap(?, 2)``): the name of the picture is not in the
+    listing.  The LUA of the same script keeps the call sites of every
+    subroutine, and the first argument of a call site is a literal, so the
+    index inside the subroutine is that literal (the resolver of the creation
+    context).  This returns the set of the .CPS names those computed loads
+    name -- the backgrounds of the scene-window scenes of the level (CHIEF.CPS
+    and WDR.CPS of level 11, BRIDGE.CPS of level 24).
+    """
+    if not lua_path or not os.path.exists(lua_path):
+        return set()
+    try:
+        src = open(lua_path, errors="replace").read()
+    except OSError:
+        return set()
+    block = re.search(r"M\.strings\s*=\s*\{(.*?)\n\}", src, re.S)
+    if not block:
+        return set()
+    strings = re.findall(r"\"([^\"]*)\"", block.group(1))
+    lines = src.splitlines()
+    # The functions that load through a computed index: loadBitmap(<a name>).
+    computed = []
+    current = None
+    for line in lines:
+        head = re.search(r"function (M\.\w+)\(", line)
+        if head:
+            current = head.group(1)
+        if current and re.search(r"loadBitmap\(\s*[A-Za-z_]", line):
+            computed.append(current)
+    resolved = set()
+    for name in computed:
+        for line in lines:
+            site = re.search(re.escape(name) + r"\(([^)]*)\)", line)
+            if not site or "function " in line:
+                continue
+            arg = site.group(1).split(",")[0].strip()
+            if not re.fullmatch(r"-?\d+", arg):
+                continue
+            index = int(arg)
+            if 0 <= index < len(strings) and strings[index].upper().endswith(".CPS"):
+                resolved.add(strings[index].upper())
+    return resolved
+
+
+def _in_scene_window(x, y):
+    """Whether the place of a creation is inside of the window of the scene.
+
+    The scene-window scenes of a level are set up at the place of the window
+    (112, 0) and 176 by 120: a movie of such a scene is created inside of it
+    (112 <= x < 288, 0 <= y < 120).  A movie created outside of it (at 0, 0 --
+    a picture of the whole screen, an effect, a cinematic) is not a scene of
+    the window, and the computed picture of the level is not its background.
+    """
+    return (x is not None and y is not None
+            and 112 <= x < 288 and 0 <= y < 120)
+
+
+def computed_background(member, resolved):
+    """The background of a movie from the computed loads of its level.
+
+    A scene-window scene of a level loads its picture through a computed
+    index, and the movie of the scene is named like that picture: CHIEF1 is
+    played over CHIEF.CPS, WDRHUT2 over WDRHUT.CPS, BRIDGE1 over BRIDGE.CPS.
+    The background of a movie that the script gives no picture to is the
+    picture of the level whose name is the longest prefix of the movie and
+    whose rest is a short state suffix (digits and at most one letter).  The
+    movie is played inside the scene window, at its own place over the
+    picture.
+    """
+    base_member = member[:-4] if member.upper().endswith(".WSA") else member
+    best = None
+    for name in resolved:
+        base = name[:-4]
+        if not base or not base_member.upper().startswith(base):
+            continue
+        tail = base_member[len(base):]
+        if not re.fullmatch(r"[0-9]*[A-Za-z]?", tail):
+            continue
+        if best is None or len(base) > len(best):
+            best = base
+    if best is None:
+        return None, None
+    return best + ".CPS", SCENE_WINDOW
+
+
+def analyse_script(path, lua_dir=None):
     """The animations of one script and the background of every one of them."""
     listing = Listing(path)
+    # The pictures that the computed loads of this level name (the scene
+    # window scenes the disassembly does not name).
+    resolved = set()
+    if lua_dir:
+        resolved = resolved_scene_loads(
+            os.path.join(lua_dir, listing.name + ".lua"))
     succ, preds, roots, region_of = build_flow(listing)
     idom, number = dominators(succ, preds, roots)
 
@@ -595,6 +697,14 @@ def analyse_script(path):
             # path loaded.
             member, canvas = background_of(addr)
             how = "dominator"
+        if not member and resolved and _in_scene_window(chosen["x"], chosen["y"]):
+            # Neither the creation nor the play loads a picture of its own:
+            # the movie is a scene-window scene of the level, and the script
+            # loads its picture through a computed index (the resolver of the
+            # call sites names it).  A movie created outside of the window is
+            # not a scene of it, and keeps no picture of the level.
+            member, canvas = computed_background(chosen["member"], resolved)
+            how = "computed"
         if not canvas:
             # The place of the background on the screen is not in the flow
             # of the code that dominates the call: the order of the
@@ -625,7 +735,11 @@ def analyse_script(path):
             "background_created": created_member,
             "canvas_created": created_canvas,
         }
-        if created_member != member:
+        if created_member != member and how != "computed":
+            # The computed background of a scene-window scene is not loaded by
+            # the function that creates the movie (the script loads it through
+            # a computed index), so the creation and the play do not agree on
+            # a literal picture: that is the design of the scene, not a fault.
             problems.append("the animation %s is played at %04X over %s but "
                             "it is created over %s" %
                             (row["member"], addr, member or "nothing",
@@ -663,6 +777,13 @@ def analyse_script(path):
             if not orphan_bg:
                 orphan_bg, orphan_canvas = background_of(orphan_addr)
                 orphan_how = "creation-dom"
+            if not orphan_bg and resolved and _in_scene_window(made["x"], made["y"]):
+                # The creation loads no picture of its own: the movie is a
+                # scene-window scene of the level, loaded through a computed
+                # index (the resolver of the call sites names it).  A movie
+                # created outside of the window is not a scene of it.
+                orphan_bg, orphan_canvas = computed_background(orphan_member, resolved)
+                orphan_how = "computed"
             if not orphan_bg:
                 continue
             if orphan_canvas is None:
@@ -812,6 +933,11 @@ def main(argv=None):
     parser.add_argument("--corrections", default=None,
                         help="the file of the game-verified corrections "
                              "(default: scene_corrections.tsv next to the tool)")
+    parser.add_argument("--lua", default="docs/port/scripts",
+                        help="the folder with the converted LUA scripts: the "
+                             "computed loadBitmap indices the disassembly "
+                             "prints as ? are resolved through the call sites "
+                             "of the LUA (the scene-window scenes of a level)")
     args = parser.parse_args(argv)
 
     rows = []
@@ -820,7 +946,8 @@ def main(argv=None):
     for name in sorted(os.listdir(args.asm)):
         if not name.endswith(".asm"):
             continue
-        found, issues, orphan = analyse_script(os.path.join(args.asm, name))
+        found, issues, orphan = analyse_script(os.path.join(args.asm, name),
+                                               lua_dir=args.lua)
         rows.extend(found)
         orphans.extend(orphan)
         problems.extend("%s: %s" % (name[:-4], issue) for issue in issues)

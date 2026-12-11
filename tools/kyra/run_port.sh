@@ -210,8 +210,18 @@ census)
 scenes)
 	say "the table of the scenes: the animations that the scripts of the game play over a background"
 	python3 "$ROOT/tools/graphics/wsa_backgrounds.py" --asm "$CENSUS_DIR/asm" \
+		--lua "$ROOT/docs/port/scripts" \
 		--out "$SCENES_TABLE" --summary "$SCENES_DIR/backgrounds.json" "$@"
 	say "the table of the scenes: $SCENES_TABLE"
+	;;
+
+audit)
+	need_pack
+	say "the audit of the members: the state of every animation of the pack"
+	python3 "$ROOT/tools/graphics/audit_scene_members.py" \
+		--manifest "$PACK_MANIFEST" --scenes "$SCENES_TABLE" \
+		--out "$SCENES_DIR/member-audit.tsv" "$@"
+	say "the audit: $SCENES_DIR/member-audit.tsv"
 	;;
 
 composites)
@@ -242,7 +252,8 @@ gates)
 		--extra-pak-dir "$ISO_DIR/ENG" --tim port/data/tim.json \
 		--backgrounds "$SCENES_TABLE" \
 		--pack game/graphics/png --palettes port/data/pack-palettes.json )
-	( cd "$ROOT" && python3 tools/graphics/check_wsa_page.py --root "$ROOT" --pack )
+	( cd "$ROOT" && python3 tools/graphics/check_wsa_page.py --root "$ROOT" --pack \
+		--scenes "$SCENES_TABLE" )
 	( cd "$ROOT" && python3 tools/graphics/check_cinematic_members.py )
 	say "the gates are done"
 	;;

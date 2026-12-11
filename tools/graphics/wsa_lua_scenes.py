@@ -231,13 +231,30 @@ def pair(script):
             if 0 <= i < len(script.strings):
                 bg_events.append((ln, script.strings[i]))
         else:
-            # computed: expand to the call sites of the enclosing function
+            # computed: expand to the call sites of the enclosing function.
+            # The arguments of a call site may hold nested parentheses
+            # ((bp - 4)), so the argument list is read to its matching
+            # parenthesis, not to the first one (the first one would cut the
+            # call site off and the background would stay unresolved).
             enc = script.enclosing_func(m.start())
-            for cm in re.finditer(r"\b%s\(([^()]*)\)" % re.escape(enc or "\0"), script.src):
-                lit = first_arg_literal(cm.group(1))
-                cline = line_of(script.src, cm.start())
-                if lit is not None and 0 <= lit < len(script.strings):
-                    bg_events.append((cline, script.strings[lit]))
+            if enc:
+                for cm in re.finditer(r"\b%s\s*\(" % re.escape(enc), script.src):
+                    open_at = cm.end() - 1
+                    depth = 0
+                    close_at = open_at
+                    for j in range(open_at, len(script.src)):
+                        ch = script.src[j]
+                        if ch == "(":
+                            depth += 1
+                        elif ch == ")":
+                            depth -= 1
+                            if depth == 0:
+                                close_at = j
+                                break
+                    lit = first_arg_literal(script.src[open_at + 1:close_at])
+                    cline = line_of(script.src, cm.start())
+                    if lit is not None and 0 <= lit < len(script.strings):
+                        bg_events.append((cline, script.strings[lit]))
     bg_events.sort()
 
     rows = []

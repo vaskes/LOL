@@ -608,30 +608,42 @@ def bake_scenes(args, scenes, copies_of, palettes_out, members_out, rows, tool_c
                 source = (cy + row) * width + cx
                 canvas += plane[source:source + cw]
             for row in range(fh):
-                target = (ay + row) * cw + ax
-                if target < 0 or target + fw > cw * ch:
+                # The frame is clipped to the picture of the background: a
+                # column or a row outside of the picture is not drawn (the
+                # window of the scene cuts it), and it does not wrap into the
+                # next row of the picture.
+                crow = ay + row
+                if crow < 0 or crow >= ch:
                     continue
                 source = pixels[row * fw:(row + 1) * fw]
+                base = crow * cw
                 for column in range(fw):
+                    ccol = ax + column
+                    if ccol < 0 or ccol >= cw:
+                        continue
                     value = source[column]
                     if value:
-                        canvas[target + column] = value
+                        canvas[base + ccol] = value
             rgba = bytearray(frame_rgba_full(bytes(canvas), cw, ch, colors))
             if movie_palette is not None:
                 # The animation carries a palette of its own: the pixels of
                 # the animation are the colours of that palette.
                 for row in range(fh):
-                    target = (ay + row) * cw + ax
-                    if target < 0 or target + fw > cw * ch:
+                    crow = ay + row
+                    if crow < 0 or crow >= ch:
                         continue
                     source = pixels[row * fw:(row + 1) * fw]
+                    base = crow * cw
                     for column in range(fw):
                         value = source[column]
                         if not value:
                             continue
+                        ccol = ax + column
+                        if ccol < 0 or ccol >= cw:
+                            continue
                         r, g, b = movie_colors[value] if value < len(movie_colors) \
                                   else (255, 0, 255)
-                        at = (target + column) * 4
+                        at = (base + ccol) * 4
                         rgba[at] = r
                         rgba[at + 1] = g
                         rgba[at + 2] = b

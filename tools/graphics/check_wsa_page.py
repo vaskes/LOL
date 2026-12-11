@@ -585,6 +585,10 @@ def main(argv=None):
     parser.add_argument("--pack", action="store_true", help="compare the picture of the pack too")
     parser.add_argument("--tim", default=os.path.join("port", "data", "tim.json"),
                         help="the blocks of the cinematics: the movies that are drawn into the page")
+    parser.add_argument("--scenes", default=None,
+                        help="the table of the scenes: the movies that the pack draws over "
+                             "the background of a scene are composites, and their frames in "
+                             "the pack are not the frames of the movie alone")
     parser.add_argument("--json", default=None, help="the report of the measure")
     args = parser.parse_args(argv)
 
@@ -608,6 +612,24 @@ def main(argv=None):
     else:
         print("WARNING: the blocks of the cinematics are not known: %s" % args.tim,
               file=sys.stderr)
+    # The movies that the pack draws over the background of a scene: their
+    # frames in the pack are the composite of the scene (the picture of the
+    # background with the movie over it), not the frame of the movie alone,
+    # so the comparison of the raw frames does not hold for them -- the gate
+    # of the composites (check_scene_composites.py) measures them.
+    scene_composites = set()
+    if args.scenes and os.path.exists(args.scenes):
+        with open(args.scenes) as handle:
+            head = handle.readline().rstrip("\n").split("\t")
+            col = dict((n, i) for i, n in enumerate(head))
+            for line in handle:
+                row = line.rstrip("\n").split("\t")
+                if len(row) < len(head):
+                    continue
+                member = row[col["member"]].upper() if "member" in col else ""
+                background = row[col["background"]].upper() if "background" in col else ""
+                if member and background:
+                    scene_composites.add(member)
     if args.member:
         names = [n for n in names if n in args.member]
 
@@ -665,8 +687,10 @@ def main(argv=None):
             entry["pack_index_diff"] = None
             entry["pack_picture_diff"] = None
             entry["pack_page_mode"] = in_page
-            entry["pack_composite"] = composite
-            if frames and palette and len(frames) == len(delta):
+            entry["pack_composite"] = composite or (name in scene_composites)
+            entry["pack_scene_composite"] = name in scene_composites
+            if frames and palette and len(frames) == len(delta) \
+                    and name not in scene_composites:
                 alpha_diff = 0
                 colour_diff = 0
                 index_diff = 0
@@ -802,6 +826,10 @@ def main(argv=None):
         index_bad = [e for e in with_palette if e.get("pack_index_diff")]
         print("the members compared with the pack: %d, the alpha differs in %d, the colour differs in %d, the index differs in %d" % (
             len(with_palette), len(alpha_bad), len(colour_bad), len(index_bad)))
+        scene_skipped = [e for e in report if e.get("pack_scene_composite")]
+        if scene_skipped:
+            print("the composites of the scenes left to the gate of the composites: %d"
+                  % len(scene_skipped))
         for entry in alpha_bad[:10]:
             print("  alpha %-16s %d pixels differ" % (entry["member"], entry["pack_alpha_diff"]))
         for entry in colour_bad[:10]:
