@@ -25,3 +25,11 @@ KNOWLTK3.WSA	KNOWLTK.CPS			0	0	176	120	112	0	operator 2026-12-11: KNOWLTK3 rende
 KNOWLTK4.WSA	KNOWLTK.CPS			0	0	176	120	112	0	operator 2026-12-11: KNOWLTK4 renders over KNOWLTK.CPS, not XEOBTK; the scene window piece
 KNOWLTK5.WSA	KNOWLTK.CPS			0	0	176	120	112	0	operator 2026-12-11: KNOWLTK5 renders over KNOWLTK.CPS, not XEOBTK; the scene window piece
 TYRUS_L.WSA										operator 2026-12-11: TYRUS_L is a framed portrait -- framed portraits are shipped without a background; the code laid it over BUCK.CPS (the hut), which is false; it stays raw
+GEREM.WSA	COUNCIL.CPS	234	52	0	0	320	127	0	0	operator 2026-12-11: GEREM renders over COUNCIL.CPS (the full-screen council picture, 320 wide), at the place of its creation (initAnimStruct of LEVEL22); full-screen geometry: the canvas is the size of the CPS, the picture at (0,0), the movie at the absolute (x, y)
+GEREM1.WSA	COUNCIL.CPS	232	52	0	0	320	127	0	0	operator 2026-12-11: GEREM1 over COUNCIL.CPS; the full-screen scene of the council
+GEREM2.WSA	COUNCIL.CPS	205	53	0	0	320	127	0	0	operator 2026-12-11: GEREM2 over COUNCIL.CPS; the full-screen scene of the council
+GEREM3.WSA	COUNCIL.CPS	205	40	0	0	320	127	0	0	operator 2026-12-11: GEREM3 over COUNCIL.CPS; the full-screen scene of the council
+GEREM4.WSA	COUNCIL.CPS	168	18	0	0	320	127	0	0	operator 2026-12-11: GEREM4 over COUNCIL.CPS; the full-screen scene of the council
+GROUP.WSA	COUNCIL.CPS	89	31	0	0	320	127	0	0	operator 2026-12-11: GROUP renders over COUNCIL.CPS (the full-screen council picture); should all agree -- the operator says so, the engine digs if it does not
+GROUP1.WSA	COUNCIL.CPS	5	30	0	0	320	127	0	0	operator 2026-12-11: GROUP1 over COUNCIL.CPS; the full-screen scene of the council
+GROUP2.WSA	COUNCIL.CPS	125	37	0	0	320	127	0	0	operator 2026-12-11: GROUP2 over COUNCIL.CPS; the full-screen scene of the council
