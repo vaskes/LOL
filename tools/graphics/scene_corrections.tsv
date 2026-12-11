@@ -54,3 +54,4 @@ LYNN1.WSA	LYNN.CPS	224	13	0	0	176	120	112	0	operator 2026-12-11 + LYNN1.TIM: op2
 LYNN2.WSA	LYNN.CPS	248	88	0	0	176	120	112	0	operator 2026-12-11 + LYNN1.TIM: op2 [2,0,1,1,1,248,88,0,136] puts LYNN2 at (248,88); the scene window, local (136,88)
 TALAMSCA.WSA	TALAMSCA.CPS	8	0	0	0	320	128	0	0	operator 2026-12-11 + TALAMSCA.TIM: op2 [2,0,1,0,0,8,0,0,40] puts TALAMSCA at (8,0); TALAMSCA.CPS (320x128) at (0,0), the movie at (8,0) -- the full-screen geometry
 PETRICA1.WSA	PETRICIA.CPS	224	15	0	0	176	120	112	0	operator 2026-12-11: PETRICA1 is created in LEVEL3 (line 435) at (224,15); PETRICIA.CPS (176x120) is the scene window, the movie at its local place (112,15)
+DMPOINT.WSA	DOM.CPS	200	24	0	0	176	120	112	0	operator 2026-12-11 (candidate by analogy with DOM.WSA-DOM.CPS, may be a mistake): DMPOINT is created in LEVEL2 (line 2040) at (200,24); DOM.CPS (177x120) is the scene window, the movie at its local place (88,24); under verification by the eye
