@@ -219,9 +219,9 @@ composites)
 	need_pack
 	say "the proof of the composites: the movies over the background of the scene"
 	mkdir -p "$SCENES_DIR"
-	( cd "$ROOT" && LOL_CENSUS=1 LOL_TRACE_SCENES=1 SDL_AUDIODRIVER=dummy LOL_FADE_DUMP=0 "$BIN" --path=. --lang=en \
-		--input=docs/port/playthrough/level1-scenes.txt \
-		--quit-frames=20000 --quit-iterations=700000 \
+	( cd "$ROOT" && LOL_CENSUS=1 LOL_TRACE_SCENES=1 LOL_TRACE_PARTY=1 SDL_AUDIODRIVER=dummy LOL_FADE_DUMP=0 "$BIN" --path=. --lang=en \
+		--input=docs/port/playthrough/level1-composite.txt --virtual-clock \
+		--quit-frames=100000000 --quit-iterations=300000000 \
 		--trace-input > "$SCENES_DIR/composites.log" 2>&1 )
 	say "the composites that the run drew:"
 	grep "CENSUS: composite" "$SCENES_DIR/composites.log" | sed "s/ frame .*/ /" | sort | uniq -c

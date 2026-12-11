@@ -373,6 +373,16 @@ bool LinuxHost::pollEvent(Event &out) {
 	// does not move, because the game may not have drawn anything.
 	++_iterations;
 
+	// The clock of the game on the virtual clock moves with the iterations of
+	// the engine: the engine asks for the input in a loop, and every
+	// iteration that gets no input is a tick of the clock of the game.  The
+	// ticks grew only in getMillis() before, so the clock of the game stood
+	// still between the events of the input, the voice of the game (bound to
+	// the clock of the game) never ended, and the scene of the game never let
+	// the party go.
+	if (_virtualClock)
+		_virtualTicks += 1;
+
 	// The key picture of a playthrough: the picture of this iteration.
 	// The game does not draw while it waits for the player, so the
 	// counter of the frames stands still and the iteration is what tells

@@ -1,0 +1,166 @@
+# W42.6: the proof of the composite of the scene of the king.
+#
+# The units of the waits of this scenario are the iterations of the engine on
+# the virtual clock: the scenario is meant to be run with --virtual-clock, and
+# the clock of the host has to move with the iterations of the engine (the one
+# line of LinuxHost::pollEvent, otherwise the voice of the game never ends and
+# the scene never lets the party go).  On the real clock the same route takes
+# hundreds of times more iterations, and the scenario of the real clock is a
+# different one: it waits for the scene of the king (about 15 million
+# iterations).
+#
+# The events of this file are the events of the proof run (w4300, the stand,
+# the instrumented build 141): byte for byte.
+#
+# The look of the party: 0 north, 1 east, 2 south, 3 west.
+# INTRO=200000 STEP=40000 SCENE=400000
+
+# the intro of the level
+key 46
+wait 600
+key 46
+wait 600
+# the click of the intro at 170,31
+mouse move 170 31
+mouse down
+mouse up
+wait 900
+# the click of the intro at 170,147
+mouse move 170 147
+mouse down
+mouse up
+wait 900
+# the click of the intro at 287,142
+mouse move 287 142
+mouse down
+mouse up
+wait 900
+# the click of the intro at 100,187
+mouse move 100 187
+mouse down
+mouse up
+wait 900
+# the intro of the level: it ends by itself
+key 32
+wait 200000
+# 557 -> 525: forward (the look 0, north)
+key 257
+wait 40000
+# the door of the block 493 is closed: the party stays at 525
+key 257
+wait 40000
+# the door of the block 493 is closed: the party stays at 525
+key 257
+wait 40000
+# the click on the door of the block 493
+mouse move 240 55
+mouse down
+mouse up
+wait 40000
+# 525 -> 493: forward (the look 0)
+key 257
+wait 40000
+# 493 -> 461: forward (the look 0)
+key 257
+wait 40000
+# 461 -> 460: left (the look 0, west)
+key 256
+wait 40000
+# 460 -> 428: forward (the look 0)
+key 257
+wait 40000
+# 428 -> 396: forward (the look 0)
+key 257
+wait 40000
+# the click on the door of the block 364
+mouse move 240 55
+mouse down
+mouse up
+wait 40000
+# 396 -> 364: forward (the look 0)
+key 257
+wait 40000
+# 364 -> 332: forward (the look 0)
+key 257
+wait 40000
+# 332 -> 333: right (the look 0, east)
+key 258
+wait 40000
+# 333 -> 301: forward (the look 0)
+key 257
+wait 40000
+# 301 -> 269: forward (the look 0)
+key 257
+wait 40000
+# the turn of the look to the east (the look 1)
+key 262
+wait 40000
+# 269 -> 270: forward (the look 1, east): the scene of the guard
+key 257
+wait 400000
+# 270 -> 271: forward (the look 1)
+key 257
+wait 40000
+# 271 -> 272: forward (the look 1)
+key 257
+wait 40000
+# 272 -> 273: forward (the look 1, east): the king, the scene KING1
+key 257
+wait 400000
+# the scene of the king is over
+key 32
+wait 400000
+# the turn of the look to the north (the look 0)
+key 260
+wait 40000
+# the turn of the look to the west (the look 3)
+key 260
+wait 40000
+# 273 -> 272: forward (the look 3, west)
+key 257
+wait 40000
+# 272 -> 271: forward (the look 3)
+key 257
+wait 40000
+# 271 -> 270: forward (the look 3)
+key 257
+wait 40000
+# 270 -> 269: forward (the look 3)
+key 257
+wait 40000
+# 269 -> 301: left (the look 3, south)
+key 256
+wait 40000
+# 301 -> 333: left (the look 3, south)
+key 256
+wait 40000
+# 333 -> 332: forward (the look 3, west)
+key 257
+wait 40000
+# 332 -> 364: left (the look 3, south)
+key 256
+wait 40000
+# 364 -> 396: left (the look 3, south)
+key 256
+wait 40000
+# 396 -> 428: left (the look 3, south)
+key 256
+wait 40000
+# 428 -> 427: forward (the look 3, west)
+key 257
+wait 40000
+# 427 -> 426: forward (the look 3, west): the first visit
+key 257
+wait 400000
+# the click on the exit button (the rect 250,104 - 291,122)
+mouse move 270 113
+mouse down
+mouse up
+wait 40000
+# the party is at the block 427 now
+key 32
+wait 40000
+# 427 -> 426: forward (the look 3, west): the composite
+key 257
+
+# the composite of the scene is drawn
