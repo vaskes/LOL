@@ -134,8 +134,8 @@ make_pack() {
 		exit 1
 	fi
 	python3 "$ROOT/$PACK_TOOL" --pak-dir "$ISO_DIR" --extra-pak-dir "$ISO_DIR/ENG" \
-		--keys "$ROOT/$SCENES_DIR/palette-keys.tsv" \
-		--palette-dir "$ROOT/$CENSUS_DIR/palettes" \
+		--keys "$SCENES_DIR/palette-keys.tsv" \
+		--palette-dir "$CENSUS_DIR/palettes" \
 		--scenes "$SCENES_TABLE" \
 		--out "$ROOT/game/graphics/png" \
 		--palettes-out "$ROOT/port/data/pack-palettes.json"
