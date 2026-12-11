@@ -33,3 +33,5 @@ GEREM4.WSA	COUNCIL.CPS	168	18	0	0	320	127	0	0	operator 2026-12-11: GEREM4 over C
 GROUP.WSA	COUNCIL.CPS	89	31	0	0	320	127	0	0	operator 2026-12-11: GROUP renders over COUNCIL.CPS (the full-screen council picture); should all agree -- the operator says so, the engine digs if it does not
 GROUP1.WSA	COUNCIL.CPS	5	30	0	0	320	127	0	0	operator 2026-12-11: GROUP1 over COUNCIL.CPS; the full-screen scene of the council
 GROUP2.WSA	COUNCIL.CPS	125	37	0	0	320	127	0	0	operator 2026-12-11: GROUP2 over COUNCIL.CPS; the full-screen scene of the council
+FLAGON1.WSA	BRUNO.CPS	80	8	0	0	320	128	0	0	operator 2026-12-11: FLAGON1 renders over BRUNO.CPS -- the code loads BRUNO.CPS at the computed call site (LEVEL22 sub_003E line 5039) right before the creation of FLAGON1 (line 5059); full-screen geometry: the canvas is the size of the CPS, the picture at (0,0), the movie at the absolute (x, y)
+FLAGON2.WSA	BRUNO.CPS	61	8	0	0	320	128	0	0	operator 2026-12-11: FLAGON2 over BRUNO.CPS (the same scene as FLAGON1, slot 3; the nearest computed load is BRUNO.CPS at line 5039); the full-screen scene
