@@ -845,9 +845,20 @@ def read_corrections(path):
             entry = dict(zip(header, fields + [""] * len(header)))
             if not entry.get("member"):
                 continue
+            if len(fields) != len(header):
+                print("WARNING: the correction of %s has %d fields and the "
+                      "header has %d -- the row is skipped"
+                      % (fields[0], len(fields), len(header)), file=sys.stderr)
+                continue
             def opt_int(name):
                 raw = entry.get(name, "")
-                return int(raw) if raw else None
+                try:
+                    return int(raw) if raw else None
+                except ValueError:
+                    print("WARNING: the correction of %s: %s is not a number "
+                          "(%r) -- taken as empty" % (entry["member"], name, raw),
+                          file=sys.stderr)
+                    return None
             corrections.append({
                 "member": entry["member"],
                 "background": entry.get("background", ""),

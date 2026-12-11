@@ -135,8 +135,9 @@ def read_scenes(path):
     # deltas of its frames.
     page_of = {}
     sizes = {}
+    composites = set()
     if not path or not os.path.exists(path):
-        return page_of, sizes
+        return page_of, sizes, composites
     with open(path) as handle:
         header = handle.readline().rstrip("\n").split("\t")
         index = dict((name, number) for number, name in enumerate(header))
@@ -156,11 +157,12 @@ def read_scenes(path):
             if member and value("page") == "True":
                 page_of[member] = True
             if background:
+                composites.add(member)
                 x = int(value("bg_src_x", "0") or 0) + int(value("bg_w", "0") or 0)
                 y = int(value("bg_src_y", "0") or 0) + int(value("bg_h", "0") or 0)
                 size = sizes.get(background, (0, 0))
                 sizes[background] = (max(size[0], x), max(size[1], y))
-    return page_of, sizes
+    return page_of, sizes, composites
 
 
 def background_bytes(block, paks, copies_of):
@@ -288,7 +290,7 @@ def main(argv=None):
 
     # The mode of the draw of the movies of the scripts of the game and the
     # real size of the pictures of the game.
-    page_of, sizes = read_scenes(args.backgrounds)
+    page_of, sizes, composites = read_scenes(args.backgrounds)
 
     with open(args.palettes) as handle:
         table = json.load(handle)
@@ -297,7 +299,17 @@ def main(argv=None):
 
     problems = 0
     checked = 0
+    skipped_composites = 0
     for name in sorted(copies_of.keys()):
+        if name.upper() in composites:
+            # The pack holds the composite of the scene for this movie (the
+            # background with the movie over it), not the frames of the movie:
+            # the gate of the composites (check_scene_composites.py) measures
+            # those, and the comparison against the frames of the movie alone
+            # does not hold here (the size and the picture are those of the
+            # scene, not those of the movie).
+            skipped_composites += 1
+            continue
         block = blocks.get(name)
         groups = []
         for pak, raw in copies_of[name]:
@@ -404,6 +416,7 @@ def main(argv=None):
                     problems += 1
 
     print('checked %d pictures of the pack, %d problems' % (checked, problems))
+    print('the scene composites left to the gate of the composites: %d' % skipped_composites)
     return 1 if problems else 0
 
 

@@ -98,15 +98,23 @@ def expected_composite(scene, background_plane, movie_pictures, movie_size):
         frame = bytearray(canvas)
         written = bytearray(cw * ch)
         for row in range(fh):
-            target = (ay + row) * cw + ax
-            if target < 0 or target + fw > cw * ch:
+            # The frame is clipped to the picture, as the builder clips it:
+            # a column or a row outside of the picture is not drawn (the
+            # window of the scene cuts it), and it does not wrap into the
+            # next row of the picture.
+            crow = ay + row
+            if crow < 0 or crow >= ch:
                 continue
             source = pixels[row * fw:(row + 1) * fw]
+            base = crow * cw
             for column in range(fw):
+                ccol = ax + column
+                if ccol < 0 or ccol >= cw:
+                    continue
                 value = source[column]
                 if value:
-                    frame[target + column] = value
-                    written[target + column] = value
+                    frame[base + ccol] = value
+                    written[base + ccol] = value
         out.append((cw, ch, bytes(frame), bytes(written)))
     return out
 

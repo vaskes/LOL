@@ -20,3 +20,8 @@ BRIDGE1.WSA	BRIDGE.CPS	112	0	0	0	176	120	112	0	operator 2026-12-11: BRIDGE1 lies
 BRIDGE2.WSA	BRIDGE.CPS	240	0	0	0	176	120	112	0	operator 2026-12-11: BRIDGE2 lies over BRIDGE.CPS of O24A.PAK; the piece is the standard scene window (ax=128, ay=0), frame 48x64 fits exactly
 BRIDGE3.WSA	BRIDGE.CPS	160	88	0	0	176	120	112	0	operator 2026-12-11: BRIDGE3 lies over BRIDGE.CPS of O24A.PAK; the piece is the standard scene window (ax=48, ay=88), frame 72x16 fits
 COLAPSE.WSA	BRIDGE.CPS	112	68	0	0	176	120	112	0	operator 2026-12-11: COLAPSE lies over BRIDGE.CPS of O24A.PAK; the piece is the standard scene window (ax=0, ay=68), frame 176x52 fits exactly
+KNOWLTK1.WSA	KNOWLTK.CPS			0	0	176	120	112	0	operator 2026-12-11 full-pack eye review: KNOWLTK1 renders over KNOWLTK.CPS, not XEOBTK (the code loads XEOBTK at the creation, that pairing is false); the piece is the scene window
+KNOWLTK3.WSA	KNOWLTK.CPS			0	0	176	120	112	0	operator 2026-12-11: KNOWLTK3 renders over KNOWLTK.CPS, not XEOBTK; the scene window piece
+KNOWLTK4.WSA	KNOWLTK.CPS			0	0	176	120	112	0	operator 2026-12-11: KNOWLTK4 renders over KNOWLTK.CPS, not XEOBTK; the scene window piece
+KNOWLTK5.WSA	KNOWLTK.CPS			0	0	176	120	112	0	operator 2026-12-11: KNOWLTK5 renders over KNOWLTK.CPS, not XEOBTK; the scene window piece
+TYRUS_L.WSA										operator 2026-12-11: TYRUS_L is a framed portrait -- framed portraits are shipped without a background; the code laid it over BUCK.CPS (the hut), which is false; it stays raw
