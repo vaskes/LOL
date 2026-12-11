@@ -1,0 +1,10 @@
+# The game-verified corrections of the scene table.  The operator is the
+# arbiter of the game: a pairing that the game knows but the static code
+# does not give, or gives falsely, lives here.  wsa_backgrounds.py applies
+# these corrections over the table that the code gives; every correction
+# replaces every row of the corrected member.  Columns: member, background
+# (empty = the movie stays raw), x, y (empty = the place of the code), note.
+member	background	x	y	note
+KNOWLTK2.WSA	KNOWLTK.CPS	192	40	operator 2026-12-11, verified by the eye: KNOWLTK2 lies over KNOWLTK.CPS; the code loads XEOBTK.CPS at the creation (LEVEL23 0EF7/0F11) and that pairing is false; the code path to KNOWLTK.CPS is to be found
+SITTING.WSA	SIT.CPS	193	0	operator 2026-12-11: SITTING lies over SIT.CPS; the code also creates it over KING_LAY.CPS in LEVEL28 (f555) and that pairing is false
+DWIGHT4.WSA	DWIGHT.CPS	168	14	operator 2026-12-11: DWIGHT4 lies over DWIGHT.CPS; DWIGHT.CPS is loaded in sub_0375 which f80 calls before the creation, and the dominators miss it across the jump label

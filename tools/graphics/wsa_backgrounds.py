@@ -29,19 +29,41 @@ The flags of the scripts are expressions of the EMC, and the listing of
 the scripts prints them as the value of the expression (`tools/script_disasm.py`
 evaluates them).
 
-**The background of an animation is the background that is on the page when
-the animation is played, not the background that is on the page when the
-animation is created.**  The script creates the animations of a scene
-before it loads the background of the scene (the dra of the level 8 is
-created before the puddle is loaded), and the animation is played after
-the background is loaded.
+**The background of an animation is the background of the scene it is set
+up in: the bitmap that the function which creates the animation loads**
+(the ruling of the operator, December 2026).  The script loads the
+background of the scene around the creation of the movie -- BUCK1 is
+created in sub_03F9, which loads BUCK.CPS, the interior of the hut -- and
+it is played from another function, so the bitmap that dominates the play
+can be the background of another scene (TAVERN for BUCK1), and the order
+of the addresses guesses a third one (PEDESTAL for DRA_FOOT over a
+trigger that loads no background at all).  The tool therefore takes, for
+every animation that is played, the context of the creation:
+
+  * first the bitmap that the function creating the movie loads itself,
+    in the order of the source: this does not depend on the dominators,
+    and a branch inside the function does not hide the bitmap from it;
+  * then the bitmap that dominates the call of the creation: a subroutine
+    that the function calls loads it (DWIGHT4 is created in f80, which
+    calls sub_0375, and sub_0375 loads DWIGHT.CPS);
+  * then the bitmap that dominates the call that plays it: the trigger
+    loads the background around the play (PATRON over TAVERN);
+  * and nothing else: the order of the addresses never attributes a
+    background, and a movie whose creation and whose play load no bitmap
+    has no background, and the pack keeps its raw frames.
 
 The tool builds the flow of the script (the graph of the calls: the jumps
-of the code, the calls of the functions and the returns of them), computes
-the tree of the dominators of it, and takes for every animation that is
-played the background that dominates the call that plays it: the bitmap
-that the script loaded before it, and the region of the picture of the
-bitmap that the script copied to the page of the screen.
+of the code, the calls of the functions and the returns of them) and the
+tree of the dominators of it, for the two last steps.
+
+**The game is the arbiter over the code.**  Some pairings are known from
+the game but are not in the static code, or the code contradicts them:
+KNOWLTK2 lies over KNOWLTK.CPS, yet no script loads KNOWLTK.CPS; SITTING
+is created over KING_LAY in LEVEL28, yet in the game it lies over SIT
+only.  Those pairings live in `scene_corrections.tsv`, next to the tool
+and committed in the repository: the tool applies the corrections over
+the table that the code gives, and a correction replaces every row of
+the corrected member.
 
 The tool writes the table of the animations:
 
@@ -449,6 +471,43 @@ def analyse_script(path):
                         canvas = place
         return member, canvas
 
+    # The background of the context of a creation: the bitmap that the
+    # function containing `addr` loaded last before that address, in the
+    # order of the source.  This is the background that the scene is set
+    # up with: the part of the code that creates the movie is the part
+    # that loads the background of its scene.  It does not depend on the
+    # dominators (a branch inside the function would hide the bitmap from
+    # the dominator chain, which is why BUCK1 came out over TAVERN), and
+    # it does not leak the background of a neighbouring function the way
+    # the order of all the addresses does (PEDESTAL for DRA_FOOT): a
+    # function that loads no bitmap (PORTCLLS in f621, the pedestal of
+    # DRA_FOOT in f255) loads no background, and its movie stays raw.
+    def region_background_of(addr):
+        region = listing.region_of(addr)
+        if region is None:
+            return ("", None)
+        _name, start, end = region
+        member = ""
+        canvas = None
+        for a in sorted(calls):
+            if a < start:
+                continue
+            if a >= addr:
+                break
+            name, args = calls[a]
+            if name == "olol_loadBitmap":
+                member = name_of(args[0]) if args else ""
+                page = number_of(args[1]) if len(args) > 1 else None
+                if page == 0:
+                    canvas = (0, 0, None, None, 0, 0)
+            elif name == "olol_copyRegion":
+                dst = number_of(args[7]) if len(args) > 7 else None
+                if dst == 0:
+                    place = placement_of(args)
+                    if place[0] == 0 and place[1] == 0:
+                        canvas = place
+        return member, canvas
+
     # The animation of an index: the call that created it.
     created = {}
     for addr, (name, args) in sorted(calls.items()):
@@ -502,23 +561,46 @@ def analyse_script(path):
         # a loop), the background of the creation of the animation is the
         # background of the scene: the part of the code that creates the
         # animation is the part that loads the background of the scene.
-        member, canvas = background_of(addr)
-        how = "dominator"
-        created_member, created_canvas = background_of(chosen["address"])
-        created_how = "dominator"
+        # The root of the matter (the ruling of the operator): the
+        # background of an animation is the background of the scene it is
+        # SET UP in -- the bitmap that the function creating it loads, in
+        # the order of the source.  Not the bitmap that dominates the call
+        # that plays it (BUCK1 is created in sub_03F9, which loads BUCK.CPS,
+        # the interior of the hut, and is played from sub_03AA, whose
+        # dominator points at TAVERN), and not a guess by the order of the
+        # addresses (PEDESTAL for DRA_FOOT, over a trigger that loads
+        # nothing).  region_background_of walks the per-function context of
+        # the creation: it does not depend on the dominators (a branch
+        # inside the function hides the bitmap from the dominator chain),
+        # and it does not leak the background of a neighbouring function.
+        # A function that loads no bitmap (PORTCLLS in f621, the pedestal of
+        # DRA_FOOT in f255) loads no background, and its movie stays raw.
+        created_member, created_canvas = region_background_of(chosen["address"])
+        member, canvas = created_member, created_canvas
+        how = "created"
         if not member:
-            member, canvas = created_member, created_canvas
-            how = created_how
+            # The function that creates the movie loads no bitmap of its
+            # own, but a subroutine it calls does: DWIGHT4 is created in
+            # f80, which calls sub_0375 (line 2443), and sub_0375 loads
+            # DWIGHT.CPS before the creation.  The dominator of the
+            # creation walks that call and finds the bitmap.
+            member, canvas = background_of(chosen["address"])
+            how = "created-dom"
         if not member:
-            member, canvas = linear.get(addr, ("", None))
-            how = "order"
-        if not member:
-            member, canvas = linear.get(chosen["address"], ("", None))
-            how = "order"
+            # Neither the creation nor anything dominating it loads a
+            # bitmap: the background is loaded around the play, by the
+            # trigger that dominates the play (PATRON over TAVERN).  This
+            # is the dominator of the play, not the order of the
+            # addresses: it never guesses a bitmap that no code on the
+            # path loaded.
+            member, canvas = background_of(addr)
+            how = "dominator"
         if not canvas:
             # The place of the background on the screen is not in the flow
             # of the code that dominates the call: the order of the
-            # addresses knows it.
+            # addresses knows it.  This only fills in the geometry (canvas)
+            # of the background that is already attributed -- it never
+            # attributes a background of its own.
             for other_member, other_canvas in (linear.get(addr, ("", None)),
                                                linear.get(chosen["address"], ("", None))):
                 if other_canvas and other_member == member:
@@ -564,6 +646,90 @@ def analyse_script(path):
     return rows, problems
 
 
+# The game-verified corrections of the scene table: the pairings that the
+# game knows but the static code does not give, or gives falsely.  The
+# file is committed next to the tool; every correction replaces every row
+# of the corrected member.
+CORRECTIONS_NAME = "scene_corrections.tsv"
+
+
+def read_corrections(path):
+    """The corrections of the scene table: member, background, x, y, note.
+
+    An empty background deletes the rows of the member (the movie stays
+    raw).  An empty x or y keeps the place that the code gave.
+    """
+    if not path or not os.path.exists(path):
+        return []
+    corrections = []
+    header = None
+    with open(path) as handle:
+        for line in handle:
+            line = line.rstrip("\n")
+            if not line.strip() or line.lstrip().startswith("#"):
+                continue
+            fields = [f.strip() for f in line.split("\t")]
+            if header is None:
+                header = fields
+                continue
+            entry = dict(zip(header, fields + [""] * len(header)))
+            if not entry.get("member"):
+                continue
+            corrections.append({
+                "member": entry["member"],
+                "background": entry.get("background", ""),
+                "x": int(entry["x"]) if entry.get("x") else None,
+                "y": int(entry["y"]) if entry.get("y") else None,
+                "note": entry.get("note", ""),
+            })
+    return corrections
+
+
+def apply_corrections(rows, corrections):
+    """The corrections over the rows that the code gave.
+
+    Every correction deletes the rows of the corrected member and writes
+    one row of the correction: the place of the code when the correction
+    does not name one, and the canvas of the whole screen, so that the
+    animation is anchored at its own place over the background.
+    """
+    applied = []
+    for correction in corrections:
+        member = correction["member"]
+        background = correction["background"]
+        member_rows = [row for row in rows if row["member"] == member]
+        rows = [row for row in rows if row["member"] != member]
+        if not background:
+            applied.append("%s: corrected to no background, %d rows of the "
+                           "code removed" % (member, len(member_rows)))
+            continue
+        rep_row = member_rows[0] if member_rows else None
+        x = correction["x"] if correction["x"] is not None else (rep_row["x"] if rep_row else None)
+        y = correction["y"] if correction["y"] is not None else (rep_row["y"] if rep_row else None)
+        rows.append({
+            "script": rep_row["script"] if rep_row else "",
+            "index": rep_row["index"] if rep_row else None,
+            "member": member,
+            "x": x,
+            "y": y,
+            "flags": rep_row["flags"] if rep_row else None,
+            "plot": rep_row["plot"] if rep_row else None,
+            "page": rep_row["page"] if rep_row else None,
+            "background": background,
+            "canvas": (0, 0, None, None, 0, 0),
+            "level": rep_row["level"] if rep_row else None,
+            "call": rep_row["call"] if rep_row else "",
+            "address": rep_row["address"] if rep_row else None,
+            "how": "correction",
+            "background_created": "",
+            "canvas_created": None,
+        })
+        applied.append("%s: corrected over %s at (%s, %s), %d rows of the "
+                       "code replaced" % (member, background, x, y,
+                                          len(member_rows)))
+    return rows, applied
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--asm", required=True,
@@ -572,6 +738,9 @@ def main(argv=None):
                         help="the file with the table of the animations")
     parser.add_argument("--summary", default=None,
                         help="the file with the summary of the table")
+    parser.add_argument("--corrections", default=None,
+                        help="the file of the game-verified corrections "
+                             "(default: scene_corrections.tsv next to the tool)")
     args = parser.parse_args(argv)
 
     rows = []
@@ -582,6 +751,15 @@ def main(argv=None):
         found, issues = analyse_script(os.path.join(args.asm, name))
         rows.extend(found)
         problems.extend("%s: %s" % (name[:-4], issue) for issue in issues)
+
+    # The game is the arbiter over the code: the corrections of the scene
+    # table are applied over the rows that the code gave.
+    corrections_path = args.corrections
+    if corrections_path is None:
+        corrections_path = os.path.join(
+            os.path.dirname(os.path.abspath(__file__)), CORRECTIONS_NAME)
+    rows, corrections_applied = apply_corrections(
+        rows, read_corrections(corrections_path))
 
     header = ["script", "index", "member", "x", "y", "flags", "plot", "page",
               "background", "bg_x", "bg_y", "bg_w", "bg_h", "bg_src_x",
@@ -632,6 +810,7 @@ def main(argv=None):
         "members_in_page_mode": len(page_movies),
         "groups": {},
         "problems": problems,
+        "corrections": corrections_applied,
     }
     for key, group in groups.items():
         group["members"].sort()
@@ -656,6 +835,8 @@ def main(argv=None):
         group = summary["groups"][key]
         print("  %-26s %-16s %s" % (key, group["background"],
                                     ", ".join(group["members"])))
+    for line in corrections_applied:
+        print("CORRECTION: %s" % line)
     for problem in problems:
         print("PROBLEM: %s" % problem)
     print("the table: %s" % args.out)
