@@ -469,6 +469,171 @@ def main(argv=None):
             palette_of[member] = key
             members_of_scene.setdefault(key, set()).add(member)
 
+    # === The rules of the palette of a member that the script does not name
+    # (the section 10 of the handover): a member that is not drawn by a
+    # script of a level takes the palette of the layer where it lives -- the
+    # effects of the general layer, the objects of the level of its pack, the
+    # palette that the engine loads next to it. ===
+    paks_of = {}
+    for _name, _copies in corpus.items():
+        paks_of[_name] = set(_pak for _pak, _raw in _copies)
+
+    def palette_of_key(key):
+        if key.startswith("scn."):
+            _name = key[4:]
+            _raw = palette_of_index(graphics_index, _name)
+            if _raw is not None:
+                return expand6(_raw[:VCN_PALETTE]) + bytes(768 - VCN_PALETTE)
+            return palette_of_vcn(maps, _name)
+        if key.startswith("col."):
+            return palette_of_index(graphics_index, key[4:])
+        return None
+
+    # The scene of every level: the graphics that LEVELn.INI names, or their
+    # override, as a key of a palette.
+    scene_of_level = {}
+    for _level in sorted(levels):
+        _name, _override = levels[_level]
+        if not _name:
+            continue
+        _key = "scn." + (_override if _override else _name)
+        if palette_of_key(_key) is None:
+            _key = "scn." + _name
+        if palette_of_key(_key) is not None:
+            scene_of_level[_level] = _key
+
+    # The palette of the effects of the general layer and the palette that
+    # the engine loads next to the mist of the level.
+    FX_KEY = "col.FXPAL.COL"
+    ENGINE_PALETTE = {"DARKLITE.WSA": "col.LITEPAL1.COL"}
+    for _key in [FX_KEY] + list(ENGINE_PALETTE.values()):
+        if _key not in keys:
+            _pal = palette_of_key(_key)
+            if _pal is not None:
+                keys[_key] = _pal
+
+    # R2: the effects of the general layer take the palette of the effects.
+    # The general layer wins over the scene: an effect of it is an effect
+    # wherever the script of a level draws it.  Only the animations of the
+    # layer are effects: the backgrounds (CPS) of the layer keep the
+    # palette of their own, and the shapes keep the key they had.
+    if FX_KEY in keys:
+        for member in members:
+            if not member.upper().endswith(".WSA"):
+                continue
+            if not any(_pak in ("GENERAL.PAK", "ENG/GENERAL.PAK")
+                       for _pak in paks_of.get(member, ())):
+                continue
+            palette_of[member] = FX_KEY
+            members_of_scene.setdefault(FX_KEY, set()).add(member)
+
+    # R7: the palette that the engine loads next to the member.
+    for member, _key in ENGINE_PALETTE.items():
+        if _key in keys:
+            palette_of.setdefault(member, _key)
+            members_of_scene.setdefault(_key, set()).add(member)
+
+    # R4: a member of a movie of a cutscene takes the scene of the cutscene
+    # in which the movie is played: the background at the moment of
+    # runTimScript (the last loadBitmap), or the scene of the level.
+    film_scene = {}
+    for _name in sorted(os.listdir(args.asm)):
+        if not _name.endswith(".asm"):
+            continue
+        _level = level_of_listing(_name)
+        _cur = scene_of_level.get(_level) if _level else None
+        _bg = None
+        _slot_film = {}
+        for _call in parse_calls(os.path.join(args.asm, _name)):
+            _kind = _call["call"]
+            _strings = _call["strings"]
+            _args = _call["args"]
+            if _kind == "olol_loadLevelGraphics":
+                _bg = None
+            elif _kind == "olol_loadBitmap" and _strings:
+                _bg = _strings[0].upper()
+            elif _kind == "olol_loadTimScript" and _strings:
+                _slot = number_of(_args[0]) if _args else None
+                if _slot is not None and _slot not in _slot_film:
+                    _slot_film[_slot] = _strings[0].upper()
+            elif _kind == "olol_releaseTimScript":
+                _slot = number_of(_args[0]) if _args else None
+                if _slot is not None:
+                    _slot_film.pop(_slot, None)
+            elif _kind == "olol_runTimScript":
+                _slot = number_of(_args[0]) if _args else None
+                _movie = _slot_film.get(_slot)
+                if _movie and _movie not in film_scene:
+                    _key = None
+                    if _bg:
+                        _key, _pal = key_of_scene(("background", _bg, None))
+                    if _key is None:
+                        _key = _cur
+                    if _key:
+                        film_scene[_movie] = _key
+    _members_of_movie = {}
+    if args.tim and os.path.exists(args.tim):
+        for _member, _block in load_blocks(args.tim).items():
+            _movie = (_block.get("tim") or "").upper()
+            _members_of_movie.setdefault(_movie, set()).add(_member.upper())
+    for _movie, _key in film_scene.items():
+        for _member in _members_of_movie.get(_movie + ".TIM", ()):
+            if _member not in palette_of:
+                palette_of[_member] = _key
+                members_of_scene.setdefault(_key, set()).add(_member)
+
+    # R5: a member named directly in the data of the script of a level takes
+    # the palette of that level.
+    _index = build_index(args.pak_dir)
+    for _extra in args.extra_pak_dir:
+        merge_layer(_index, _extra)
+    _inf = {}
+    for _pak, _info in _index["pak_files"].items():
+        _path = _info.get("path") or os.path.join(args.pak_dir, _pak)
+        try:
+            with open(_path, "rb") as _handle:
+                for _entry in _info["entries"]:
+                    _n = _entry["name"].upper()
+                    if _n.endswith(".INF"):
+                        _handle.seek(_entry["offset"])
+                        _inf[_n] = _handle.read(_entry["size"])
+        except OSError:
+            continue
+    _need = [m for m in members if m.endswith(".WSA") and m not in palette_of]
+    if _inf and _need:
+        _names = sorted(set(m[:-4] for m in _need), key=len, reverse=True)
+        _pat = re.compile("(?<![A-Z0-9_])(" +
+                          "|".join(re.escape(n) for n in _names) +
+                          ")(?![A-Z0-9_])")
+        for _iname in sorted(_inf):
+            _match = re.match(r"^LEVEL(\d+)\.INF$", _iname)
+            if not _match:
+                continue
+            _scene = scene_of_level.get(int(_match.group(1)))
+            if not _scene:
+                continue
+            for _hit in set(_pat.findall(
+                    _inf[_iname].decode("latin-1").upper())):
+                _member = _hit + ".WSA"
+                if _member not in palette_of:
+                    palette_of[_member] = _scene
+                    members_of_scene.setdefault(_scene, set()).add(_member)
+
+    # R6: the objects of the layer of a level (O##.PAK) take the palette of
+    # that level.  O00A is the layer of the interface: it is not a level.
+    for member in members:
+        if member in palette_of:
+            continue
+        for _pak in sorted(paks_of.get(member, ())):
+            _match = re.match(r"^O(\d\d)", _pak.upper())
+            if _match:
+                _level = int(_match.group(1))
+                if _level and _level in scene_of_level:
+                    palette_of[member] = scene_of_level[_level]
+                    members_of_scene.setdefault(scene_of_level[_level],
+                                                set()).add(member)
+                break
+
     # The measured keys of the census of the draws: the truth, where the
     # census has seen the member drawn.  A member that the census never
     # saw drawn keeps the fallback key of the census, and the scene of the
