@@ -55,6 +55,14 @@ def main(argv=None):
     parser.add_argument("--manifest", default=None,
                         help="the manifest of a pack of the true colour")
     parser.add_argument("--out", required=True)
+    parser.add_argument("--default-palette", default="pub454",
+                        help="the key of the default game palette, given to the "
+                             "members that the census has never seen drawn and that "
+                             "carry no palette of their own.  pub454 is a "
+                             "representative normal palette of the captured set "
+                             "(brightness 82.6, 225 distinct colors) -- a proxy "
+                             "until the palettes of the individual animations are "
+                             "captured from the game state")
     args = parser.parse_args(argv)
 
     keys = {}
@@ -63,6 +71,15 @@ def main(argv=None):
     header, rows = read_table(path)
     member_col = column(header, "member")
     keys_col = column(header, "keys")
+    # The state and the draws columns tell whether the census has ever seen
+    # the member drawn.  A member that was never drawn has no palette of the
+    # game captured for it, and the census files an arbitrary fallback key for
+    # it -- a captured moment that has nothing to do with the member, which is
+    # why such a member comes out broken.  Such a member, when it carries no
+    # palette of its own, is given the default game palette instead, so that
+    # its pictures are baked under a representative palette of the game.
+    state_col = header.index("state") if "state" in header else None
+    draws_col = header.index("draws") if "draws" in header else None
     for row in rows:
         member = row[member_col].upper()
         if not member:
@@ -73,7 +90,12 @@ def main(argv=None):
         # The first key of the member: the pack of the true colour holds
         # one picture per frame, and the colour of the picture is the
         # colour of the palette of the first key.
-        keys[member] = keys_of[0]
+        key = keys_of[0]
+        state = row[state_col].strip().lower() if state_col is not None and len(row) > state_col else ""
+        draws = row[draws_col].strip() if draws_col is not None and len(row) > draws_col else ""
+        if (state == "never" or draws == "0") and key != "own" and args.default_palette:
+            key = args.default_palette
+        keys[member] = key
 
     if args.manifest and os.path.exists(args.manifest):
         header, rows = read_table(args.manifest)
