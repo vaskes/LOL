@@ -216,9 +216,11 @@ def main(argv=None):
         scene_colors = [(palette[i * 3], palette[i * 3 + 1], palette[i * 3 + 2])
                         for i in range(256)]
 
-        # The palette of the movie: a movie that carries a palette of its own
-        # is drawn with it.
-        raw_palette = member_own_palette(raw_movie)
+        # The palette of the movie: the first_frame rule -- a movie that has a
+        # first frame of its own is self-contained and drawn with its own
+        # palette; a movie without a first frame is deltas over the page of the
+        # CPS, drawn with the palette of the scene (the CPS).
+        raw_palette = member_own_palette(raw_movie) if movie.first_frame else None
         if raw_palette is None:
             movie_colors = scene_colors
         else:

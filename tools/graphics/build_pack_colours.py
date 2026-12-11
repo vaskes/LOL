@@ -549,9 +549,15 @@ def bake_scenes(args, scenes, copies_of, palettes_out, members_out, rows, tool_c
         colors = [(palette[i * 3], palette[i * 3 + 1], palette[i * 3 + 2])
                   for i in range(256)]
 
-        # A movie that carries a palette of its own is drawn with it: the
-        # pixels of the animation are the colours of its own palette.
-        movie_palette = member_own_palette(member_raw)
+        # The first_frame rule of the palette of the movie: a member that has
+        # a first frame of its own is self-contained, its embedded palette is
+        # the true palette of its pixels.  A member without a first frame is a
+        # sequence of deltas over the page of the CPS -- its indices are the
+        # indices of the page, and the palette of the CPS (the background) is
+        # the true palette of them, so the movie keeps no palette of its own.
+        member_wsa = WsaMember(member_raw)
+        movie_palette = (member_own_palette(member_raw)
+                         if member_wsa.first_frame else None)
         if movie_palette is None:
             movie_colors = colors
         else:
