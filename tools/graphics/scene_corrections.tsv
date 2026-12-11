@@ -3,8 +3,20 @@
 # does not give, or gives falsely, lives here.  wsa_backgrounds.py applies
 # these corrections over the table that the code gives; every correction
 # replaces every row of the corrected member.  Columns: member, background
-# (empty = the movie stays raw), x, y (empty = the place of the code), note.
-member	background	x	y	note
-KNOWLTK2.WSA	KNOWLTK.CPS	192	40	operator 2026-12-11, verified by the eye: KNOWLTK2 lies over KNOWLTK.CPS; the code loads XEOBTK.CPS at the creation (LEVEL23 0EF7/0F11) and that pairing is false; the code path to KNOWLTK.CPS is to be found
-SITTING.WSA	SIT.CPS	193	0	operator 2026-12-11: SITTING lies over SIT.CPS; the code also creates it over KING_LAY.CPS in LEVEL28 (f555) and that pairing is false
-DWIGHT4.WSA	DWIGHT.CPS	168	14	operator 2026-12-11: DWIGHT4 lies over DWIGHT.CPS; DWIGHT.CPS is loaded in sub_0375 which f80 calls before the creation, and the dominators miss it across the jump label
+# (empty = the movie stays raw), x, y (empty = the place of the code), the
+# piece of the background (bg_src_x, bg_src_y, bg_w, bg_h = the region of
+# the picture of the CPS that the scene puts on the screen; bg_dst_x,
+# bg_dst_y = where the screen puts it; empty = the whole picture of the
+# CPS), note.
+member	background	x	y	bg_src_x	bg_src_y	bg_w	bg_h	bg_dst_x	bg_dst_y	note
+KNOWLTK2.WSA	KNOWLTK.CPS	192	40	0	0	176	120	112	0	operator 2026-12-11, verified by the eye: KNOWLTK2 lies over KNOWLTK.CPS; the code loads XEOBTK.CPS at the creation (LEVEL23 0EF7/0F11) and that pairing is false; the piece is the scene window of the prod row (ax=80, ay=40); the code path to KNOWLTK.CPS is to be found
+SITTING.WSA	SIT.CPS	193	0	0	0	176	120	112	0	operator 2026-12-11: SITTING lies over SIT.CPS; the code also creates it over KING_LAY.CPS in LEVEL28 (f555) and that pairing is false; the piece is the scene window of the prod row (ax=81, ay=0)
+DWIGHT4.WSA	DWIGHT.CPS	168	14	0	0	176	120	112	0	operator 2026-12-11: DWIGHT4 lies over DWIGHT.CPS; DWIGHT.CPS is a sheet of several tavern pictures and the scene cuts the piece (0,0,176,120) put on the screen at (112,0) -- the copyRegion of sub_0375 and the prod row agree (ax=56, ay=14); the whole sheet baked a montage
+DWIGHT2.WSA	DWIGHT.CPS	159	22	0	0	176	120	112	0	operator 2026-12-11: DWIGHT2 lies over DWIGHT.CPS (the slot of the play was taken in the table by DWIGHT4, the last creation of the slot 0 of f80); the same piece of the scene as DWIGHT4
+DWIGHT3.WSA	DWIGHT.CPS	144	14	0	0	176	120	112	0	operator 2026-12-11: DWIGHT3 lies over DWIGHT.CPS (the slot was taken by DWIGHT4); the same piece of the scene as DWIGHT4
+GLITTER1.WSA	PEDESTAL.CPS	112	80	0	0	176	120	112	0	operator 2026-12-11: GLITTER1 renders over the pedestal of the level 8, not over DRARACLE (the creation context said DRARACLE; the piece and the place are the prod row: ax=0, ay=80)
+GLITTER2.WSA	PEDESTAL.CPS	248	80	0	0	176	120	112	0	operator 2026-12-11: GLITTER2 renders over the pedestal of the level 8, not over DRARACLE; the piece of the scene, ax=136, ay=80
+BRIDGE1.WSA	BRIDGE.CPS	112	0	0	0	176	120	112	0	operator 2026-12-11: BRIDGE1 lies over BRIDGE.CPS of O24A.PAK (the bridge of the level, NOT the bridge of ENG/INTRO3.PAK -- the builder takes the copy of the pak of the movie); LEVEL24 loads no bitmap in any script, the pairing is the word of the operator; the piece is the standard scene window (ax=0, ay=0), frame 104x32 fits
+BRIDGE2.WSA	BRIDGE.CPS	240	0	0	0	176	120	112	0	operator 2026-12-11: BRIDGE2 lies over BRIDGE.CPS of O24A.PAK; the piece is the standard scene window (ax=128, ay=0), frame 48x64 fits exactly
+BRIDGE3.WSA	BRIDGE.CPS	160	88	0	0	176	120	112	0	operator 2026-12-11: BRIDGE3 lies over BRIDGE.CPS of O24A.PAK; the piece is the standard scene window (ax=48, ay=88), frame 72x16 fits
+COLAPSE.WSA	BRIDGE.CPS	112	68	0	0	176	120	112	0	operator 2026-12-11: COLAPSE lies over BRIDGE.CPS of O24A.PAK; the piece is the standard scene window (ax=0, ay=68), frame 176x52 fits exactly

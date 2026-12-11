@@ -643,7 +643,56 @@ def analyse_script(path):
                                      member))
         rows.append(row)
 
-    return rows, problems
+    # The rows of the creation: the movies that the scripts create but
+    # that the table of the plays does not hold -- the slot of the play of
+    # a movie was taken in the table by another movie of the same slot
+    # (the listing of the level 12 creates three movies of the slot 0 in a
+    # row), or the TIM of the game plays the movie.  The creation is the
+    # moment the scene is set up: its context gives the movie the
+    # background of its scene, and the pack bakes the composite of the
+    # scene for it.  Only the movies whose creation loads a background are
+    # candidates: the rest stays raw and is not a row of the table.
+    orphan_rows = []
+    seen_orphans = set()
+    for index in sorted(created):
+        for made in created[index]:
+            orphan_member = made["member"]
+            orphan_addr = made["address"]
+            orphan_bg, orphan_canvas = region_background_of(orphan_addr)
+            orphan_how = "creation"
+            if not orphan_bg:
+                orphan_bg, orphan_canvas = background_of(orphan_addr)
+                orphan_how = "creation-dom"
+            if not orphan_bg:
+                continue
+            if orphan_canvas is None:
+                orphan_canvas = (0, 0, None, None, 0, 0)
+            key = (orphan_member, orphan_bg, made["x"], made["y"])
+            if key in seen_orphans:
+                continue
+            seen_orphans.add(key)
+            orphan_flags = made["flags"]
+            orphan_rows.append({
+                "script": listing.name,
+                "index": index,
+                "member": orphan_member,
+                "x": made["x"],
+                "y": made["y"],
+                "flags": orphan_flags,
+                "plot": ((orphan_flags >> PLOT_SHIFT) & PLOT_MASK)
+                        if orphan_flags is not None else None,
+                "page": bool(orphan_flags & FLAG_PAGE)
+                        if orphan_flags is not None else None,
+                "background": orphan_bg,
+                "canvas": orphan_canvas,
+                "level": listing.level,
+                "call": "(creation)",
+                "address": orphan_addr,
+                "how": orphan_how,
+                "background_created": orphan_bg,
+                "canvas_created": orphan_canvas,
+            })
+    return rows, problems, orphan_rows
 
 
 # The game-verified corrections of the scene table: the pairings that the
@@ -675,11 +724,20 @@ def read_corrections(path):
             entry = dict(zip(header, fields + [""] * len(header)))
             if not entry.get("member"):
                 continue
+            def opt_int(name):
+                raw = entry.get(name, "")
+                return int(raw) if raw else None
             corrections.append({
                 "member": entry["member"],
                 "background": entry.get("background", ""),
-                "x": int(entry["x"]) if entry.get("x") else None,
-                "y": int(entry["y"]) if entry.get("y") else None,
+                "x": opt_int("x"),
+                "y": opt_int("y"),
+                "bg_src_x": opt_int("bg_src_x"),
+                "bg_src_y": opt_int("bg_src_y"),
+                "bg_w": opt_int("bg_w"),
+                "bg_h": opt_int("bg_h"),
+                "bg_dst_x": opt_int("bg_dst_x"),
+                "bg_dst_y": opt_int("bg_dst_y"),
                 "note": entry.get("note", ""),
             })
     return corrections
@@ -706,6 +764,19 @@ def apply_corrections(rows, corrections):
         rep_row = member_rows[0] if member_rows else None
         x = correction["x"] if correction["x"] is not None else (rep_row["x"] if rep_row else None)
         y = correction["y"] if correction["y"] is not None else (rep_row["y"] if rep_row else None)
+        # The picture of the background of the scene: a CPS of the game can
+        # be a sheet of several pictures, and the script of the scene cuts
+        # the piece of it that it puts on the screen (the copyRegion of the
+        # scene).  The correction names that piece when the background is a
+        # sheet; without it the builder bakes the whole sheet.
+        if correction.get("bg_w") and correction.get("bg_h"):
+            canvas = (correction.get("bg_src_x") or 0,
+                      correction.get("bg_src_y") or 0,
+                      correction["bg_w"], correction["bg_h"],
+                      correction.get("bg_dst_x") or 0,
+                      correction.get("bg_dst_y") or 0)
+        else:
+            canvas = (0, 0, None, None, 0, 0)
         rows.append({
             "script": rep_row["script"] if rep_row else "",
             "index": rep_row["index"] if rep_row else None,
@@ -716,7 +787,7 @@ def apply_corrections(rows, corrections):
             "plot": rep_row["plot"] if rep_row else None,
             "page": rep_row["page"] if rep_row else None,
             "background": background,
-            "canvas": (0, 0, None, None, 0, 0),
+            "canvas": canvas,
             "level": rep_row["level"] if rep_row else None,
             "call": rep_row["call"] if rep_row else "",
             "address": rep_row["address"] if rep_row else None,
@@ -744,13 +815,22 @@ def main(argv=None):
     args = parser.parse_args(argv)
 
     rows = []
+    orphans = []
     problems = []
     for name in sorted(os.listdir(args.asm)):
         if not name.endswith(".asm"):
             continue
-        found, issues = analyse_script(os.path.join(args.asm, name))
+        found, issues, orphan = analyse_script(os.path.join(args.asm, name))
         rows.extend(found)
+        orphans.extend(orphan)
         problems.extend("%s: %s" % (name[:-4], issue) for issue in issues)
+
+    # The movies that the table of the plays does not hold get the row of
+    # their creation: the scene of the creation is the scene of the movie.
+    played = set(row["member"] for row in rows)
+    for orphan in orphans:
+        if orphan["member"] not in played:
+            rows.append(orphan)
 
     # The game is the arbiter over the code: the corrections of the scene
     # table are applied over the rows that the code gave.

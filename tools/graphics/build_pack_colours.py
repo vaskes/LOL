@@ -514,7 +514,19 @@ def bake_scenes(args, scenes, copies_of, palettes_out, members_out, rows, tool_c
             errors += 1
             continue
 
-        background_raw = copies_of[background][0][1]
+        # The copy of the background of the container of the movie itself:
+        # a name that lives in two containers (BRIDGE.CPS of the level of
+        # the bridge and BRIDGE.CPS of the intro) takes the picture of the
+        # container of the scene, not the first copy of the walk of the
+        # paks.
+        member_pak = copies_of[member][0][0]
+        background_raw = None
+        for candidate_pak, candidate_raw in copies_of[background]:
+            if candidate_pak == member_pak:
+                background_raw = candidate_raw
+                break
+        if background_raw is None:
+            background_raw = copies_of[background][0][1]
         member_raw = copies_of[member][0][1]
         bitmap = decode_bitmap(background_raw)
         if bitmap is None:
