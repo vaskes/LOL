@@ -560,7 +560,17 @@ def bake_scenes(args, scenes, copies_of, palettes_out, members_out, rows, tool_c
         ay = scene["ay"] - cy
         movie_w, movie_h, _pixels = frames[0]
 
-        name = scene_name(scene)
+        # De-duplication: the composite of a scene is laid in the folder of
+        # the member itself (WSA/<MEMBER>), not in a separate
+        # <MEMBER>@<BACKGROUND>@<x>y folder.  The raw frames of a scene
+        # member are not held apart -- the composite in the member folder is
+        # the asset the runtime draws (the binding reads the name of the
+        # composite from the scenes section of the index, and it is the name
+        # of the member).  This holds while every member is played over one
+        # background at one place (the scene table has no member with two
+        # backgrounds); a member with two would need two folders, which the
+        # rule of one folder per animation does not allow.
+        name = member
         directory = os.path.join("WSA", name)
         pak = copies_of[member][0][0]
 
@@ -750,6 +760,19 @@ def main(argv=None):
     if args.only_drawn:
         members = [m for m in members if m in keys]
 
+    # De-duplication of the scenes: a member that has a composite of a scene
+    # (baked by bake_scenes into the folder of the member itself) does not
+    # hold its raw frames apart -- the composite in the folder of the member
+    # is the asset that the runtime draws.  A member is skipped only when its
+    # composite is really baked: the background and the member are both in
+    # the delivery, and the movie is not drawn into the page of the indices.
+    scene_composite_members = set()
+    for scene in scenes:
+        if scene["background"] and not scene["page"] \
+                and scene["member"] in copies_of \
+                and scene["background"] in copies_of:
+            scene_composite_members.add(scene["member"])
+
     os.makedirs(args.out, exist_ok=True)
 
     # The commit of the tools of the pack, not the commit of the head of
@@ -772,6 +795,11 @@ def main(argv=None):
     members_out = {}
 
     for member in members:
+        if member in scene_composite_members:
+            # The composite of the scene of this member (baked by bake_scenes
+            # into the folder of the member) is the asset; its raw frames are
+            # not stored apart, so that there is one folder per animation.
+            continue
         # The copies of the member: the containers that hold it, in the
         # order the engine opens them, and the bytes of every one of
         # them.  The copies whose bytes are the same are one copy: the

@@ -285,7 +285,14 @@ def main(argv=None):
                 bg_dst_y = int(value("bg_dst_y", "0") or 0)
                 ax = int(value("ax", "0") or 0)
                 ay = int(value("ay", "0") or 0)
-                name = "%s@%s@%dx%d" % (member, background, x, y)
+                # De-duplication: the composite of the scene is laid in the
+                # folder of the member itself (WSA/<MEMBER>), so the binding
+                # gives the movie the name of the member as the name of the
+                # composite, not a separate <MEMBER>@<BACKGROUND>@<x>y name.
+                # The key of the lookup still carries the background and the
+                # place, so the engine finds the scene by (background, member,
+                # x, y) and draws the picture of the member over it.
+                name = member
                 key = "%s|%s|%d|%d" % (background, member, x, y)
 
                 raw = None

@@ -180,7 +180,10 @@ def main(argv=None):
         expected = expected_composite(scene, bitmap, pictures,
                                       (movie.width, movie.height))
 
-        directory = os.path.join(args.pack, "WSA", name)
+        # De-duplication: the composite of the scene is laid in the folder of
+        # the member itself (WSA/<MEMBER>), not in a <MEMBER>@<BACKGROUND>@<x>y
+        # folder.  `name` stays the descriptive label of the messages.
+        directory = os.path.join(args.pack, "WSA", member)
         if not os.path.isdir(directory):
             print("PROBLEM %s: the composite is not in the pack" % name)
             problems += 1
@@ -193,8 +196,10 @@ def main(argv=None):
             problems += 1
 
         # The palette of the composite: the palette of the background of the
-        # scene, as the table of the palettes of the pack holds it.
-        digest = members.get(name)
+        # scene, as the table of the palettes of the pack holds it.  The table
+        # is keyed by the name of the member (de-duplication: the composite is
+        # in the folder of the member).
+        digest = members.get(member)
         palette = base64.b64decode(palettes[digest]) if digest in palettes else None
         if palette is None:
             print("PROBLEM %s: the composite has no palette in the table" % name)
