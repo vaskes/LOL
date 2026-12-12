@@ -486,7 +486,17 @@ def main(argv=None):
                 return expand6(_raw[:VCN_PALETTE]) + bytes(768 - VCN_PALETTE)
             return palette_of_vcn(maps, _name)
         if key.startswith("col."):
-            return palette_of_index(graphics_index, key[4:])
+            _raw = palette_of_index(graphics_index, key[4:])
+            if _raw is None:
+                return None
+            # The .COL palettes of the game are 6 bit VGA (the values 0..63);
+            # the port draws every palette 8 bit, so they are expanded here the
+            # way the screen palette is (Screen::setScreenPalette).  Without
+            # this the effects of the general layer come out dim -- the colour
+            # is right, the brightness a quarter of it.
+            if _raw and max(_raw) <= 63:
+                _raw = expand6(_raw)
+            return _raw
         return None
 
     # The scene of every level: the graphics that LEVELn.INI names, or their
