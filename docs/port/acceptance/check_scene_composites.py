@@ -183,7 +183,27 @@ def main(argv=None):
             problems += 1
             continue
         movie = WsaMember(raw_movie)
-        pictures = movie.decode()
+        if movie.first_frame:
+            pictures = movie.decode()
+        else:
+            # A movie without a first frame of its own is a chain of deltas
+            # over the page: the fold over the picture of the background is
+            # the picture of the page of 1994 (the bake folds it the same
+            # way -- the empty-base decode is the garbage of the finale).
+            width, height, plane = bitmap
+            cx, cy = scene["bg_src_x"], scene["bg_src_y"]
+            ax, ay = scene["ax"] - cx, scene["ay"] - cy
+            mw, mh = movie.width, movie.height
+            underlay = bytearray()
+            for row in range(mh):
+                crow = ay + row
+                for column in range(mw):
+                    ccol = ax + column
+                    if 0 <= crow < height and 0 <= ccol < width:
+                        underlay.append(plane[(cy + crow) * width + cx + ccol])
+                    else:
+                        underlay.append(0)
+            pictures = movie.decode(underlay=bytes(underlay))
 
         expected = expected_composite(scene, bitmap, pictures,
                                       (movie.width, movie.height))
@@ -221,7 +241,10 @@ def main(argv=None):
         # palette -- the engine loads it into the palette of the screen at the
         # play of the movie; a movie that carries none is drawn with the
         # palette of the scene (the CPS of the background).
-        raw_palette = member_own_palette(raw_movie)
+        # The indices of a folded movie are the indices of the page: the
+        # palette of the background draws them (the bake nulls its movie
+        # palette for the same members).
+        raw_palette = member_own_palette(raw_movie) if movie.first_frame else None
         if raw_palette is None:
             movie_colors = scene_colors
         else:
