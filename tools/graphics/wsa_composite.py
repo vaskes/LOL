@@ -49,6 +49,23 @@ KIND_COMPOSITE = 1    # the movie is drawn over the background of a CPS
 KIND_PLAIN = 2        # the movie is an animation of its own size
 
 
+def is_page_member(member, page_of):
+    """The page membership of a member -- the one rule of the builder and
+    of the gates.
+
+    The scene table says it (the flags of the draw of the script carry
+    the page bit), and the history menu says it by name: the engine
+    opens every HIST movie with the page bit (open(name, 3, &pal)) and
+    XORs the pictures of the pack into the page of the history
+    (displayPackDeltas, applyPackDelta), so the builder holds their
+    deltas and the gates measure them as deltas.  FIRE.WSA is not a
+    member of the history by name: it keeps its base picture.
+    """
+    if (page_of or {}).get(member):
+        return True
+    return member.startswith("HIST") and member.endswith(".WSA")
+
+
 def kinds_of(tim_path, corpus=None):
     """The kind of every member of the cinematics.
 

@@ -833,6 +833,18 @@ def main(argv=None):
                 copies_of.setdefault(name, []).append((pak, raw))
                 raw_of[(name, pak)] = raw
 
+    # The history menu: the engine opens every HIST movie with the page
+    # bit (open(name, 3, &pal)) and XORs the pictures of the pack into
+    # the page of the history (displayPackDeltas, applyPackDelta), so
+    # the pack holds the deltas of the frames, not the pictures -- the
+    # pictures would be XORed into the page and the animation would be
+    # noise over the parchment.  The rule lives in wsa_composite.py; the
+    # gates read the same membership through it.  FIRE.WSA keeps its
+    # base picture and stays an ordinary member.
+    for member in copies_of:
+        if member.startswith("HIST") and member.endswith(".WSA"):
+            page_of[member] = True
+
     # The two kinds of the movies: the movie that is drawn over the
     # background of the full screen (a CPS of the same name) is a full
     # screen animation, and the pack holds the whole frame of the screen

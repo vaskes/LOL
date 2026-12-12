@@ -52,7 +52,7 @@ from build_pack_colours import (crop_plane, decode_bitmap,  # noqa: E402
 from pak_indexer import build_index, merge_layer, ordered_paks  # noqa: E402
 from shp_renderer import apply_color_table, parse_shp, strip_cps_container  # noqa: E402
 from tim_blocks import load_blocks  # noqa: E402
-from wsa_composite import composite_planes, kinds_of, place_of  # noqa: E402
+from wsa_composite import composite_planes, is_page_member, kinds_of, place_of  # noqa: E402
 from wsa_port import WsaMember, looks_like_wsa  # noqa: E402
 
 SCREEN_W = 320
@@ -215,7 +215,7 @@ def expected_frames(name, raw, block, kinds, copies_of, paks,
             planes = composite_planes(member, bitmap[2], place_x, place_y)
             return [(SCREEN, SCREEN_W, SCREEN_H, plane.tobytes())
                     for plane in planes]
-        if block.get("page") or (page_of or {}).get(name):
+        if block.get("page") or is_page_member(name, page_of):
             decoded = member.decode_deltas(with_mask=True)
             return [(DELTA, member.width, member.height, picture, mask)
                     for picture, mask in decoded]
