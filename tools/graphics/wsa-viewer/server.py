@@ -1,0 +1,299 @@
+#!/usr/bin/env python3
+"""The viewer of the animations of a pack of the PNGs.
+
+The pack folder holds the groups of the graphics (WSA, CPS, SHP: the
+subdirectories of the folder).  Every group holds the members of the pack,
+and every member is a subdirectory with the frames of the animation: every
+PNG of the member and of its subfolders, in the natural order of the names.
+A member with one file is a sequence of one file.
+
+The index is not built once: every request of the list checks the signature
+of the tree (the names, the sizes and the times of the files) and rebuilds
+the index when the pack has changed.
+
+    python3 server.py --root ~/loltest/LOL/game/graphics/png --port 8123
+"""
+
+import argparse
+import hashlib
+import json
+import os
+import re
+import struct
+import sys
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import unquote, urlparse, quote, parse_qs
+
+FRAME_RE = re.compile(r"^frame_([0-9]+)[.]png$")
+PNG_SIG = bytes([137, 80, 78, 71, 13, 10, 26, 10])
+NULL = bytes([0])
+
+
+def png_size(path):
+    """The size of a PNG: the head of the file is enough."""
+    try:
+        with open(path, "rb") as f:
+            head = f.read(24)
+        if len(head) < 24 or head[:8] != PNG_SIG:
+            return (0, 0)
+        w, h = struct.unpack(">II", head[16:24])
+        return (int(w), int(h))
+    except OSError:
+        return (0, 0)
+
+
+def natural_key(name):
+    """The order of the names: the numbers inside a name are numbers."""
+    key = []
+    for part in re.split("([0-9]+)", name):
+        if part.isdigit():
+            key.append((0, int(part), ""))
+        else:
+            key.append((1, 0, part.lower()))
+    return key
+
+
+def tree_stamp(root):
+    """The signature of the tree: it changes when a file or a folder changes."""
+    h = hashlib.blake2b(digest_size=16)
+    stack = [root]
+    while stack:
+        d = stack.pop()
+        try:
+            entries = sorted(os.scandir(d), key=lambda e: e.name)
+        except OSError:
+            continue
+        for e in entries:
+            try:
+                if e.is_dir(follow_symlinks=False):
+                    h.update(("D" + e.name).encode("utf-8", "replace"))
+                    stack.append(e.path)
+                elif e.is_file(follow_symlinks=False):
+                    st = e.stat()
+                    h.update(("F" + e.name + "|" + str(st.st_size) + "|" + str(st.st_mtime_ns)).encode("utf-8", "replace"))
+            except OSError:
+                continue
+            h.update(NULL)
+    return h.hexdigest()
+
+
+def member_files(path):
+    """The PNGs of a member: the files of the member and of its subfolders.
+
+    The order is the folders (the member itself first, then the subfolders
+    by name) and inside a folder the natural order of the names.
+    """
+    folders = {}
+    for dirpath, dirnames, filenames in os.walk(path):
+        dirnames.sort()
+        rel = os.path.relpath(dirpath, path)
+        rel = "" if rel == "." else rel
+        for f in filenames:
+            if not f.lower().endswith(".png"):
+                continue
+            folders.setdefault(rel, []).append(f)
+    ordered = []
+    dirs = []
+    for d in sorted(folders):
+        dirs.append(d)
+        files = sorted(folders[d], key=natural_key)
+        for f in files:
+            ordered.append((d, f))
+    return ordered, dirs
+
+
+def build_index(group, folder):
+    """The list of the members of a group with the frames of every member."""
+    members = []
+    for name in sorted(os.listdir(folder)):
+        path = os.path.join(folder, name)
+        if not os.path.isdir(path):
+            continue
+        ordered, dirs = member_files(path)
+        if not ordered:
+            continue
+        sizes = {}
+        broken = 0
+        for d, f in ordered:
+            s = png_size(os.path.join(path, d, f))
+            sizes[(d, f)] = s
+            if s[0] == 0 or s[1] == 0:
+                broken += 1
+        w, h = sizes[ordered[0]]
+        gaps = []
+        gap_info = []
+        for d in dirs:
+            nums = []
+            for dd, f in ordered:
+                if dd != d:
+                    continue
+                m = FRAME_RE.match(f)
+                if m:
+                    nums.append(int(m.group(1)))
+            if not nums:
+                continue
+            nums.sort()
+            seen = set(nums)
+            miss = [n for n in range(nums[-1] + 1) if n not in seen]
+            if miss:
+                gaps.extend(miss)
+                label = (d + ": ") if d else ""
+                gap_info.append(label + ", ".join(str(n) for n in miss))
+        frames = []
+        frame_dirs = []
+        for d, f in ordered:
+            rel = d + "/" + f if d else f
+            parts = [quote(x, safe="") for x in rel.split("/")]
+            frames.append("/f/" + quote(group, safe="") + "/" + quote(name, safe="") + "/" + "/".join(parts))
+            frame_dirs.append(d)
+        members.append({
+            "name": name,
+            "group": group,
+            "frames": frames,
+            "frame_dirs": frame_dirs,
+            "dirs": [d for d in dirs if d],
+            "w": w,
+            "h": h,
+            "n": len(ordered),
+            "mixed_sizes": len(set(sizes.values())) > 1,
+            "gaps": gaps,
+            "gap_info": gap_info,
+            "broken": broken,
+            "single": len(ordered) == 1,
+            "sizes": sorted("%dx%d" % s for s in set(sizes.values())),
+        })
+    return members
+
+
+def build_groups(root):
+    """The groups of the pack with the members of every group."""
+    groups = []
+    for g in sorted(os.listdir(root)):
+        gp = os.path.join(root, g)
+        if not os.path.isdir(gp):
+            continue
+        members = build_index(g, gp)
+        if not members:
+            continue
+        groups.append({"name": g, "members": members})
+    return groups
+
+
+class Index:
+    """The index of the pack: it is rebuilt when the pack has changed."""
+
+    def __init__(self, root):
+        self.root = root
+        self.stamp = None
+        self.groups = []
+        self.built_at = 0.0
+        self.build_time = 0.0
+
+    def refresh(self, force=False):
+        stamp = tree_stamp(self.root)
+        if force or stamp != self.stamp:
+            t0 = time.time()
+            self.groups = build_groups(self.root)
+            self.stamp = stamp
+            self.built_at = time.time()
+            self.build_time = time.time() - t0
+            sys.stderr.write("viewer: the index is rebuilt: %d groups, %.2f s\n" % (len(self.groups), self.build_time))
+        return self.groups
+
+
+class Handler(BaseHTTPRequestHandler):
+    root = "."
+    index = None
+    page = b""
+    page_path = ""
+
+    def log_message(self, fmt, *args):
+        if self.path.startswith("/api/list"):
+            return
+        sys.stderr.write("viewer: " + (fmt % args) + "\n")
+
+    def send_bytes(self, code, body, ctype, cache="no-cache"):
+        self.send_response(code)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", cache)
+        self.end_headers()
+        if self.command != "HEAD":
+            self.wfile.write(body)
+
+    def do_HEAD(self):
+        self.do_GET()
+
+    def do_GET(self):
+        parsed = urlparse(self.path)
+        path = unquote(parsed.path)
+        if path == "/":
+            body = self.page
+            try:
+                with open(self.page_path, "rb") as f:
+                    body = f.read()
+            except OSError:
+                pass
+            self.send_bytes(200, body, "text/html; charset=utf-8")
+            return
+        if path == "/api/list":
+            force = parse_qs(parsed.query).get("force", ["0"])[0] in ("1", "yes", "true")
+            groups = self.index.refresh(force)
+            body = json.dumps({"groups": groups, "built_at": self.index.built_at}, separators=(",", ":")).encode("utf-8")
+            self.send_bytes(200, body, "application/json")
+            return
+        if path.startswith("/f/"):
+            parts = path[3:].split("/")
+            if len(parts) < 3:
+                self.send_bytes(404, b"not found", "text/plain")
+                return
+            group, member = parts[0], parts[1]
+            full = os.path.join(self.root, group, member, *parts[2:])
+            if not os.path.abspath(full).startswith(self.root + os.sep):
+                self.send_bytes(403, b"forbidden", "text/plain")
+                return
+            try:
+                with open(full, "rb") as f:
+                    body = f.read()
+            except OSError:
+                self.send_bytes(404, b"not found", "text/plain")
+                return
+            self.send_bytes(200, body, "image/png", "public, max-age=3600")
+            return
+        self.send_bytes(404, b"not found", "text/plain")
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--root", required=True, help="the folder of the groups (WSA, CPS, SHP)")
+    ap.add_argument("--port", type=int, default=8123)
+    ap.add_argument("--host", default="0.0.0.0")
+    ap.add_argument("--page", default=os.path.join(os.path.dirname(os.path.abspath(__file__)), "index.html"))
+    args = ap.parse_args()
+
+    root = os.path.abspath(os.path.expanduser(args.root))
+    if not os.path.isdir(root):
+        sys.exit("no such folder: " + root)
+
+    with open(args.page, "rb") as f:
+        page = f.read()
+
+    index = Index(root)
+    index.refresh(force=True)
+
+    Handler.root = root
+    Handler.index = index
+    Handler.page = page
+    Handler.page_path = os.path.abspath(args.page)
+
+    server = ThreadingHTTPServer((args.host, args.port), Handler)
+    for g in index.groups:
+        frames = sum(m["n"] for m in g["members"])
+        sys.stderr.write("viewer: %s: %d members, %d frames\n" % (g["name"], len(g["members"]), frames))
+    sys.stderr.write("viewer: http://%s:%d/\n" % (args.host, args.port))
+    server.serve_forever()
+
+
+if __name__ == "__main__":
+    main()
