@@ -69,6 +69,16 @@ ISO_DIR=$ROOT/game/_iso/DATA
 CENSUS_DIR=$ROOT/docs/port/census
 SCENES_DIR=$ROOT/docs/port/census/scenes
 SCENES_TABLE=$SCENES_DIR/backgrounds.tsv
+# The keys of the palettes of the members are a build artefact: the folder
+# of the census is not tracked by git, so a tree that is cleaned has no keys
+# and the pack cannot be made.  The step that writes them is run when the
+# keys are missing or older than the tools that write them.
+SCENES_TOOL=tools/graphics/scene_census.py
+KEYS_TABLE=$SCENES_DIR/palette-keys.tsv
+# The listings of the scripts of the levels are tracked by git (the folder
+# docs/port/scripts), so the census of the scenes can be made in a tree
+# that is cleaned: the pack of a clean tree is the pack of a full tree.
+ASM_DIR=$ROOT/docs/port/scripts
 
 # The working directory: the dumps of the fade go there.
 WORK=${LOL_WORK:-$ROOT/run}
@@ -128,11 +138,49 @@ find_display() {
 PACK_TOOL=tools/graphics/build_pack_colours.py
 PACK_TOOLS=tools/graphics
 
+# The keys of the palettes of the members: the census of the scenes
+# makes the palette of every scene and writes the key of every member.  The
+# listings of the scripts are read from the tree (docs/port/scripts), the
+# palettes that the census of the draws measured from the folder of the
+# census.
+make_keys() {
+	need_game
+	say "the census of the scenes: the palette of every scene and the key of every member"
+	mkdir -p "$SCENES_DIR" "$CENSUS_DIR/palettes"
+	python3 "$ROOT/$SCENES_TOOL" --asm "$ASM_DIR" --tim "$ROOT/port/data/tim.json" \
+		--pak-dir "$ISO_DIR" --extra-pak-dir "$ISO_DIR/ENG" \
+		--graphics-index "$ROOT/port/data/graphics-index.json" \
+		--maps "$ROOT/port/data/maps.json" \
+		--manifest "$PACK_MANIFEST" --census "$CENSUS_DIR" \
+		--out "$SCENES_DIR" --palette-out "$CENSUS_DIR/palettes"
+	say "the keys of the palettes: $KEYS_TABLE"
+}
+
+# The keys are stale when they are missing, or when a tool that writes them
+# is newer than the table.
+keys_are_stale() {
+	[ ! -f "$KEYS_TABLE" ] && return 0
+	for tool in "$ROOT/$SCENES_TOOL" "$ROOT/$PACK_TOOL"; do
+		if [ -f "$tool" ] && [ "$tool" -nt "$KEYS_TABLE" ]; then
+			return 0
+		fi
+	done
+	return 1
+}
+
+ensure_keys() {
+	if keys_are_stale; then
+		say "the keys of the palettes are missing or old: they are made again"
+		make_keys
+	fi
+}
+
 make_pack() {
 	if [ ! -d "$ISO_DIR" ]; then
 		say "no game in the tree ($ISO_DIR): the pack cannot be made"
 		exit 1
 	fi
+	ensure_keys
 	python3 "$ROOT/$PACK_TOOL" --pak-dir "$ISO_DIR" --extra-pak-dir "$ISO_DIR/ENG" \
 		--keys "$SCENES_DIR/palette-keys.tsv" \
 		--palette-dir "$CENSUS_DIR/palettes" \
@@ -177,7 +225,7 @@ info)
 		say "the table of the scenes: none ($SCENES_TABLE)"
 	fi
 	say "the census: $CENSUS_DIR"
-	say "the modes: info game census scenes composites pack gates shot clean all"
+	say "the modes: info game census census-scenes scenes composites pack gates shot clean all"
 	;;
 
 game)
@@ -213,6 +261,10 @@ scenes)
 		--lua "$ROOT/docs/port/scripts" \
 		--out "$SCENES_TABLE" --summary "$SCENES_DIR/backgrounds.json" "$@"
 	say "the table of the scenes: $SCENES_TABLE"
+	;;
+
+census-scenes)
+	make_keys
 	;;
 
 audit)
@@ -282,12 +334,13 @@ clean)
 all)
 	need_game
 	"$0" scenes
+	"$0" census-scenes
 	"$0" gates
 	;;
 
 *)
 	say "the mode is unknown: $MODE"
-	say "the modes: info game census scenes composites pack gates shot clean all"
+	say "the modes: info game census census-scenes scenes composites pack gates shot clean all"
 	exit 2
 	;;
 esac

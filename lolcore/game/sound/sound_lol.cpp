@@ -174,6 +174,22 @@ void LoLEngine::snd_playSoundEffect(int track, int volume) {
 	if ((track == 1 && (_lastSfxTrack == -1 || _lastSfxTrack == 1)) || shouldQuit())
 		return;
 
+	// The sound of the closed way.  Every level of the game asks for the
+	// track 2 with the message "You can't go that way!" (the scripts of the
+	// levels: 69 calls, LEVEL*.INF, the opcode olol_printMessage with the
+	// sound in the third place).  The table of the sounds of the game has no
+	// file for the track 2 (the index of the file of the voice is -1 and the
+	// tables of the MIDI and of the speaker of the PC are 255), so the game
+	// of 1994 is silent here, and the port was silent too.  The game carries
+	// the sound of the hit of a wall (WALLHIT, the track 135), and the
+	// operator wants the sound (the review of 2026-12-13: "when the hero
+	// runs into a wall or a closed door there must be a sound that the way
+	// is closed"), so the track 2 plays it.
+	static const int kClosedWayTrack = 2;
+	static const int kWallHitTrack = 135;
+	if (track == kClosedWayTrack)
+		track = kWallHitTrack;
+
 	_lastSfxTrack = track;
 	if (track == -1 || track >= _ingameSoundIndexSize / 2)
 		return;
