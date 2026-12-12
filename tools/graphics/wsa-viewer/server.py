@@ -165,6 +165,16 @@ def build_index(group, folder):
         })
     return members
 
+MISSING_PAGE = """<!doctype html><meta charset="utf-8">
+<title>the pack is not there</title>
+<body style="background:#14141a;color:#e8e8ee;font:16px/1.6 sans-serif;padding:2rem">
+<h1>The pack is not there</h1>
+<p>The folder of the pack <code>%s</code> does not exist.</p>
+<p>The pack is not tracked by git: make it in the tree of the port with
+<code>bash tools/kyra/run_port.sh pack</code> and the viewer will show it.</p>
+</body>
+"""
+
 
 def build_groups(root):
     """The groups of the pack with the members of every group."""
@@ -191,6 +201,12 @@ class Index:
         self.build_time = 0.0
 
     def refresh(self, force=False):
+        if not os.path.isdir(self.root):
+            # The pack is not there (the pack is not tracked by git, and a
+            # clean of the tree takes it away): the viewer says it instead
+            # of falling over with a traceback.
+            self.groups = []
+            return self.groups
         stamp = tree_stamp(self.root)
         if force or stamp != self.stamp:
             t0 = time.time()
@@ -229,6 +245,10 @@ class Handler(BaseHTTPRequestHandler):
         parsed = urlparse(self.path)
         path = unquote(parsed.path)
         if path == "/":
+            if not os.path.isdir(self.root):
+                body = (MISSING_PAGE % self.root).encode("utf-8")
+                self.send_bytes(503, body, "text/html; charset=utf-8")
+                return
             body = self.page
             try:
                 with open(self.page_path, "rb") as f:
@@ -240,6 +260,11 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/list":
             force = parse_qs(parsed.query).get("force", ["0"])[0] in ("1", "yes", "true")
             groups = self.index.refresh(force)
+            if not os.path.isdir(self.root):
+                body = json.dumps({"groups": [], "error": "the pack is not there: " + self.root},
+                                  separators=(",", ":")).encode("utf-8")
+                self.send_bytes(503, body, "application/json")
+                return
             body = json.dumps({"groups": groups, "built_at": self.index.built_at}, separators=(",", ":")).encode("utf-8")
             self.send_bytes(200, body, "application/json")
             return
