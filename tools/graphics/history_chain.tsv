@@ -1,0 +1,26 @@
+# The members of the histories of the game and the order they are drawn in.
+#
+# The game draws the members of one history one after the other over the
+# page of the book, and the picture of the page keeps the drawing of the
+# members that came before: the deltas of a member are laid over the
+# picture of the page (lolcore/game/sequence/sequences_lol.cpp: the part 9
+# plays the member b of the history 6 over the picture of the member a, and
+# the part 22 plays the members a, b, c and d of the history 18 over the
+# picture of the page).  The picture of the pack is the picture of the page,
+# so it holds the drawing of the whole history up to the member.
+#
+# The last member of a history is a redraw (the flag 1): it draws the whole
+# picture of the history over the parchment again, and its deltas are laid
+# over the parchment and not over the picture of the members that came
+# before (the deltas of the member e of the history 18 are the whole picture
+# of the history: over the parchment they are clean, over the picture of the
+# members a, b, c and d they are a jumble).
+#
+# group	order	member	redraw
+HIST06	0	HIST06A.WSA	0
+HIST06	1	HIST06B.WSA	1
+HIST18	0	HIST18A.WSA	0
+HIST18	1	HIST18B.WSA	0
+HIST18	2	HIST18C.WSA	0
+HIST18	3	HIST18D.WSA	0
+HIST18	4	HIST18E.WSA	1

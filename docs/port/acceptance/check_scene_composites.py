@@ -41,7 +41,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
 sys.path.insert(0, os.path.join(ROOT, "tools", "graphics"))
 
-from build_pack_colours import (decode_bitmap, member_own_palette,  # noqa: E402
+from build_pack_colours import (chain_frames, decode_bitmap,  # noqa: E402
+                                load_history_chain, member_own_palette,
                                 picture_box, read_scenes)
 from measure_pack_alpha import read_png_rgba  # noqa: E402
 from pak_indexer import build_index, merge_layer, ordered_paks  # noqa: E402
@@ -138,6 +139,8 @@ def main(argv=None):
         return 1
 
     copies_of = read_members(args.pak_dir, args.extra_pak_dir)
+    chain_table, chain_redraw = load_history_chain(
+        os.path.join(ROOT, "tools", "graphics", "history_chain.tsv"))
 
     with open(args.palettes) as handle:
         table = json.load(handle)
@@ -212,8 +215,31 @@ def main(argv=None):
             # the cumulative lay.
             pictures = movie.decode(underlay=under)
 
-        expected = expected_composite(scene, bitmap, pictures,
-                                      (movie.width, movie.height))
+        chain = chain_table.get(member)
+        if chain is not None:
+            # A member of a history of the game: the picture of the page
+            # holds the drawing of the members that came before it, and the
+            # pack holds the picture of the page.
+            width, height, plane = bitmap
+            cx, cy = scene["bg_src_x"], scene["bg_src_y"]
+            cw, ch = scene["bg_w"], scene["bg_h"]
+            ax, ay = scene["ax"] - cx, scene["ay"] - cy
+            region = bytearray()
+            for row in range(ch):
+                source = (cy + row) * width + cx
+                region += plane[source:source + cw]
+
+            def raw_of(name):
+                copy = copies_of.get(name)
+                return copy[0][1] if copy else None
+
+            frames = chain_frames(movie, chain, member in chain_redraw, raw_of,
+                                  region, cw, ch, cx, cy, ax, ay)
+            expected = [(fw, fh, pixels, bytes(fw * fh))
+                        for fw, fh, pixels in frames]
+        else:
+            expected = expected_composite(scene, bitmap, pictures,
+                                          (movie.width, movie.height))
 
         # De-duplication: the composite of the scene is laid in the folder of
         # the member itself (WSA/<MEMBER>), not in a <MEMBER>@<BACKGROUND>@<x>y
