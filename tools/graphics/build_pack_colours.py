@@ -50,6 +50,8 @@ import subprocess
 import sys
 import zlib
 
+import numpy as np
+
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from decode_frame4 import decode_frame4, read_vga_palette  # noqa: E402
@@ -57,8 +59,9 @@ from pak_indexer import build_index, merge_layer, ordered_paks  # noqa: E402
 from shp_renderer import apply_color_table, parse_shp, strip_cps_container  # noqa: E402
 from pack_page import frame_rgba_page, used_slots_page  # noqa: E402
 from tim_blocks import load_blocks  # noqa: E402
-from wsa_composite import composite_planes, kinds_of, place_of  # noqa: E402
-from wsa_port import WsaMember, looks_like_wsa  # noqa: E402
+from wsa_composite import (apply_delta_screen, composite_planes, kinds_of,  # noqa: E402
+                         place_of)
+from wsa_port import WsaMember, decode_frame4_into, looks_like_wsa  # noqa: E402
 
 TOOL_NAME = "tools/graphics/build_pack_colours.py"
 
@@ -117,6 +120,99 @@ def used_slots(frames):
             continue
         used.update(frame[2])
     return used
+
+
+def load_history_chain(path):
+    """The order of the members of the histories of the game.
+
+    The game draws the members of one history one after the other over the
+    page of the book, and the page keeps the drawing of the members that
+    came before: the deltas of a member are laid over the picture of the
+    page, and the picture of the page is the picture of the members before
+    it.  The picture of the pack is the picture of the page, so it holds
+    the drawing of the whole history up to the member.
+
+    The table is the data of the history of the game (the executable holds
+    the parts of the history: the voice and the name of the member of every
+    part) and the play of the port (lolcore/game/sequence/sequences_lol.cpp:
+    the part 9 plays the member b of the history 6 over the picture of the
+    member a, and the part 22 plays the members a, b, c and d of the
+    history 18 over the picture of the page).
+
+    The last member of a chain is a redraw: it draws the whole picture of
+    the history over the parchment again, and its deltas are laid over the
+    parchment and not over the picture of the members that came before (the
+    deltas of the member e of the history 18 are the whole picture of the
+    history: over the parchment they are clean, over the picture of the
+    members a, b, c and d they are a jumble).
+    """
+    groups = {}
+    redraw = set()
+    with open(path) as handle:
+        for line in handle:
+            line = line.rstrip("\n")
+            if not line or line.startswith("#"):
+                continue
+            fields = line.split("\t")
+            if len(fields) < 4:
+                continue
+            group = fields[0]
+            order = int(fields[1])
+            member = fields[2]
+            groups.setdefault(group, []).append((order, member))
+            if fields[3].strip() in ("1", "redraw"):
+                redraw.add(member)
+    for members in groups.values():
+        members.sort()
+    table = {}
+    for group, members in groups.items():
+        for order, member in members:
+            table[member] = (order, members)
+    return table, redraw
+
+
+def chain_frames(wsa, chain, redraw, raw_of, region, cw, ch, cx, cy, ax, ay):
+    """The frames of the picture of the page for a member of a history.
+
+    The members of a history of the game are drawn one after the other over
+    the page of the book, and the picture of the page keeps the drawing of
+    the members that came before: the deltas of a member are laid over the
+    picture of the page.  The picture of the pack is the picture of the
+    page, so it holds the drawing of the whole history up to the member.
+
+    The last member of a history is a redraw: it draws the whole picture of
+    the history over the parchment again, and its deltas are laid over the
+    parchment and not over the picture of the members that came before.
+
+    The region is the picture of the background of the scene (the indices of
+    the page), raw_of gives the bytes of the member of a name.
+    """
+    order, members = chain
+    page = np.frombuffer(bytes(region), dtype=np.uint8).reshape(ch, cw).copy()
+    if not redraw:
+        for prev_order, prev_member in members:
+            if prev_order >= order:
+                break
+            prev_raw = raw_of(prev_member)
+            if not prev_raw:
+                continue
+            prev_wsa = WsaMember(prev_raw)
+            prev_delta = bytearray(prev_wsa.delta_buffer_size)
+            for number in range(1, prev_wsa.num_frames):
+                decode_frame4_into(prev_wsa.frame_program(number), prev_delta)
+                apply_delta_screen(page, prev_wsa.x_add - cx,
+                                   prev_wsa.y_add - cy, prev_wsa.width,
+                                   np.frombuffer(bytes(prev_delta), dtype=np.uint8),
+                                   False)
+
+    frames = [(cw, ch, bytes(page.tobytes()))]
+    delta = bytearray(wsa.delta_buffer_size)
+    for number in range(1, wsa.num_frames):
+        decode_frame4_into(wsa.frame_program(number), delta)
+        apply_delta_screen(page, ax, ay, wsa.width,
+                           np.frombuffer(bytes(delta), dtype=np.uint8), False)
+        frames.append((cw, ch, bytes(page.tobytes())))
+    return frames
 
 
 def free_color(color, taken):
@@ -509,6 +605,9 @@ def bake_scenes(args, scenes, copies_of, palettes_out, members_out, rows, tool_c
     if not scenes:
         return 0, 0, 0
 
+    chain_table, chain_redraw = load_history_chain(
+        os.path.join(os.path.dirname(os.path.abspath(__file__)), "history_chain.tsv"))
+
     # One composite for every background, movie and place: the same movie
     # may be played over two backgrounds (the dra of the level 8 is played
     # over the puddle and over the pedestal).
@@ -657,6 +756,31 @@ def bake_scenes(args, scenes, copies_of, palettes_out, members_out, rows, tool_c
                 colors = [(hist_pal[i * 3], hist_pal[i * 3 + 1], hist_pal[i * 3 + 2])
                           for i in range(256)]
 
+        # The members of a history of the game are drawn one after the other
+        # over the page of the book: the deltas of a member are laid over the
+        # picture of the page, and the picture of the page keeps the drawing
+        # of the members that came before.  The picture of the pack is the
+        # picture of the page, so it holds the drawing of the whole history up
+        # to the member: the member c of the history 18 alone is a jumble of
+        # fragments (its deltas are laid over the picture of the members a
+        # and b), and over the picture of the page it is the third figure of
+        # the drawing.
+        absolute = False
+        chain = chain_table.get(member)
+        if chain is not None:
+            region = bytearray()
+            for row in range(ch):
+                source = (cy + row) * width + cx
+                region += plane[source:source + cw]
+
+            def raw_of(name):
+                copy = copies_of.get(name)
+                return copy[0][1] if copy else None
+
+            frames = chain_frames(wsa, chain, member in chain_redraw, raw_of,
+                                  region, cw, ch, cx, cy, ax, ay)
+            absolute = True
+
         # De-duplication: the composite of a scene is laid in the folder of
         # the member itself (WSA/<MEMBER>), not in a separate
         # <MEMBER>@<BACKGROUND>@<x>y folder.  The raw frames of a scene
@@ -694,27 +818,32 @@ def bake_scenes(args, scenes, copies_of, palettes_out, members_out, rows, tool_c
 
         for number, frame in enumerate(frames):
             fw, fh, pixels = frame
-            canvas = bytearray()
-            for row in range(ch):
-                source = (cy + row) * width + cx
-                canvas += plane[source:source + cw]
-            for row in range(fh):
-                # The frame is clipped to the picture of the background: a
-                # column or a row outside of the picture is not drawn (the
-                # window of the scene cuts it), and it does not wrap into the
-                # next row of the picture.
-                crow = ay + row
-                if crow < 0 or crow >= ch:
-                    continue
-                source = pixels[row * fw:(row + 1) * fw]
-                base = crow * cw
-                for column in range(fw):
-                    ccol = ax + column
-                    if ccol < 0 or ccol >= cw:
+            if absolute and fw == cw and fh == ch:
+                # The picture of the page: the whole region of the background
+                # with the drawing of the history over it.
+                canvas = bytearray(pixels)
+            else:
+                canvas = bytearray()
+                for row in range(ch):
+                    source = (cy + row) * width + cx
+                    canvas += plane[source:source + cw]
+                for row in range(fh):
+                    # The frame is clipped to the picture of the background: a
+                    # column or a row outside of the picture is not drawn (the
+                    # window of the scene cuts it), and it does not wrap into the
+                    # next row of the picture.
+                    crow = ay + row
+                    if crow < 0 or crow >= ch:
                         continue
-                    value = source[column]
-                    if value:
-                        canvas[base + ccol] = value
+                    source = pixels[row * fw:(row + 1) * fw]
+                    base = crow * cw
+                    for column in range(fw):
+                        ccol = ax + column
+                        if ccol < 0 or ccol >= cw:
+                            continue
+                        value = source[column]
+                        if value or absolute:
+                            canvas[base + ccol] = value
             rgba = bytearray(frame_rgba_full(bytes(canvas), cw, ch, colors))
             if movie_palette is not None:
                 # The animation carries a palette of its own: the pixels of
