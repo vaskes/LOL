@@ -974,6 +974,18 @@ def main(argv=None):
                 history_pal = member_own_palette(copies_of["BACKGND.CPS"][0][1])
                 if history_pal is not None:
                     pal_bytes = history_pal
+            if pal_bytes is None:
+                # The key of the table of the census first: the game draws
+                # the movie with the palette of the screen, and the key of
+                # the member is the palette of the screen of the scene (the
+                # picture of the background goes into the slot 3 of the
+                # palette, and the movie is drawn over the page of the
+                # screen).  The palette of the picture of the background is
+                # the fallback of the members the key does not resolve.
+                key = keys.get(member, "")
+                if key and key in palettes:
+                    with open(palettes[key]["path"], "rb") as handle:
+                        pal_bytes = handle.read(768)
             if pal_bytes is None and member in background_of_member:
                 # The animation is drawn over the background of the scene:
                 # the palette of the scene is the palette of the background.
