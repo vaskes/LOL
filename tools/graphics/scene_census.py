@@ -145,7 +145,7 @@ def palette_of_index(graphics_index, member):
     return None
 
 
-def palette_of_vcn(maps, name):
+def palette_of_vcn(maps, name, upper=None):
     """The palette of a level: the fourth table of the .VCN of the level."""
     entry = maps.get("maps", {}).get(name + ".VCN")
     if not entry:
@@ -159,9 +159,12 @@ def palette_of_vcn(maps, name):
     if len(palette) != VCN_PALETTE:
         return None
     # The palette of the level is the lower half of the palette of the
-    # screen: the upper half is the half of the scene that the level does
-    # not use.
-    return expand6(palette) + bytes(768 - VCN_PALETTE)
+    # screen; the upper half is the half of the general layer: the engine
+    # loads the table of the level into the lower half of the palette of the
+    # screen and leaves the upper half of the general layer alone.
+    if upper is None:
+        upper = bytes(768 - VCN_PALETTE)
+    return expand6(palette) + upper
 
 
 def read_corpus(pak_dir, extra_pak_dirs):
@@ -366,6 +369,14 @@ def main(argv=None):
                 own_palette.setdefault(name, palette)
                 break
 
+    # The palette of the general layer: the palette of the picture of the
+    # layer of the interface (PLAYFLD.CPS).  The engine loads it into the
+    # palette of the screen at the start, and the level loads its own table
+    # into the lower half only: the upper half of the palette of the screen
+    # of a level is the half of the general layer.
+    general_palette = own_palette.get("PLAYFLD.CPS")
+    general_upper = general_palette[384:768] if general_palette else bytes(384)
+
     # The members of the pack: the name and the container it is in.  The
     # manifest of the pack is the list of them when the pack is made; when
     # the census runs before the pack is baked (the census of the scenes
@@ -429,8 +440,8 @@ def main(argv=None):
             palette = palette_of_index(graphics_index, override)
             if palette is not None:
                 return ("scn." + override,
-                        expand6(palette[:VCN_PALETTE]) + bytes(768 - VCN_PALETTE))
-        palette = palette_of_vcn(maps, name)
+                        expand6(palette[:VCN_PALETTE]) + general_upper)
+        palette = palette_of_vcn(maps, name, general_upper)
         if palette is None:
             return None, None
         return "scn." + name, palette
@@ -469,6 +480,7 @@ def main(argv=None):
             palette_of[member] = key
             members_of_scene.setdefault(key, set()).add(member)
 
+
     # === The rules of the palette of a member that the script does not name
     # (the section 10 of the handover): a member that is not drawn by a
     # script of a level takes the palette of the layer where it lives -- the
@@ -479,6 +491,16 @@ def main(argv=None):
         paks_of[_name] = set(_pak for _pak, _raw in _copies)
 
     def palette_of_key(key):
+        if key.startswith("pub"):
+            # The palette the census of the draws measured (the dump of the
+            # host of the publication of the palette).
+            if not args.census:
+                return None
+            path = os.path.join(args.census, "palettes", "pal." + key[3:])
+            if not os.path.exists(path):
+                return None
+            with open(path, "rb") as handle:
+                return handle.read(768)
         if key.startswith("scn."):
             _name = key[4:]
             _raw = palette_of_index(graphics_index, _name)
@@ -494,7 +516,7 @@ def main(argv=None):
                 if len(_full) < 768:
                     _full = _full + bytes(768 - len(_full))
                 return expand6(_full)
-            return palette_of_vcn(maps, _name)
+            return palette_of_vcn(maps, _name, general_upper)
         if key.startswith("col."):
             _raw = palette_of_index(graphics_index, key[4:])
             if _raw is None:
@@ -561,6 +583,26 @@ def main(argv=None):
         if _key in keys:
             palette_of.setdefault(member, _key)
             members_of_scene.setdefault(_key, set()).add(member)
+
+    # R8: the shapes of the general layer (the icons of the items, the
+    # effects of the interface) are drawn with the palette of the screen of
+    # the scene they stand in, and their colours live in the upper half of
+    # the palette of the screen -- the half of the general layer.  The pack
+    # holds one palette for a member: the palette of the screen of the
+    # level 1 (the scene the census of the draws has covered) is taken.
+    GENERAL_KEY = "scn.GENERAL"
+    if general_palette is not None:
+        _general = palette_of_vcn(maps, "CAVE1", general_upper)
+        keys[GENERAL_KEY] = _general if _general else general_palette
+    for member in members:
+        if member in palette_of:
+            continue
+        for _pak in sorted(paks_of.get(member, ())):
+            if _pak.upper() in ("GENERAL.PAK", "STARTUP.PAK",
+                                "ENG/GENERAL.PAK", "ENG/STARTUP.PAK"):
+                palette_of[member] = GENERAL_KEY
+                members_of_scene.setdefault(GENERAL_KEY, set()).add(member)
+                break
 
     # R4: a member of a movie of a cutscene takes the scene of the cutscene
     # in which the movie is played: the background at the moment of
@@ -708,7 +750,8 @@ def main(argv=None):
         # the gladstone keep: the palette DRVICTOR carries (scn.GERIM.CPS)
         "DRGEREM.WSA": "scn.GERIM.CPS",
         "DRNATHAN.WSA": "scn.GERIM.CPS",
-        "PORTCLLS.WSA": "scn.GERIM.CPS",
+        "PORTCLLS.WSA": "scn.CAVE1",
+        "DOOR.SHP": "scn.GENERAL",
         # the pumps of the level 12 (Urbish): the palette of the screen of the
         # level, not the palette of the picture of the background -- the game
         # loads the picture of the background into the slot 3 and the movie is
@@ -739,6 +782,18 @@ def main(argv=None):
         # palette renders the portrait clean -- the warm skin, the hair, the
         # mustache and the studded strap all read.
         "BIGVIC.WSA": "scn.DARKCOM.CPS",
+        # the faces of the heroes of the screen of the choice: the screen is
+        # one screen, and the census measured its palette when it drew
+        # FACE05 (the operator: the palette of FACE05 is right)
+        "FACE01.SHP": "pub652",
+        "FACE05.SHP": "pub652",
+        "FACE02.SHP": "pub652",
+        "FACE03.SHP": "pub652",
+        "FACE04.SHP": "pub652",
+        "FACE06.SHP": "pub652",
+        "FACE07.SHP": "pub652",
+        "FACE08.SHP": "pub652",
+        "FACE09.SHP": "pub652",
         # exactly the palette RICH1 carries (the operator, 2026-12-12): RICH1
         # is in ENG/INTRO5.PAK with the flag 0x01, RICHARD1/3 carry none
         "RICHARD1.WSA": "own.RICH1.WSA.pal",
