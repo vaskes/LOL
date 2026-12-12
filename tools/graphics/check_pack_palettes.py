@@ -215,7 +215,10 @@ def expected_frames(name, raw, block, kinds, copies_of, paks,
             planes = composite_planes(member, bitmap[2], place_x, place_y)
             return [(SCREEN, SCREEN_W, SCREEN_H, plane.tobytes())
                     for plane in planes]
-        if block.get("page") or is_page_member(name, page_of):
+        # A page member that carries its own first frame holds the whole
+        # frames of the reconstruction in the pack (the builder flips it),
+        # and the deltas belong to the members that carry none.
+        if (block.get("page") or is_page_member(name, page_of)) and not member.first_frame:
             decoded = member.decode_deltas(with_mask=True)
             return [(DELTA, member.width, member.height, picture, mask)
                     for picture, mask in decoded]

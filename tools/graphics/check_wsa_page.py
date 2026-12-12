@@ -57,7 +57,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from build_pack_colours import decode_bitmap, member_own_palette  # noqa: E402
 from measure_pack_alpha import read_png_rgba  # noqa: E402
 from tim_blocks import load_blocks  # noqa: E402
-from wsa_composite import composite_planes, kinds_of, place_of  # noqa: E402
+from wsa_composite import composite_planes, is_page_member, kinds_of, place_of  # noqa: E402
 from wsa_port import WsaMember  # noqa: E402
 
 # The width of the page of the port (lolcore/game/graphics/screen.h).
@@ -641,7 +641,13 @@ def main(argv=None):
         with open(path, "rb") as handle:
             data = handle.read()
         member = Member(data)
-        in_page = name in page_mode
+        # The same flip as the builder: a page member that carries its own
+        # first frame holds the whole frames in the pack; the deltas belong
+        # to the members that carry none.  The history menu: the engine
+        # opens the HIST movies with the page bit and the pack holds their
+        # deltas (None as the table: the scene table carries no row of the
+        # history).
+        in_page = (name in page_mode or is_page_member(name, None)) and not member.first_frame
         composite = kinds.get(name) == 1
         page, masks = simulate_page(member)
         picture = simulate_picture(member)
