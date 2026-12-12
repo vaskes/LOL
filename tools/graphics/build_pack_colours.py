@@ -600,6 +600,32 @@ def bake_scenes(args, scenes, copies_of, palettes_out, members_out, rows, tool_c
         ay = scene["ay"] - cy
         movie_w, movie_h, _pixels = frames[0]
 
+        # A movie that carries no first frame of its own is a chain of
+        # deltas over the page: the engine lays them over the picture of
+        # the page -- the background of the scene -- and the decode over
+        # an empty base is garbage that grows over the frames (the yellow
+        # jumble over the faces of the finale).  The fold over the picture
+        # of the background is the picture of the page of 1994; its
+        # indices are the indices of the page, so the palette of the
+        # background draws them (verified by vision over the whole finale
+        # class: GERON, DAWNFIN, RICHARDF, GIVE, BLINK -- clean, and the
+        # animation real).
+        wsa = WsaMember(member_raw)
+        if _kind == "WSA" and not wsa.first_frame:
+            underlay = bytearray()
+            for row in range(movie_h):
+                crow = ay + row
+                for column in range(movie_w):
+                    ccol = ax + column
+                    if 0 <= crow < ch and 0 <= ccol < cw:
+                        underlay.append(plane[(cy + crow) * width + cx + ccol])
+                    else:
+                        underlay.append(0)
+            folded = wsa.decode(underlay=bytes(underlay))
+            frames = [(movie_w, movie_h, folded[f])
+                      for f in range(min(wsa.num_frames, len(folded)))]
+            movie_palette = None
+
         # De-duplication: the composite of a scene is laid in the folder of
         # the member itself (WSA/<MEMBER>), not in a separate
         # <MEMBER>@<BACKGROUND>@<x>y folder.  The raw frames of a scene
