@@ -621,9 +621,24 @@ def bake_scenes(args, scenes, copies_of, palettes_out, members_out, rows, tool_c
                         underlay.append(plane[(cy + crow) * width + cx + ccol])
                     else:
                         underlay.append(0)
-            folded = wsa.decode(underlay=bytes(underlay))
+            under = bytes(underlay)
+            if wsa.num_frames > 16:
+                # A long chain of deltas laid cumulatively drifts to a
+                # jumble: RETURN1 (64 frames) is a clean ship at frame 0
+                # and a blob of yellow noise by frame 63 under the
+                # cumulative lay, while every delta laid over the
+                # background alone stays clean (the vision verdict).  The
+                # short chains (the accepted finale members of 12-14
+                # frames, RETURN2 of 3, TAPPING of 6, NORM of 15) are
+                # clean under the cumulative lay and keep it.
+                deltas = wsa.decode_deltas(with_mask=False)
+                dt = [d[0] if isinstance(d, (tuple, list)) else d for d in deltas]
+                folded = [bytes(a ^ b for a, b in zip(under, dt[f]))
+                          for f in range(min(wsa.num_frames, len(dt)))]
+            else:
+                folded = wsa.decode(underlay=under)
             frames = [(movie_w, movie_h, folded[f])
-                      for f in range(min(wsa.num_frames, len(folded)))]
+                      for f in range(len(folded))]
             movie_palette = None
 
         # De-duplication: the composite of a scene is laid in the folder of

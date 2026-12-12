@@ -203,7 +203,18 @@ def main(argv=None):
                         underlay.append(plane[(cy + crow) * width + cx + ccol])
                     else:
                         underlay.append(0)
-            pictures = movie.decode(underlay=bytes(underlay))
+            under = bytes(underlay)
+            # The same variant rule as the bake: a chain longer than 16
+            # frames lays every delta over the background alone (the
+            # cumulative lay drifts to a jumble -- RETURN1, 64 frames);
+            # the short chains keep the cumulative lay.
+            if movie.num_frames > 16:
+                deltas = movie.decode_deltas(with_mask=False)
+                dt = [d[0] if isinstance(d, (tuple, list)) else d for d in deltas]
+                pictures = [bytes(a ^ b for a, b in zip(under, dt[f]))
+                            for f in range(min(movie.num_frames, len(dt)))]
+            else:
+                pictures = movie.decode(underlay=under)
 
         expected = expected_composite(scene, bitmap, pictures,
                                       (movie.width, movie.height))
