@@ -622,15 +622,19 @@ def bake_scenes(args, scenes, copies_of, palettes_out, members_out, rows, tool_c
                     else:
                         underlay.append(0)
             under = bytes(underlay)
-            if wsa.num_frames > 16:
-                # A long chain of deltas laid cumulatively drifts to a
-                # jumble: RETURN1 (64 frames) is a clean ship at frame 0
-                # and a blob of yellow noise by frame 63 under the
-                # cumulative lay, while every delta laid over the
-                # background alone stays clean (the vision verdict).  The
-                # short chains (the accepted finale members of 12-14
-                # frames, RETURN2 of 3, TAPPING of 6, NORM of 15) are
-                # clean under the cumulative lay and keep it.
+            # A long chain of deltas laid cumulatively drifts to a jumble
+            # when the movie's deltas are base-relative: RETURN1 (64
+            # frames) is a clean ship at frame 0 and a blob of yellow
+            # noise by frame 63 under the cumulative lay, while every
+            # delta laid over the background alone stays clean (the
+            # vision verdict).  The history family is chain-encoded --
+            # HIST01 (61 frames) is the title of the game under the
+            # cumulative lay and a blown-out mask under the base-relative
+            # one, and HIST02 and HIST25 agree (the vision verdict) --
+            # and every short chain (the accepted finale members of
+            # 12-14 frames, RETURN2, TAPPING, NORM, the history of 16
+            # frames) is clean under the cumulative lay.
+            if wsa.num_frames > 16 and not member.startswith("HIST"):
                 deltas = wsa.decode_deltas(with_mask=False)
                 dt = [d[0] if isinstance(d, (tuple, list)) else d for d in deltas]
                 folded = [bytes(a ^ b for a, b in zip(under, dt[f]))
@@ -640,6 +644,15 @@ def bake_scenes(args, scenes, copies_of, palettes_out, members_out, rows, tool_c
             frames = [(movie_w, movie_h, folded[f])
                       for f in range(len(folded))]
             movie_palette = None
+            # The history bakes under the palette of the movie itself
+            # (option B of the instruction of 12.12): the parchment of
+            # the composite brightens by one step -- the way the screen
+            # palette did under the deltas of the runtime of 1994 and
+            # the way the operator verified the history in the game.
+            hist_pal = member_own_palette(member_raw) if member.startswith("HIST") else None
+            if hist_pal is not None:
+                colors = [(hist_pal[i * 3], hist_pal[i * 3 + 1], hist_pal[i * 3 + 2])
+                          for i in range(256)]
 
         # De-duplication: the composite of a scene is laid in the folder of
         # the member itself (WSA/<MEMBER>), not in a separate

@@ -1028,6 +1028,12 @@ void HistoryPlayer::loadWsa(const char *filename) {
 	if (!_wsa->open(filename, 3, &pal))
 		error("Could not load WSA file: '%s'", filename);
 	_screen->setScreenPalette(pal);
+	// The pack holds the whole picture of the history: the parchment
+	// with the frame of the animation folded over it (the bake of the
+	// port).  The movie is drawn as a composite and not as a delta laid
+	// over the page -- the runtime of 1994 laid the deltas of the page,
+	// and the pack of this port holds the picture of 1994.
+	_wsa->setComposite(true);
 
 	_x = _wsa->xAdd();
 	_y = _wsa->yAdd();

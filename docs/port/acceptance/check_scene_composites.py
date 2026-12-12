@@ -205,10 +205,12 @@ def main(argv=None):
                         underlay.append(0)
             under = bytes(underlay)
             # The same variant rule as the bake: a chain longer than 16
-            # frames lays every delta over the background alone (the
-            # cumulative lay drifts to a jumble -- RETURN1, 64 frames);
-            # the short chains keep the cumulative lay.
-            if movie.num_frames > 16:
+            # frames that is not of the history family lays every delta
+            # over the background alone (the cumulative lay drifts to a
+            # jumble -- RETURN1, 64 frames); the history family is
+            # chain-encoded (HIST01, 61 frames) and the short chains keep
+            # the cumulative lay.
+            if movie.num_frames > 16 and not member.startswith("HIST"):
                 deltas = movie.decode_deltas(with_mask=False)
                 dt = [d[0] if isinstance(d, (tuple, list)) else d for d in deltas]
                 pictures = [bytes(a ^ b for a, b in zip(under, dt[f]))
