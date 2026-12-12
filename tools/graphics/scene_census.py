@@ -497,6 +497,15 @@ def main(argv=None):
             if _raw and max(_raw) <= 63:
                 _raw = expand6(_raw)
             return _raw
+        if key.startswith("own."):
+            # The palette a member carries itself (the flag 0x01 of the WSA):
+            # the key own.<member>.pal names the file the census writes, and
+            # the bake reads it by its name.  Another member can take it (the
+            # operator: RICHARD1 and RICHARD3 take the palette RICH1 carries).
+            _member = key[4:]
+            if _member.endswith(".pal"):
+                _member = _member[:-4]
+            return own_palette.get(_member)
         return None
 
     # The scene of every level: the graphics that LEVELn.INI names, or their
@@ -656,8 +665,12 @@ def main(argv=None):
         "NATHL_L.WSA": "scn.TALAMSCA.CPS",
         "PAULSN_L.WSA": "scn.TALAMSCA.CPS",
         "WILL_L.WSA": "scn.TALAMSCA.CPS",
-        "SCROLLF.WSA": "scn.TALAMSCA.CPS",
-        "SCROLLG.WSA": "scn.TALAMSCA.CPS",
+        # the scroll of the spell book: its screen is SCROLL.CPS (ITEM.INF
+        # loads it), not the keep -- the rule of the layer had given it the
+        # palette of the keep by mistake
+        "SCROLLE.WSA": "scn.SCROLL.CPS",
+        "SCROLLF.WSA": "scn.SCROLL.CPS",
+        "SCROLLG.WSA": "scn.SCROLL.CPS",
         # the palette of BRUNO.CPS (the cliff and the tavern folk of YVEL)
         "BRUCLIFF.WSA": "scn.BRUNO.CPS",
         "BRUNORM.WSA": "scn.BRUNO.CPS",
@@ -687,6 +700,10 @@ def main(argv=None):
         "GASEXP1.WSA": "scn.DRARACLE.CPS",
         "GASEXP2.WSA": "scn.DRARACLE.CPS",
         "GASEXP3.WSA": "scn.DRARACLE.CPS",
+        # exactly the palette RICH1 carries (the operator, 2026-12-12): RICH1
+        # is in ENG/INTRO5.PAK with the flag 0x01, RICHARD1/3 carry none
+        "RICHARD1.WSA": "own.RICH1.WSA.pal",
+        "RICHARD3.WSA": "own.RICH1.WSA.pal",
     }
     for _member, _key in PALETTE_CORRECTIONS.items():
         _pal = palette_of_key(_key)
