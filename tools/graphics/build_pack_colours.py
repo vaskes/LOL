@@ -465,6 +465,29 @@ def scene_name(scene):
                             scene["x"], scene["y"])
 
 
+def wipe_old_frames(directory, keep):
+    """The pictures of a previous build of the member that this build does
+    not write again.  The pack holds one picture per frame of the member in
+    the directory of the member, numbered from 0; this build writes keep
+    frames, and the files with a larger index are pictures of an older
+    layout (the raw frames of a member that became a composite of the scene,
+    the extra delta of a switch of the mode) -- not pictures of the member
+    any more, that neither the runtime nor the viewer must see."""
+    if not os.path.isdir(directory):
+        return 0
+    removed = 0
+    for name in os.listdir(directory):
+        if name.startswith("frame_") and name.endswith(".png"):
+            try:
+                index = int(name[6:-4])
+            except ValueError:
+                continue
+            if index >= keep:
+                os.remove(os.path.join(directory, name))
+                removed += 1
+    return removed
+
+
 def bake_scenes(args, scenes, copies_of, palettes_out, members_out, rows, tool_commit):
     """The composites of the scenes: the background of the scene with the
     animation of it over it.
@@ -605,6 +628,12 @@ def bake_scenes(args, scenes, copies_of, palettes_out, members_out, rows, tool_c
         colors, moved = fix_palette(colors, slots)
         if moved:
             print("NOTE: %s: %d slots of the palette were moved" % (name, moved))
+
+        # The directory of the member holds the frames of this build only:
+        # the pictures of an older layout are removed before the write.
+        wiped = wipe_old_frames(os.path.join(args.out, directory), len(frames))
+        if wiped:
+            print("NOTE: %s: %d old pictures of the member were removed" % (name, wiped))
 
         for number, frame in enumerate(frames):
             fw, fh, pixels = frame
@@ -1012,6 +1041,12 @@ def main(argv=None):
             else:
                 directory = os.path.join(kind, member,
                                          group["paks"][0].replace("/", "_"))
+
+            # The directory of the member holds the frames of this build only:
+            # the pictures of an older layout are removed before the write.
+            wiped = wipe_old_frames(os.path.join(args.out, directory), len(frames))
+            if wiped:
+                print("NOTE: %s: %d old pictures of the member were removed" % (member, wiped))
 
             for frame_no, frame in enumerate(frames):
                 if frame is None:
