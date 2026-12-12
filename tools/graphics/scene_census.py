@@ -716,10 +716,21 @@ def main(argv=None):
         "PUMP3.WSA": "scn.PUMP.CPS",
         "PUMP4.WSA": "scn.PUMP.CPS",
         "PUMP5.WSA": "scn.PUMP.CPS",
+        # the ruby of the truth: a member of the pack of level 28 (O28A) that
+        # the census has never seen drawn, so the scene rule gave it the VCN
+        # palette of the castle (128 colours, no upper half) and the 34% of its
+        # pixels in the upper half came out black.  The backdrop of level 28,
+        # KING_LAY.CPS, is the full palette of the scene and renders the ruby.
+        "TRUTH.WSA": "scn.KING_LAY.CPS",
         # the gas of the Draracle cave
         "GASEXP1.WSA": "scn.DRARACLE.CPS",
         "GASEXP2.WSA": "scn.DRARACLE.CPS",
         "GASEXP3.WSA": "scn.DRARACLE.CPS",
+        # the magic shroud of the castle (level 28): the engine fades it
+        # through LITEPAL1/2/3; LITEPAL1 is the first, partial fade and it
+        # leaves the centre of the frame black.  LITEPAL3 is the full, restored
+        # palette and renders the temple without the black void.
+        "DARKLITE.WSA": "col.LITEPAL3.COL",
         # exactly the palette RICH1 carries (the operator, 2026-12-12): RICH1
         # is in ENG/INTRO5.PAK with the flag 0x01, RICHARD1/3 carry none
         "RICHARD1.WSA": "own.RICH1.WSA.pal",
