@@ -668,8 +668,7 @@ def main(argv=None):
     # The key is the palette of the CPS he names, or the palette of the member
     # he points at (DRVICTOR for the gladstone keep, SCROLLE for the scrolls).
     PALETTE_CORRECTIONS = {
-        # the palette of TALAMSCA.CPS (BIGVIC, the keep folk, the scrolls)
-        "BIGVIC.WSA": "scn.TALAMSCA.CPS",
+        # the palette of TALAMSCA.CPS (the keep folk, the scrolls)
         "DAWN_L.WSA": "scn.TALAMSCA.CPS",
         "GERIM_L.WSA": "scn.TALAMSCA.CPS",
         "NATHL_L.WSA": "scn.TALAMSCA.CPS",
@@ -731,6 +730,12 @@ def main(argv=None):
         # leaves the centre of the frame black.  LITEPAL3 is the full, restored
         # palette and renders the temple without the black void.
         "DARKLITE.WSA": "col.LITEPAL3.COL",
+        # BIGVIC of the catwalk caves (level 23, O23A): the operator first
+        # named TALAMSCA.CPS, but it left magenta and blue patches on the
+        # face.  BIGVIC lives in the pack of the DARKCOM scene and that
+        # palette renders the portrait clean -- the warm skin, the hair, the
+        # mustache and the studded strap all read.
+        "BIGVIC.WSA": "scn.DARKCOM.CPS",
         # exactly the palette RICH1 carries (the operator, 2026-12-12): RICH1
         # is in ENG/INTRO5.PAK with the flag 0x01, RICHARD1/3 carry none
         "RICHARD1.WSA": "own.RICH1.WSA.pal",
