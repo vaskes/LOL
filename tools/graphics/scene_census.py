@@ -665,12 +665,12 @@ def main(argv=None):
         "NATHL_L.WSA": "scn.TALAMSCA.CPS",
         "PAULSN_L.WSA": "scn.TALAMSCA.CPS",
         "WILL_L.WSA": "scn.TALAMSCA.CPS",
-        # the scroll of the spell book: its screen is SCROLL.CPS (ITEM.INF
-        # loads it), not the keep -- the rule of the layer had given it the
-        # palette of the keep by mistake
-        "SCROLLE.WSA": "scn.SCROLL.CPS",
-        "SCROLLF.WSA": "scn.SCROLL.CPS",
-        "SCROLLG.WSA": "scn.SCROLL.CPS",
+        # the scrolls: the operator (the build review, 2026-12-12) calls
+        # scn.SCROLL.CPS a regression -- TALAMSCA.CPS was correct in the build
+        # he tested -- so they return to TALAMSCA.CPS; SCROLLF/G follow SCROLLE
+        "SCROLLE.WSA": "scn.TALAMSCA.CPS",
+        "SCROLLF.WSA": "scn.TALAMSCA.CPS",
+        "SCROLLG.WSA": "scn.TALAMSCA.CPS",
         # the palette of BRUNO.CPS (the cliff and the tavern folk of YVEL)
         "BRUCLIFF.WSA": "scn.BRUNO.CPS",
         "BRUNORM.WSA": "scn.BRUNO.CPS",
