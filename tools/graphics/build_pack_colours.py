@@ -139,12 +139,15 @@ def load_history_chain(path):
     member a, and the part 22 plays the members a, b, c and d of the
     history 18 over the picture of the page).
 
-    The last member of a chain is a redraw: it draws the whole picture of
-    the history over the parchment again, and its deltas are laid over the
-    parchment and not over the picture of the members that came before (the
-    deltas of the member e of the history 18 are the whole picture of the
-    history: over the parchment they are clean, over the picture of the
-    members a, b, c and d they are a jumble).
+    The flag of the redraw (the last column of the table): the page is
+    restored to the parchment before the member is played, and the member is
+    drawn over the parchment and not over the drawing of the members that
+    came before.  The game does it for no member of the two histories: the
+    part 9 plays the member b of the history 6 over the picture of the
+    member a, and the part 23 plays the member e of the history 18 over the
+    picture of the members a, b, c and d, and neither of the two parts
+    restores the page before them.  So every member of the table is drawn
+    over the drawing of the members that came before it.
     """
     groups = {}
     redraw = set()
@@ -171,6 +174,68 @@ def load_history_chain(path):
     return table, redraw
 
 
+def load_scene_overlays(path):
+    """The pieces of the atlas of a background that the game lays over the
+    animation of the scene.
+
+    The script of the game copies a piece of the atlas of the background
+    into the page of the screen over the animated character (the
+    copyRegion of the script of the level), so the character is behind the
+    piece of the table.  The pack holds the picture of the page, so the
+    piece is laid over the frames of the composite.
+
+    The table: the member, the background, the piece of the atlas (the x and
+    the y of the source in the picture of the background, the width and the
+    height of it) and the place of the piece in the picture of the composite
+    (the x and the y of the destination).
+    """
+    table = {}
+    if not path or not os.path.exists(path):
+        return table
+    with open(path) as handle:
+        for line in handle:
+            line = line.rstrip("\n")
+            if not line or line.startswith("#"):
+                continue
+            fields = line.split("\t")
+            if len(fields) < 8:
+                continue
+            member = fields[0].strip()
+            try:
+                values = tuple(int(field.strip()) for field in fields[2:8])
+            except ValueError:
+                continue
+            table[member] = values
+    return table
+
+
+def apply_overlay(canvas, plane, width, cw, ch, overlay, mask=None):
+    """Lay a piece of the atlas of the background over the picture.
+
+    The piece is cut out of the picture of the background and put over the
+    picture of the composite; the pixels of the index 0 of the piece are
+    transparent and change nothing (the copyRegion of the game copies the
+    pixels that are not transparent).
+    """
+    src_x, src_y, piece_w, piece_h, dst_x, dst_y = overlay
+    for row in range(piece_h):
+        crow = dst_y + row
+        if crow < 0 or crow >= ch:
+            continue
+        source = (src_y + row) * width + src_x
+        base = crow * cw
+        for column in range(piece_w):
+            value = plane[source + column]
+            if not value:
+                continue
+            ccol = dst_x + column
+            if ccol < 0 or ccol >= cw:
+                continue
+            canvas[base + ccol] = value
+            if mask is not None:
+                mask[base + ccol] = 0
+
+
 def chain_frames(wsa, chain, redraw, raw_of, region, cw, ch, cx, cy, ax, ay):
     """The frames of the picture of the page for a member of a history.
 
@@ -180,9 +245,12 @@ def chain_frames(wsa, chain, redraw, raw_of, region, cw, ch, cx, cy, ax, ay):
     picture of the page.  The picture of the pack is the picture of the
     page, so it holds the drawing of the whole history up to the member.
 
-    The last member of a history is a redraw: it draws the whole picture of
-    the history over the parchment again, and its deltas are laid over the
-    parchment and not over the picture of the members that came before.
+    The flag of the redraw: the page is restored to the parchment before the
+    member is played, and the member is drawn over the parchment and not
+    over the drawing of the members that came before.  The game does it for
+    no member of the two histories (the part 9 plays the member b of the
+    history 6 over the member a, and the part 23 plays the member e of the
+    history 18 over the members a, b, c and d).
 
     The region is the picture of the background of the scene (the indices of
     the page), raw_of gives the bytes of the member of a name.
@@ -608,6 +676,9 @@ def bake_scenes(args, scenes, copies_of, palettes_out, members_out, rows, tool_c
     chain_table, chain_redraw = load_history_chain(
         os.path.join(os.path.dirname(os.path.abspath(__file__)), "history_chain.tsv"))
 
+    overlays = load_scene_overlays(
+        os.path.join(os.path.dirname(os.path.abspath(__file__)), "scene_overlays.tsv"))
+
     # One composite for every background, movie and place: the same movie
     # may be played over two backgrounds (the dra of the level 8 is played
     # over the puddle and over the pedestal).
@@ -844,6 +915,12 @@ def bake_scenes(args, scenes, copies_of, palettes_out, members_out, rows, tool_c
                         value = source[column]
                         if value or absolute:
                             canvas[base + ccol] = value
+            # The piece of the atlas of the background that the game lays
+            # over the animation of the scene: the character is behind it.
+            overlay = overlays.get(member)
+            if overlay:
+                apply_overlay(canvas, plane, width, cw, ch, overlay)
+
             rgba = bytearray(frame_rgba_full(bytes(canvas), cw, ch, colors))
             if movie_palette is not None:
                 # The animation carries a palette of its own: the pixels of

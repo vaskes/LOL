@@ -41,9 +41,14 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
 sys.path.insert(0, os.path.join(ROOT, "tools", "graphics"))
 
-from build_pack_colours import (chain_frames, decode_bitmap,  # noqa: E402
-                                load_history_chain, member_own_palette,
+from build_pack_colours import (apply_overlay, chain_frames,  # noqa: E402
+                                decode_bitmap, load_history_chain,
+                                load_scene_overlays, member_own_palette,
                                 picture_box, read_scenes)
+
+# The pieces of the atlas that the game lays over the animation of a scene.
+OVERLAYS = load_scene_overlays(os.path.join(ROOT, "tools", "graphics",
+                                          "scene_overlays.tsv"))
 from measure_pack_alpha import read_png_rgba  # noqa: E402
 from pak_indexer import build_index, merge_layer, ordered_paks  # noqa: E402
 from wsa_port import WsaMember  # noqa: E402
@@ -116,6 +121,9 @@ def expected_composite(scene, background_plane, movie_pictures, movie_size):
                 if value:
                     frame[base + ccol] = value
                     written[base + ccol] = value
+        overlay = OVERLAYS.get(scene["member"])
+        if overlay:
+            apply_overlay(frame, plane, width, cw, ch, overlay, written)
         out.append((cw, ch, bytes(frame), bytes(written)))
     return out
 

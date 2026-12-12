@@ -1,0 +1,15 @@
+# The pieces of the atlas of a background that the game lays over the
+# animation of a scene: the character sits behind the piece of the table.
+#
+# The script of the game copies the piece out of the atlas of the
+# background into the page of the screen over the animated character (the
+# copyRegion of the level), and the pack holds the picture of the page, so
+# the piece is laid over the frames of the composite.
+#
+# The columns: the member, the background, the piece of the atlas (the x and
+# the y of the source in the picture of the background, the width and the
+# height of it), the place of the piece in the picture of the composite (the
+# x and the y of the destination), the note.
+#
+member	background	src_x	src_y	w	h	dst_x	dst_y	note
+NORM.WSA	BRUNO_E.CPS	8	141	96	51	144	53	the piece of the counter of the tavern: the empty tavern BRUNO_E.CPS holds it in its rows 128..191 (the atlas of the level 22); the game copies a piece of it over the characters (the copyRegion of sub_0E0F of LEVEL22), so the griffin of NORM sits behind the counter of the tavern
