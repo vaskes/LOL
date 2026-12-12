@@ -675,6 +675,10 @@ def main(argv=None):
         "NATHL_L.WSA": "scn.TALAMSCA.CPS",
         "PAULSN_L.WSA": "scn.TALAMSCA.CPS",
         "WILL_L.WSA": "scn.TALAMSCA.CPS",
+        # the book of the keep: the operator calls it dead and points at the
+        # gladstone keep; TALAMSCA.CPS is the palette of the keep folk and it
+        # renders the book, while GERIM.CPS (the first guess) left it flat
+        "BOOK.WSA": "scn.TALAMSCA.CPS",
         # the scrolls: the operator (the build review, 2026-12-12) calls
         # scn.SCROLL.CPS a regression -- TALAMSCA.CPS was correct in the build
         # he tested -- so they return to TALAMSCA.CPS; SCROLLF/G follow SCROLLE
@@ -695,8 +699,14 @@ def main(argv=None):
         "TIMOTHYL.WSA": "scn.TAVERN.CPS",
         "PHILIP.WSA": "scn.TAVERN.CPS",
         "TYRUS_L.WSA": "scn.TAVERN.CPS",
+        # the compass of the HUD: the operator offered Roland's Manor or a
+        # standard palette; ROLAND.CPS renders it blank, but TAVERN.CPS (the
+        # palette of the level where the compass stands) renders the dial, the
+        # bezel and the needle -- 96% of its pixels are in the upper half
+        "COMPASSE.WSA": "scn.TAVERN.CPS",
+        "COMPASSF.WSA": "scn.TAVERN.CPS",
+        "COMPASSG.WSA": "scn.TAVERN.CPS",
         # the gladstone keep: the palette DRVICTOR carries (scn.GERIM.CPS)
-        "BOOK.WSA": "scn.GERIM.CPS",
         "DRGEREM.WSA": "scn.GERIM.CPS",
         "DRNATHAN.WSA": "scn.GERIM.CPS",
         "PORTCLLS.WSA": "scn.GERIM.CPS",
