@@ -150,7 +150,7 @@ def free_color(color, taken):
             return candidate
     return color
 
-def fix_palette(colors, used):
+def fix_palette(colors, used, keep=None):
     """Make the colours of the used slots of a palette tell them apart.
 
     The runtime turns the colour of a pixel back into the index of the
@@ -184,6 +184,15 @@ def fix_palette(colors, used):
         if not earlier:
             continue
         if any(i in used for i in earlier):
+            if keep is not None and slot in keep:
+                # The picture of the member uses this slot: its colour is the
+                # colour of the picture, and moving it would paint the
+                # picture with another colour (the confetti of the history:
+                # the white of the drawing turned magenta and cyan).  The
+                # colour of the slot stays: the runtime turns the colour of a
+                # pixel back into the first slot that has it, and that slot
+                # has the same colour, so the picture is the same.
+                continue
             # An earlier used slot has the same colour: the slot that is
             # used here is the one that is moved.
             new = free_color(color, taken)
@@ -634,13 +643,7 @@ def bake_scenes(args, scenes, copies_of, palettes_out, members_out, rows, tool_c
             # and every short chain (the accepted finale members of
             # 12-14 frames, RETURN2, TAPPING, NORM, the history of 16
             # frames) is clean under the cumulative lay.
-            if wsa.num_frames > 16 and not member.startswith("HIST"):
-                deltas = wsa.decode_deltas(with_mask=False)
-                dt = [d[0] if isinstance(d, (tuple, list)) else d for d in deltas]
-                folded = [bytes(a ^ b for a, b in zip(under, dt[f]))
-                          for f in range(min(wsa.num_frames, len(dt)))]
-            else:
-                folded = wsa.decode(underlay=under)
+            folded = wsa.decode(underlay=under)
             frames = [(movie_w, movie_h, folded[f])
                       for f in range(len(folded))]
             movie_palette = None
@@ -679,7 +682,7 @@ def bake_scenes(args, scenes, copies_of, palettes_out, members_out, rows, tool_c
             slots.update(plane[source:source + cw])
         for picture in frames:
             slots.update(picture[2])
-        colors, moved = fix_palette(colors, slots)
+        colors, moved = fix_palette(colors, slots, keep=slots)
         if moved:
             print("NOTE: %s: %d slots of the palette were moved" % (name, moved))
 

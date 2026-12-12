@@ -210,13 +210,7 @@ def main(argv=None):
             # jumble -- RETURN1, 64 frames); the history family is
             # chain-encoded (HIST01, 61 frames) and the short chains keep
             # the cumulative lay.
-            if movie.num_frames > 16 and not member.startswith("HIST"):
-                deltas = movie.decode_deltas(with_mask=False)
-                dt = [d[0] if isinstance(d, (tuple, list)) else d for d in deltas]
-                pictures = [bytes(a ^ b for a, b in zip(under, dt[f]))
-                            for f in range(min(movie.num_frames, len(dt)))]
-            else:
-                pictures = movie.decode(underlay=under)
+            pictures = movie.decode(underlay=under)
 
         expected = expected_composite(scene, bitmap, pictures,
                                       (movie.width, movie.height))
