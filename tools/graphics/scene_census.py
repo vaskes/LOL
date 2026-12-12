@@ -483,7 +483,17 @@ def main(argv=None):
             _name = key[4:]
             _raw = palette_of_index(graphics_index, _name)
             if _raw is not None:
-                return expand6(_raw[:VCN_PALETTE]) + bytes(768 - VCN_PALETTE)
+                # The palette of a CPS or PAL file of the game is the full
+                # 256 colour VGA palette of the scene.  The members that the
+                # script draws with the upper half of that palette (the gas
+                # of the mine, the scrolls, the book, the compass) take their
+                # colour from the upper half; truncating the palette to the
+                # 128 colours of a level threw that half away and the member
+                # came out dead or garbled.  Expand all 256 colours.
+                _full = _raw[:768]
+                if len(_full) < 768:
+                    _full = _full + bytes(768 - len(_full))
+                return expand6(_full)
             return palette_of_vcn(maps, _name)
         if key.startswith("col."):
             _raw = palette_of_index(graphics_index, key[4:])
