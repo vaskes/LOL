@@ -936,7 +936,11 @@ def main(argv=None):
                 wsa = WsaMember(raw)
                 x_add, y_add = wsa.x_add, wsa.y_add
                 block = blocks.get(member)
-                page_mode = bool(block and block.get("page")) or page_of.get(member, False)
+                # A page member that carries the first frame of its own is
+                # a self-contained movie: the pack holds the whole frames of
+                # the reconstruction (the first frame with the deltas laid
+                # over it), not the deltas over an empty background.
+                page_mode = (bool(block and block.get("page")) or page_of.get(member, False)) and not wsa.first_frame
                 composite = (kinds.get(member) == 1) and bool(block and block.get("cps"))
                 if composite:
                     # The movie is drawn over the background of the full
