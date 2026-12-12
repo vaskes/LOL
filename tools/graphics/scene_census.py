@@ -644,6 +644,58 @@ def main(argv=None):
                                                 set()).add(member)
                 break
 
+    # The palette corrections of the operator (the build review): the member
+    # takes the palette the operator names, over the rule of the section 10.
+    # The key is the palette of the CPS he names, or the palette of the member
+    # he points at (DRVICTOR for the gladstone keep, SCROLLE for the scrolls).
+    PALETTE_CORRECTIONS = {
+        # the palette of TALAMSCA.CPS (BIGVIC, the keep folk, the scrolls)
+        "BIGVIC.WSA": "scn.TALAMSCA.CPS",
+        "DAWN_L.WSA": "scn.TALAMSCA.CPS",
+        "GERIM_L.WSA": "scn.TALAMSCA.CPS",
+        "NATHL_L.WSA": "scn.TALAMSCA.CPS",
+        "PAULSN_L.WSA": "scn.TALAMSCA.CPS",
+        "WILL_L.WSA": "scn.TALAMSCA.CPS",
+        "SCROLLF.WSA": "scn.TALAMSCA.CPS",
+        "SCROLLG.WSA": "scn.TALAMSCA.CPS",
+        # the palette of BRUNO.CPS (the cliff and the tavern folk of YVEL)
+        "BRUCLIFF.WSA": "scn.BRUNO.CPS",
+        "BRUNORM.WSA": "scn.BRUNO.CPS",
+        "BRUSAM.WSA": "scn.BRUNO.CPS",
+        # the palette of their own CPS
+        "COMNDR2.WSA": "scn.COMNDR2.CPS",
+        "COUNC1.WSA": "scn.COUNCIL.CPS",
+        "COUNC2.WSA": "scn.COUNCIL.CPS",
+        "COUNC3.WSA": "scn.COUNCIL.CPS",
+        "COUNC4.WSA": "scn.COUNCIL.CPS",
+        # the palette of TAVERN.CPS
+        "TIMOTHYL.WSA": "scn.TAVERN.CPS",
+        "PHILIP.WSA": "scn.TAVERN.CPS",
+        "TYRUS_L.WSA": "scn.TAVERN.CPS",
+        # the gladstone keep: the palette DRVICTOR carries (scn.GERIM.CPS)
+        "BOOK.WSA": "scn.GERIM.CPS",
+        "DRGEREM.WSA": "scn.GERIM.CPS",
+        "DRNATHAN.WSA": "scn.GERIM.CPS",
+        "PORTCLLS.WSA": "scn.GERIM.CPS",
+        # the pumps of the level 12
+        "PUMP1.WSA": "scn.PUMP.CPS",
+        "PUMP2.WSA": "scn.PUMP.CPS",
+        "PUMP3.WSA": "scn.PUMP.CPS",
+        "PUMP4.WSA": "scn.PUMP.CPS",
+        "PUMP5.WSA": "scn.PUMP.CPS",
+        # the gas of the Draracle cave
+        "GASEXP1.WSA": "scn.DRARACLE.CPS",
+        "GASEXP2.WSA": "scn.DRARACLE.CPS",
+        "GASEXP3.WSA": "scn.DRARACLE.CPS",
+    }
+    for _member, _key in PALETTE_CORRECTIONS.items():
+        _pal = palette_of_key(_key)
+        if _pal is None:
+            continue
+        keys[_key] = _pal
+        palette_of[_member] = _key
+        members_of_scene.setdefault(_key, set()).add(_member)
+
     # The measured keys of the census of the draws: the truth, where the
     # census has seen the member drawn.  A member that the census never
     # saw drawn keeps the fallback key of the census, and the scene of the
