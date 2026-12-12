@@ -936,6 +936,16 @@ def main(argv=None):
             # indices of the page, and the palette of the screen at the
             # draw of the movie is the palette of the scene.
             pal_bytes = member_own_palette(background_raw if composite else raw)
+            # The history menu backgrounds (HIST##.CPS) carry a grey default
+            # palette; the true palette of the history menu is the one of
+            # BACKGND.CPS (the operator's scheme: the palette of the scene is
+            # taken from BACKGND.CPS).  BACKGND.CPS itself keeps its own palette
+            # (it is the texture of the menu, not a scene).
+            if member.startswith("HIST") and member.endswith(".CPS") \
+                    and "BACKGND.CPS" in copies_of:
+                history_pal = member_own_palette(copies_of["BACKGND.CPS"][0][1])
+                if history_pal is not None:
+                    pal_bytes = history_pal
             if pal_bytes is None and member in background_of_member:
                 # The animation is drawn over the background of the scene:
                 # the palette of the scene is the palette of the background.
