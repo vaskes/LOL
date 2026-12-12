@@ -709,12 +709,15 @@ def main(argv=None):
         "DRGEREM.WSA": "scn.GERIM.CPS",
         "DRNATHAN.WSA": "scn.GERIM.CPS",
         "PORTCLLS.WSA": "scn.GERIM.CPS",
-        # the pumps of the level 12
-        "PUMP1.WSA": "scn.PUMP.CPS",
-        "PUMP2.WSA": "scn.PUMP.CPS",
-        "PUMP3.WSA": "scn.PUMP.CPS",
-        "PUMP4.WSA": "scn.PUMP.CPS",
-        "PUMP5.WSA": "scn.PUMP.CPS",
+        # the pumps of the level 12 (Urbish): the palette of the screen of the
+        # level, not the palette of the picture of the background -- the game
+        # loads the picture of the background into the slot 3 and the movie is
+        # drawn with the palette of the screen (the level)
+        "PUMP1.WSA": "scn.URBISH",
+        "PUMP2.WSA": "scn.URBISH",
+        "PUMP3.WSA": "scn.URBISH",
+        "PUMP4.WSA": "scn.URBISH",
+        "PUMP5.WSA": "scn.URBISH",
         # the ruby of the truth: a member of the pack of level 28 (O28A) that
         # the census has never seen drawn, so the scene rule gave it the VCN
         # palette of the castle (128 colours, no upper half) and the 34% of its
