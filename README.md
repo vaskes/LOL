@@ -432,6 +432,7 @@ Studios, Virgin Interactive or Electronic Arts.
 
 ## THE CREDITS
 
-**Mavis**, powered by **minimax m3**, is the developer of the code.  The
+**Mavis**, powered by **minimax m3**, is the developer of the code.  **Qwen4-35B-A3B**
+who did all the dirty job with WSA compositing.  The
 human behind the project is **vaskes**.  Who did what, and who owns what, is
 in `NOTICE.md`.
