@@ -9,18 +9,27 @@
 # picture of the page).  The picture of the pack is the picture of the page,
 # so it holds the drawing of the whole history up to the member.
 #
-# The last member of a history is a redraw (the flag 1): it draws the whole
-# picture of the history over the parchment again, and its deltas are laid
-# over the parchment and not over the picture of the members that came
-# before (the deltas of the member e of the history 18 are the whole picture
-# of the history: over the parchment they are clean, over the picture of the
-# members a, b, c and d they are a jumble).
+# The order and the way of the play of every part are in the table of the
+# parts of the history of the executable of the game (lands.exe, the offset
+# 129696, 15 bytes per part: the voice and the name of the member of every
+# part).  The port plays them the same way.
+#
+# The flag of the redraw (the last column): the page is restored to the
+# parchment before the member is played, and the member is drawn over the
+# parchment and not over the drawing of the members that came before.  The
+# game does it for no member of the two histories: the member b of the
+# history 6 is played by the part 9 and the member e of the history 18 by
+# the part 23, and neither the part restores the page before them (the part
+# 7 and the part 22 restore it before the member a).  So both of them are
+# drawn over the drawing of the members before them, and the flag of the
+# redraw is 0 for every member of the table (the members that are drawn
+# over the parchment are the members that stand alone in their history).
 #
 # group	order	member	redraw
 HIST06	0	HIST06A.WSA	0
-HIST06	1	HIST06B.WSA	1
+HIST06	1	HIST06B.WSA	0
 HIST18	0	HIST18A.WSA	0
 HIST18	1	HIST18B.WSA	0
 HIST18	2	HIST18C.WSA	0
 HIST18	3	HIST18D.WSA	0
-HIST18	4	HIST18E.WSA	1
+HIST18	4	HIST18E.WSA	0
