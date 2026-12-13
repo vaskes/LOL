@@ -45,8 +45,13 @@ game — take the original ScummVM engine.
 One format of the original game at a time, and the runtime stops reading that
 format when the wave is done.  The criterion of every wave is the same, and
 it is always measured: the runtime of the new path opens no file of the
-original game, the picture is the same picture, the gate of the wave is
-green.
+original game, the gate of the wave is green.
+
+The picture of the port is not necessarily the picture of 1994: from the
+release **0.1.1** the identity of the pixels is sacrificed, so that the
+graphics of the game can be regenerated and improved by the tools that remake
+them — the palettes are gone from the graphics, and the WSA are baked with
+their backgrounds.
 
 | the format of 1994 | it becomes | the wave |
 |---|---|---|
