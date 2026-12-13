@@ -248,9 +248,15 @@ void LinuxHost::updateScreen() {
 }
 
 void LinuxHost::setPalette(const uint8_t *colors, int start, int count) {
-	// The trace of the palette: the colours the game hands over.
-	fprintf(stderr, "PAL: the host got %d colours at %d: %02X %02X %02X %02X %02X %02X\n",
-	        count, start, colors[0], colors[1], colors[2], colors[3], colors[4], colors[5]);
+	// The trace of the palette: the colours the game hands over.  The game
+	// hands over one colour at a time (the copy of the colour of the text
+	// of the dialogue), and the trace must not read past the colours it
+	// was given: the address sanitizer of the kit caught the read of the
+	// three bytes that follow (the wave of the item on the ground).
+	fprintf(stderr, "PAL: the host got %d colours at %d:", count, start);
+	for (int i = 0; i < count * 3 && i < 6; i++)
+		fprintf(stderr, " %02X", colors[i]);
+	fprintf(stderr, "\n");
 	palette().setRange(colors, start, count);
 
 	// The dump of every publication, so that the palette of the screen

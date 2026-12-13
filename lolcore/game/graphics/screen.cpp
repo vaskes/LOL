@@ -865,7 +865,7 @@ bool Screen::drawPackFigure(int pageNum, const std::string &member, uint32 frame
 // scale is a counter of 8 bits, every column of the source adds the scale
 // to the counter, and every 256 of the counter is a column of the figure.
 bool Screen::drawPackFigureGeometry(int pageNum, const std::string &member, uint32 frame,
-                                    const PackGeometry &geo, const char **why) {
+                                    const PackGeometry &geo, const char **why, int clickValue) {
 	if (!_trueColour) {
 		if (why)
 			*why = "the pack is not read";
@@ -1143,6 +1143,20 @@ bool Screen::drawPackFigureGeometry(int pageNum, const std::string &member, uint
 				continue;
 
 			const size_t at = (size_t)py * SCREEN_W + px;
+
+			if (clickValue >= 0) {
+				// The map of the click: the number of the item lies in the
+				// page of the map, and the game finds the item under the
+				// pointer by that number.  The picture of the pack is the
+				// picture of the item, and every pixel of it that is not
+				// transparent is a pixel of the item.  The colour of the
+				// pixel is not asked for: the table of the map of the click
+				// holds the number of the item under every index of the
+				// colours of the figure but the index 0 and the index 255.
+				if (page)
+					page[at] = (uint8)clickValue;
+				continue;
+			}
 
 			if (idx == -2) {
 				// The colour of a figure that carries a palette of its own:
@@ -4356,20 +4370,43 @@ void Screen::drawShape(uint8 pageNum, const uint8 *shapeData, int x, int y, int 
 			// (the monsters, the plot 37) are drawn out of the pack with
 			// that table: the index of the picture of the pack is the index
 			// of the shape of 1994, and the table of the shape turns it into
-			// the index of the palette of the screen.  The map of the click
-			// (the plot 4 with a table of the colours) is not drawn out of
-			// the pack: it is drawn the way the game of 1994 draws it.
-			const bool ownColorPlot = ((ppc == 5 || ppc == 37) && (flags & kDRAWSHP_COLOR));
-			const bool knownPlot = (((ppc == 0 || ppc == 1 || ppc == 4 || ppc == 5 || ppc == 33 || ppc == 37) &&
-			                        !(flags & kDRAWSHP_COLOR)) || ownColorPlot);
-			if (!knownPlot) {
-				snprintf(whyBuffer, sizeof(whyBuffer),
-				         "the draw is not a plain one (the plot %d, the flags of the shape %d, the colour %d)",
-				         ppc, (int)shapeFlags, (flags & kDRAWSHP_COLOR) ? 1 : 0);
-				why = whyBuffer;
-			} else
-				packDrawn = drawPackFigureGeometry(pageNum, shapeOrigin.member.c_str(),
-				                                    shapeOrigin.frame, geo, &why);
+			// the index of the palette of the screen.
+			// The map of the click: the number of the item lies in the page
+			// of the map, and the game finds the item under the pointer by
+			// that number.  The shapes of the port hold the geometry of the
+			// figures and not their pixels, and the draw of 1994 has no
+			// pixels to draw: the map of the click (the plot 4 with a table
+			// of the colours) is drawn out of the pack of the PNGs, the way
+			// the picture of the item is, but with the number of the item
+			// under every pixel of the picture of the pack that is not
+			// transparent.
+			if (flags & kDRAWSHP_TABLE) {
+				// The table of the map of the click holds the number of the
+				// item under every index of the colours of the figure but
+				// the index 0 and the index 255.
+				int value = 0;
+				for (int i = 1; i < 255 && !value; i++)
+					value = _dsColorTable ? _dsColorTable[i] : 0;
+				if (!value) {
+					snprintf(whyBuffer, sizeof(whyBuffer),
+					         "the table of the map of the click is empty");
+					why = whyBuffer;
+				} else
+					packDrawn = drawPackFigureGeometry(pageNum, shapeOrigin.member.c_str(),
+					                                    shapeOrigin.frame, geo, &why, value);
+			} else {
+				const bool ownColorPlot = ((ppc == 5 || ppc == 37) && (flags & kDRAWSHP_COLOR));
+				const bool knownPlot = (((ppc == 0 || ppc == 1 || ppc == 4 || ppc == 5 || ppc == 33 || ppc == 37) &&
+				                        !(flags & kDRAWSHP_COLOR)) || ownColorPlot);
+				if (!knownPlot) {
+					snprintf(whyBuffer, sizeof(whyBuffer),
+					         "the draw is not a plain one (the plot %d, the flags of the shape %d, the colour %d)",
+					         ppc, (int)shapeFlags, (flags & kDRAWSHP_COLOR) ? 1 : 0);
+					why = whyBuffer;
+				} else
+					packDrawn = drawPackFigureGeometry(pageNum, shapeOrigin.member.c_str(),
+					                                    shapeOrigin.frame, geo, &why);
+			}
 		}
 
 		_packCensus[why]++;

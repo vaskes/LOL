@@ -691,10 +691,16 @@ public:
 	 * @param member   the name of the member of the game
 	 * @param frame    the number of the frame inside the member
 	 * @param geo      the geometry of the draw of 1994
+	 * @param clickValue  the number of the map of the click, or -1 for the
+	 *        ordinary draw.  The map of the click is the page the game looks
+	 *        at to find the item under the pointer, and the number of the
+	 *        item lies under every pixel of the picture of the pack that is
+	 *        not transparent.
 	 * @return true when the figure was drawn out of the pack
 	 */
 	bool drawPackFigureGeometry(int pageNum, const std::string &member, uint32 frame,
-	                            const PackGeometry &geo, const char **why = nullptr);
+	                            const PackGeometry &geo, const char **why = nullptr,
+	                            int clickValue = -1);
 
 	/**
 	 * Build the container of the shapes of a member out of the data of the
