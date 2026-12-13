@@ -1,0 +1,66 @@
+# The item on the ground (the wave W42.21).
+#
+# The complaint of the operator (13.12.2026): the item on the ground cannot
+# be picked up.  In the game of 1994 the items were picked up by pixel
+# hunting: the click has to land on the pixel of the item, and the left-top
+# pixel of the item is the easiest one to hit.
+#
+# The run makes an item lie on the ground and clicks it: the potion is taken
+# out of the inventory, it is put on the ground with the button of the scene
+# (the quadrant at the left below of the party), and the click lands on the
+# left-top pixel of the potion.
+#
+# The format: one event per line, '#' starts a comment.
+#
+#   mouse move X Y   the mouse goes to this place of the window (320x200)
+#   mouse down       the left button goes down
+#   mouse up         the left button comes up
+#   key CODE         the key goes down and up (the code of the game:
+#                    46 is the period, 257 is the key up)
+#   wait N           pause for N iterations of the engine
+
+# The intro with the logos of the studios is skipped with the key of the
+# period.
+key 46
+
+# The title of the game is skipped with a click.
+mouse move 170 31
+mouse down
+mouse up
+
+# The title menu: the item "Load a Game".
+wait 12000
+mouse move 150 175
+mouse down
+mouse up
+
+# The window of the loads: the slot 5 of the list of the saves (the last
+# autosave of the operator, the Southland Forest Start).
+wait 5000
+mouse move 160 75
+mouse down
+mouse up
+
+# The game reads the savegame and the field of the level begins.
+wait 40000
+
+# The potion of the inventory (the slot of the inventory at the x=203..212):
+# the click takes it into the hand.
+mouse move 203 188
+mouse down
+mouse up
+wait 3000
+
+# The button of the scene that puts the item of the hand on the ground: the
+# quadrant at the left below of the party (the button 45 of the game, the
+# argument 0: the item falls on the block of the party).
+mouse move 150 110
+mouse down
+mouse up
+wait 8000
+
+# The click on the left-top pixel of the potion: the item is picked up.
+mouse move 150 113
+mouse down
+mouse up
+wait 8000
