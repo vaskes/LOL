@@ -255,9 +255,11 @@ gates)
 	( cd "$ROOT" && python3 tools/graphics/check_pack_manifest.py \
 		--manifest docs/port/acceptance/pack/manifest.tsv \
 		--pack game/graphics/png )
-	( cd "$ROOT" && python3 tools/graphics/check_pack_manifest.py \
-		--manifest docs/port/acceptance/pack/manifest.tsv \
-		--pack game/graphics/png )
+	( cd "$ROOT" && python3 tools/graphics/check_monster_sprites.py \
+		--pak-dir "$ISO_DIR" --extra-pak-dir "$ISO_DIR/ENG" \
+		--pack game/graphics/png --palettes port/data/pack-palettes.json \
+		--monsters "$CENSUS_DIR/monsters.tsv" \
+		--data port/data/graphics-index.json )
 	( cd "$ROOT" && python3 tools/graphics/check_wsa_page.py --root "$ROOT" --pack \
 		--scenes "$SCENES_TABLE" )
 	( cd "$ROOT" && python3 tools/graphics/check_cinematic_members.py )
