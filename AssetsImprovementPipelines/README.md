@@ -1,0 +1,53 @@
+# AssetsImprovementPipelines — the neural network pipelines of the assets
+
+Every pipeline that improves the assets of the port with a neural network
+lives here, in its own folder, with its workflow, its wrapper, its
+requirements and its README.
+
+The folder is apart from `tools/` on purpose: `tools/` is **the pipeline of
+the port** (it reads the files of the CD and writes the assets of the port,
+and every wave of the work is measured by the gates of the work), while this
+folder is the **optional** part — the pipelines that make the assets of the
+port better (bigger, cleaner, in another style) and that are never needed to
+build the port and to play it.
+
+| the pipeline | what it does | the folder |
+|---|---|---|
+| SeedVR2 | the upscale of the graphics of the pack: the pictures of the PNGs made bigger by a neural network | [`SeedVR2/`](SeedVR2/) |
+
+## The rules of the folder
+
+1. **The wrapper is our own code**, and it is under the licence of this
+   repository (GPL-3.0).  It talks to the server of the models over its API:
+   it does not load a model itself, and it does not need a GPU.
+2. **The models and the nodes are not in this repository.**  They are
+   downloaded (where they come from is written down in the README of the
+   pipeline), and their licences are written down there too.
+3. **Nothing that a pipeline has made is committed.**  The result of a
+   pipeline is a tree of the assets (the pack of the PNGs, for example), and
+   that tree is local: the repository holds the code, the workflow and the
+   receipt of the measurement, not the pictures.
+4. **The pack of the assets that is in place is never touched.**  A pipeline
+   writes a new tree (the pack in `game/graphics/png_x2`, for example), and
+   the pack of the port stays as it is.
+5. **The README of a pipeline is the whole receipt**: what the technology is,
+   which models and which nodes the configuration needs, which licences they
+   have, what the hardware is, how the pipeline is run and what was measured
+   on it.
+
+## How a pipeline is run
+
+Every pipeline of this folder has the same shape:
+
+    <the wrapper> --path=<the folder of the assets> ... --server=<the server of the models>
+
+The wrapper reads the folder of the assets, sends every picture to the server
+of the models with the workflow of the pipeline, takes the result back and
+writes it into the folder of the output.  The workflow is the JSON file of
+the pipeline (the format of the API of ComfyUI), and the nodes of it are
+found by their class name, so the workflow can be changed without touching
+the wrapper.
+
+The server is not a part of this repository either: ComfyUI is the server of
+the models, and it is installed separately (the recipe of the start is in the
+README of the pipeline).

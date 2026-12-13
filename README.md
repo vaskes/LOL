@@ -86,6 +86,7 @@ files (W27), the acceptance of the mixer (W28).
 | `port/` | the same engine under ScummVM 2026.4.0 (the shim of the port is in `port/src/port/`) |
 | `tools/` | **the pipeline**: the tools that read the files of the CD and write the assets of the port |
 | `docs/` | the diary of the work (the waves) and the instruments of the gates |
+| `AssetsImprovementPipelines/` | **the neural pipelines**: the pipelines that improve the assets of the port with a neural network (the upscale of SeedVR2), with the workflow, the wrapper and the receipt of every one of them |
 
 Two front ends over the same engine:
 
@@ -415,7 +416,7 @@ upscale of SeedVR2 in ComfyUI), so that the port is played in a higher
 resolution.  The tool talks to the server of ComfyUI over its API and makes
 every picture of a folder bigger:
 
-    python3 tools/graphics/upscale_gfx.py --path=game/graphics/png \
+    python3 AssetsImprovementPipelines/SeedVR2/upscale_gfx.py --path=game/graphics/png \
         --upscale_factor=2 --output=game/graphics/png_x2
 
 The rule of the size: the width of the picture times the factor of the
@@ -432,12 +433,18 @@ direction.
 
 The alpha of the picture is kept: the workflow joins the picture with its
 alpha before the upscaler, and the tool puts the alpha of the original
-(scaled up) back into the result, because the alpha of the model is not the
-alpha of the picture (the model makes transparent pixels of its own).
+(scaled up) back into the result, because the alpha of the model is not
+the alpha of the picture (the model makes transparent pixels of its own).
 
-The workflow of the upscale is in the tree:
-`tools/graphics/seedvr2_upscale.json`.  The server is ComfyUI (the default
-is `http://127.0.0.1:8188`).
+The neural pipelines of the port live in a folder of their own,
+`AssetsImprovementPipelines/`, one folder per pipeline (the upscale of
+SeedVR2 is in `AssetsImprovementPipelines/SeedVR2/`).  The README of the
+folder holds the whole receipt of the pipeline: what the technology is,
+which models and which nodes the configuration of the server needs, which
+licences they have, what the hardware is and what was measured on it.  The
+workflow of the upscale is in the tree:
+`AssetsImprovementPipelines/SeedVR2/seedvr2_upscale.json`.  The server is
+ComfyUI (the default is `http://127.0.0.1:8188`).
 
 ## THE GATES OF THE WORK
 

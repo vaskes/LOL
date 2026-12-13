@@ -1,0 +1,304 @@
+# SeedVR2 — the upscale of the graphics of the port
+
+## What this is
+
+**SeedVR2** is a diffusion model of **ByteDance Seed** (the SeedVR family,
+2025) that restores and upscales a picture.  It does not interpolate the
+pixels of the small picture and blow them up: it **regenerates** the details
+that are missing in it, so the result is a picture of a higher resolution
+that is sharp and not a blur.
+
+It comes as a node pack for [ComfyUI](https://github.com/Comfy-Org/ComfyUI),
+and the workflow of this folder drives it over the API of the server.
+
+In this project the pipeline is **optional**.  The port plays the pack of the
+PNGs as it is (`game/graphics/png`, 18 198 pictures of the wave W42.18).  The
+upscale makes a **second tree** of the pack (`game/graphics/png_x2`) with the
+pictures bigger, so that the port can be played in a window that is bigger.
+The pack of the tree that is in place is never touched, and no picture of the
+upscale is committed to this repository.
+
+The files of the folder:
+
+| the file | what it is |
+|---|---|
+| `upscale_gfx.py` | the wrapper: it talks to the server of ComfyUI over its API and makes every picture of a folder bigger |
+| `seedvr2_upscale.json` | the workflow of the upscale (the format of the API of ComfyUI) |
+| `requirements.txt` | what the wrapper needs (the library of the pictures) |
+| `requirements-comfyui-nodes.txt` | what the pack of the nodes needs (it belongs to the tree of ComfyUI, not to the wrapper) |
+
+## What the pipeline needs
+
+### The server of the models: ComfyUI
+
+| the thing | the value |
+|---|---|
+| the server | ComfyUI 0.48.0 (the version that is tested; the pack of the nodes asks for the latest one) |
+| the licence of the core | GPL-3.0 (the file `LICENSE` of the tree of ComfyUI) |
+| the API | `http://127.0.0.1:8188` (the default of the wrapper) |
+| the start that is tested | `python3 main.py --extra-model-paths-config /app/ComfyUI/user/extra_model_paths.yaml --listen 0.0.0.0 --port 8188 --lowvram --reserve-vram 0.5 --enable-triton-backend --enable-manager --use-sage-attention` |
+
+The flags of the start are the flags of the memory (`--lowvram` and
+`--reserve-vram 0.5` hold the memory of the models of the other pipelines of
+the box) and the flags of the attention (`--use-sage-attention` and
+`--enable-triton-backend` make the transformers of the box faster).
+
+### The nodes
+
+The nodes of the workflow come from two places:
+
+| the node | the class | the pack it is from | the licence |
+|---|---|---|---|
+| SeedVR2 Video Upscaler | `SeedVR2VideoUpscaler` | numz/ComfyUI-SeedVR2_VideoUpscaler | Apache-2.0 |
+| SeedVR2 (Down)Load DiT Model | `SeedVR2LoadDiTModel` | the same | Apache-2.0 |
+| SeedVR2 (Down)Load VAE Model | `SeedVR2LoadVAEModel` | the same | Apache-2.0 |
+| SeedVR2 Torch Compile Settings | `SeedVR2TorchCompileSettings` | the same | Apache-2.0 |
+| Load Image | `LoadImage` | the core of ComfyUI | GPL-3.0 |
+| Save Image | `SaveImage` | the core of ComfyUI | GPL-3.0 |
+| Join Image With Alpha | `JoinImageWithAlpha` | the core of ComfyUI | GPL-3.0 |
+
+The pack is installed into the `custom_nodes/` of the tree of ComfyUI.  On
+the kit of the work it is `/opt/comfyui/custom_nodes/seedvr2_videoupscaler`
+(the commit `f736211`, the tag 2.5.24).
+
+**The pack is not maintained any more.**  Its last release is 2.5.24
+(December 2025) and its README says that ComfyUI supports SeedVR2 natively
+since v0.28.0.  The core of 0.48.0 does have the auxiliary nodes of SeedVR2
+(`comfy_extras/nodes_seedvr.py`: the pre-processing, the post-processing, the
+conditioning, the splitting of the latents in time), but the loaders of the
+models and the upscaler itself still come from the pack.  **The workflow of
+this folder is written for the pack**; the nodes of it are found by their
+class name, so a workflow of the native nodes would be a file of its own.
+
+The block `_meta` of the nodes of the workflow is the receipt of the file that
+the operator gave (it names the pack as `ainvfx/ComfyUI-SeedVR2_VideoUpscaler`
+and the commit `690cc393`): the pack is the work of NumZ and AInVFX together,
+and it is installed under the repo of NumZ, so the commit of the block and the
+commit of the installed pack are not the same thing.  The wrapper does not
+read the block: it finds the nodes of the workflow by their class name, so
+the workflow of the operator works with the pack as it is installed.
+
+### The models (the weights)
+
+The upscaler is made of two models:
+
+* the **DiT** (the diffusion transformer, 3 or 7 billions of the parameters) —
+  it is the model that does the work;
+* the **VAE** — it encodes the picture into the latents and decodes them back.
+
+The models of this workflow (the ones that are on the kit of the work):
+
+| the model | the file | the size | what it is |
+|---|---|---|---|
+| the DiT 7B (fp16) | `seedvr2_ema_7b_fp16.safetensors` | 16 479 334 424 B (15.35 GiB) | the model of the workflow of this folder |
+| the DiT 7B sharp (fp16) | `seedvr2_ema_7b_sharp_fp16.safetensors` | 16 479 334 424 B (15.35 GiB) | the same, trained to keep the edges sharp |
+| the DiT 3B (fp16) | `seedvr2_ema_3b_fp16.safetensors` | 6 783 018 808 B (6.32 GiB) | the lighter and the faster model |
+| the DiT 3B (int8) | `seedvr2_3b_int8_convrot.safetensors` | 3 458 259 704 B (3.22 GiB) | the quantized model for the little memory |
+| the DiT 7B (GGUF Q8_0) | `seedvr2_ema_7b-Q8_0.gguf` | 8 835 170 080 B (8.23 GiB) | the quantized model of the pack |
+| the DiT 3B (GGUF Q8_0) | `seedvr2_ema_3b-Q8_0.gguf` | 3 660 613 984 B (3.41 GiB) | the quantized model of the pack |
+| the VAE | `ema_vae_fp16.safetensors` | 501 324 814 B (478 MiB) | the encoder and the decoder of the latents |
+
+(The `ema` in the name is the exponential moving average of the weights, the
+standard release of the model.)
+
+Where the models live:
+
+* the pack looks for them in `models/SEEDVR2/` of the tree of ComfyUI (on the
+  kit: `/opt/comfyui/models/SEEDVR2/`);
+* the native nodes of the core look for them in `models/diffusion_models/` and
+  in `models/vae/` (on the kit: `/opt/comfyui/models/diffusion_models/` and
+  `/opt/comfyui/models/vae/`).
+
+Where the models come from:
+
+* <https://huggingface.co/Comfy-Org/SeedVR2> — the official models (the
+  folder `diffusion_models/` and the folder `vae/`);
+* <https://huggingface.co/numz/SeedVR2_comfyUI> — the same models in the
+  layout of the pack (`models/SEEDVR2/`);
+* <https://huggingface.co/cmeka/SeedVR2-GGUF> — the GGUF models.
+
+The models are **not** in this repository: they are big and they are
+downloaded.
+
+### The hardware
+
+The pack writes the memory of the model down like this:
+
+| the memory of the video card | the model and the settings |
+|---|---|
+| 8 GB and less | the GGUF Q4_K_M model, with the swapping of the blocks (`blocks_to_swap`) and the tiling of the VAE |
+| 12–16 GB | the FP8 model, with the swapping of the blocks or the tiling of the VAE |
+| 24 GB and more | the FP16 model, without the tricks of the memory (the best quality and the best speed) |
+
+The configuration that is tested: **16 GB** (the NVIDIA GeForce RTX 5080 of
+the kit, the device `cuda:0` of the server), the DiT 7B in fp16 with
+`blocks_to_swap=36` (the blocks of the transformer are swapped to the CPU),
+the VAE with the tiling of the encode and the decode (the tile is 1024 with
+the overlap of 128), the server in `--lowvram` with `--reserve-vram 0.5`.
+
+The kit of the work has two cards: an RTX 5080 (16 GB) and an RTX 5090
+(32 GB), the driver 620.73.04, the PyTorch 2.15.0+cu132, the Python 3.14.4.
+
+### The software
+
+| the thing | the version |
+|---|---|
+| ComfyUI | 0.48.0 (the tested one; the pack asks for the latest) |
+| Python | 3.12+ (the tested one is 3.14.4) |
+| PyTorch | 2.0+ (the tested one is 2.15.0+cu132) |
+| the wrapper | Python 3.8+ and Pillow (the standard library does the HTTP) |
+| the pack of the nodes | the list is in `requirements-comfyui-nodes.txt` (`diffusers>=0.33.1`, `peft>=0.17.0`, `omegaconf>=2.3.0`, `rotary_embedding_torch>=0.5.3`, `einops`, `safetensors`, `numpy`, `tqdm`, `psutil`, `opencv-python`, `gguf`, `matplotlib`) |
+
+The attention of the transformer is `sdpa` in the workflow of this folder
+(the PyTorch SDPA), because it needs nothing that is not in the box; the pack
+knows also Flash Attention 2 and 3 and SageAttention 2 and 3 (they are
+faster, they need an extra library and a card that supports them).
+
+### The licences
+
+| what | the licence | the note |
+|---|---|---|
+| the wrapper `upscale_gfx.py` and this README | **GPL-3.0** | the licence of this repository, our own code |
+| the core of ComfyUI (the nodes LoadImage, SaveImage, JoinImageWithAlpha) | **GPL-3.0** | it is installed apart, it is not in this repository |
+| the pack numz/ComfyUI-SeedVR2_VideoUpscaler | **Apache-2.0** | it is installed apart, it is not in this repository |
+| the models of SeedVR2 (ByteDance Seed) | **Apache-2.0** | the model card of <https://huggingface.co/Comfy-Org/SeedVR2> and the README of the project: "SeedVR and SeedVR2 are licensed under the Apache 2.0" |
+
+Two notes about the licences of the weights: the headers of the
+`.safetensors` on the kit carry **no** licence field (there is no
+`__metadata__` in them), so the licence of the models comes from the model
+card and not from the file; and the pack of the nodes changed its licence from
+MIT to Apache-2.0 in the release 2.5.8, to be the same as the licence of the
+project of ByteDance Seed.
+
+The licence of the game itself is not here: this repository holds no file of
+the original game, and the pipeline of the upscale works over the PNGs that
+the pipeline of the port has made.
+
+## The workflow of this folder
+
+`seedvr2_upscale.json` is the workflow in the format of the API of ComfyUI
+(the format that the wrapper sends to the server).  The nodes of it:
+
+| the node | the id | what it does |
+|---|---|---|
+| `SeedVR2VideoUpscaler` | 10 | the upscale itself: it takes the picture (the image of the node 17), the model of the node 14 and the VAE of the node 13, and gives the picture back |
+| `SeedVR2LoadVAEModel` | 13 | loads `ema_vae_fp16.safetensors` on `cuda:0`, with the tiling of the encode and the decode |
+| `SeedVR2LoadDiTModel` | 14 | loads `seedvr2_ema_7b_fp16.safetensors` on `cuda:0`, with `blocks_to_swap=36` and the attention `sdpa` |
+| `SaveImage` | 15 | writes the result (the prefix of the name is set by the wrapper) |
+| `LoadImage` | 16 | reads the picture of the input of the server |
+| `JoinImageWithAlpha` | 17 | joins the picture with its alpha before the upscale (the alpha is the channel of the picture that is not a colour) |
+
+The fields of the node of the upscale that the wrapper changes:
+
+* `resolution` — the resolution of the **short side** of the output.  The
+  node keeps the proportion of the picture (the server says: *Target
+  resolution for the shortest edge … Even values required*, the range is
+  16…16384);
+* `max_resolution` — the limit of **any** side: the picture is scaled down
+  proportionally when it does not fit into the limit (the default is 0, that
+  is no limit);
+* `seed` — the seed of the noise (the wrapper leaves the seed of the
+  workflow alone unless it is given);
+* `color_correction` — `lab` (the transfer of the colour in the space of
+  LAB, so that the colours of the picture stay the colours of the original).
+
+## The rule of the size (measured)
+
+The rule of the operator is the width of the picture times the factor of the
+upscale: the width is asked for, and the picture of the scene (320×200)
+grows to 640×400, exactly twice as big.
+
+The node does not work with the width: `resolution` is the **short side** and
+`max_resolution` is the limit of every side.  So the wrapper has two modes:
+
+| the mode | the rule | the scene (320×200) | the monster (56×96) |
+|---|---|---|---|
+| `x` (the default) | the width × the factor is the resolution and the limit | 640×400 ✓ exactly ×2 | 64×112 — the picture is cut by the limit of the width |
+| `exact` | the short side × the factor is the resolution, the long side × the factor is the limit | 640×400 ✓ exactly ×2 | 112×192 ✓ exactly ×2 |
+
+The monsters of the game are taller than they are wide, so the mode `x` cuts
+them: the mode `exact` is the mode for the pictures of the monsters.
+
+## The alpha
+
+The workflow joins the picture with its alpha before the upscale, and the node
+gives the alpha back (the number of the channels of the output is the number
+of the channels of the input).  But **the alpha of the model is not the alpha
+of the picture**: the model makes transparent pixels of its own (a picture that
+was opaque in the whole came back with the alpha from 0 to 255 instead of 255,
+with holes in it).
+
+So the wrapper puts the alpha of the **original** back into the result: the
+alpha of the original is scaled up (LANCZOS) and put in the place of the alpha
+of the model.  The measured: the monster of 56×96 had 3 119 transparent pixels
+before the upscale and 4 719 after it, and the scene of 320×200 had 0 before
+and 0 after it (the scene has no alpha at all, and the mode `original` leaves
+the picture alone when there is no alpha).
+
+The modes of the alpha of the wrapper:
+
+| the mode | what it does |
+|---|---|
+| `original` (the default) | the alpha of the original is scaled up and put back into the result |
+| `model` | the alpha that the model gave is kept (the holes of the model stay) |
+| `none` | the picture is left without an alpha |
+
+## The wrapper
+
+    python3 AssetsImprovementPipelines/SeedVR2/upscale_gfx.py --path=game/graphics/png \
+        --upscale_factor=2 --output=game/graphics/png_x2
+
+The options:
+
+| the option | what it does |
+|---|---|
+| `--path` | the folder of the pictures (every PNG of it, in the order of the names) |
+| `--upscale_factor` | the factor of the upscale (the default is 2) |
+| `--output` | the folder of the output (the default: the path with the suffix `_x2`) |
+| `--server` | the server of ComfyUI (the default is `http://127.0.0.1:8188`) |
+| `--workflow` | the workflow of the upscale (the default: the file of this folder) |
+| `--resolution_mode` | `x` (the default) or `exact` — the rule of the resolution |
+| `--alpha` | `original` (the default), `model` or `none` |
+| `--seed` | the seed of the noise (the default: the seed of the workflow) |
+| `--limit` | the number of the pictures (0: all of them) |
+| `--timeout` | the seconds of one picture (the default is 1800) |
+| `--skip_existing` | the pictures that are in the output are not made again |
+| `--dry_run` | the plan is printed and nothing goes to the server |
+
+The wrapper talks to the server over the API of it: the upload of the picture
+(`/upload/image`), the queue of the workflow (`/prompt`), the history of the
+prompt (`/history/<id>`) and the download of the result (`/view`).  The
+workflow of the template is **not** changed: the nodes of the copy of it are
+the ones that are changed, so the file of the workflow stays as it is.
+
+## What was measured
+
+The live run on the kit of the work (the server of ComfyUI 0.48.0, the RTX
+5080): two pictures (the first frame of the monster `ORC.SHP` and the first
+frame of the scene of `BLINK.WSA`), **12–14 seconds for the two pictures**,
+0 errors, 0 problems.
+
+| the picture | before | after (the mode `x`) | after (the mode `exact`) |
+|---|---|---|---|
+| the monster `ORC.SHP` | 56×96 | 64×112 | 112×192 |
+| the scene `BLINK.WSA` | 320×200 | 640×400 | 640×400 |
+
+**The pack of the port has not been run through the upscale.**  The quality of
+the upscale of the monsters is under the verdict of the operator, and until
+the verdict is given the pack (18 198 pictures) is left alone.
+
+## The limits and the open questions
+
+* The pack of the nodes is not maintained any more (the last release is
+  2.5.24, December 2025).  The workflow of this folder needs it; the native
+  nodes of the core need a workflow of their own.
+* The alpha of the model is not the alpha of the picture, and the wrapper
+  works around it with the alpha of the original.  The mode `model` gives the
+  alpha of the model (with its holes) for the pictures that must have it.
+* The mode `x` (the rule of the operator) cuts the pictures that are taller
+  than they are wide — the monsters of the game are such pictures.  The mode
+  `exact` grows them in every direction.
+* The quality of the upscale is the verdict of the operator: the picture of
+  the 1994 art is the picture of the game, and a neural network makes it
+  another picture.  The gate of the work does not measure the quality of the
+  upscale, it measures the port.

@@ -5,8 +5,13 @@ The tool sends every picture of a folder to the server of ComfyUI with the
 workflow of the upscale of SeedVR2, takes the picture back and writes it into
 the folder of the output:
 
-    python3 tools/graphics/upscale_gfx.py --path=game/graphics/png \\
-        --upscale_factor=2 --output=game/graphics/png_x2
+    python3 AssetsImprovementPipelines/SeedVR2/upscale_gfx.py \\
+    --path=game/graphics/png --upscale_factor=2 \\
+    --output=game/graphics/png_x2
+
+The README of the folder (AssetsImprovementPipelines/SeedVR2/README.md) holds
+the whole list of what the pipeline needs: the server of ComfyUI, the
+nodes, the models, the licences and the hardware.
 
 The rule of the size: the width of the picture times the factor of the
 upscale is the resolution of the workflow (the fields resolution and
