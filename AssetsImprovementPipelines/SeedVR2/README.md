@@ -285,6 +285,7 @@ The options:
 | `--workflow` | the workflow of the upscale (the default: the file of this folder) |
 | `--resolution_mode` | `exact` (the default): the factor in every direction; `x`: the width × the factor is the resolution and the limit (the tall pictures are squeezed by it) |
 | `--alpha` | `original` (the default), `model` or `none` |
+| `--palette` | `none` (the default) or `original`: the result is put back into the colours of the original picture (the sprites of the game are 16 colours) |
 | `--pre_scale` | the factor of the **math** scale of the picture before the model sees it (1: no scale) |
 | `--pre_resample` | the filter of the math scale: `bilinear` (the default, the lerp), `bicubic`, `lanczos`, `nearest` |
 | `--seed` | the seed of the noise (the default: the seed of the workflow) |
@@ -298,6 +299,27 @@ The wrapper talks to the server over the API of it: the upload of the picture
 prompt (`/history/<id>`) and the download of the result (`/view`).  The
 workflow of the template is **not** changed: the nodes of the copy of it are
 the ones that are changed, so the file of the workflow stays as it is.
+
+## The palette of the original
+
+The sprites of the game are 16 colours (the VGA palette of 1994), and the
+model makes thousands of them: the orc of 56x96 has 16 colours before the
+upscale and 6679 after it.  The option `--palette=original` puts the result
+back into the colours of the original picture (the nearest colour of the
+palette, without dithering, the alpha of the picture is not touched), so the
+art of the game stays the art of the game even after the model has worked on
+it.
+
+The measured on the orc (the drift is the mean distance of the pixels of the
+picture to the nearest colour of the palette of the original, at the size of
+the frame):
+
+| the variant | the colours | the drift | the pixels far from the palette |
+|---|---|---|---|
+| the original 56x96 | 16 | 0.00 | 0 of 5376 |
+| the nearest x2 (no model) | 16 | 0.00 | 0 of 5376 |
+| the model x2 | 6679 | 9.93 | 1829 of 5376 |
+| the model x2 + the palette of the original | 16 | **0.00** | **0 of 5376** |
 
 ## What was measured
 

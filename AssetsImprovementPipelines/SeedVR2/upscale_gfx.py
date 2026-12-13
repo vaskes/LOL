@@ -222,6 +222,29 @@ def put_alpha(original, result, mode):
     return out
 
 
+def put_palette(original, result, mode):
+    """The result is put back into the palette of the original picture.  The
+    sprites of the game are 16 colours (the VGA palette of 1994), and the
+    model makes thousands of them, so the picture of the model is reduced back
+    to the colours of the original: the art stays the art of the game.  The
+    alpha of the picture is not touched.
+    """
+    if mode == "none":
+        return result
+    with Image.open(original) as source:
+        colors = source.convert("RGB").getcolors(maxcolors=256)
+        if not colors:
+            return result
+        palette = source.convert("RGB").quantize(colors=min(256, len(colors)))
+    out = result.convert("RGB").quantize(palette=palette,
+                                          dither=Image.Dither.NONE).convert("RGBA")
+    alpha = result.getchannel("A")
+    if alpha.size != out.size:
+        alpha = alpha.resize(out.size, Image.LANCZOS)
+    out.putalpha(alpha)
+    return out
+
+
 def pictures_of(path):
     """Every picture of the folder, in the order of the names."""
     out = []
@@ -256,6 +279,8 @@ def main():
                         help="the rule of the size: exact (the default, the factor in every direction) or x (the width times the factor is the resolution and the limit)")
     parser.add_argument("--alpha", choices=("original", "model", "none"), default="original",
                         help="the alpha of the picture: the alpha of the original that is scaled up (the default), the alpha of the model, or none")
+    parser.add_argument("--palette", choices=("none", "original"), default="none",
+                        help="the palette of the result: the colours of the original picture (the sprites of the game are 16 colours) or none")
     parser.add_argument("--pre_scale", type=float, default=1.0,
                         help="the factor of the math scale of the picture BEFORE the model sees it (1: no scale; the model works better with a picture that is not too small)")
     parser.add_argument("--pre_resample", choices=tuple(RESAMPLES), default="bilinear",
@@ -377,6 +402,7 @@ def main():
             result = Image.open(io.BytesIO(data))
             result.load()
             result = put_alpha(path, result, args.alpha)
+            result = put_palette(path, result, args.palette)
             result.save(target)
             done += 1
             print("  %s: %dx%d -> %dx%d %s"
