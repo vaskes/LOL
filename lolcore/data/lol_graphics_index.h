@@ -58,6 +58,22 @@ const uint16 kShapeHeadSize = 32;
  */
 void writeShapeHead(uint8 *head, const ShapeEntry &entry);
 
+/** The whole sprites of a monster: the picture of every subclass of the
+ *  monster (the monster and its equipment) and every bank of the palette of
+ *  the monster.  The pictures are in the pack of the PNGs.
+ *
+ *  The engine of 1994 drew the monster and then the equipment of every
+ *  slot of it over the monster.  The pack holds the picture of the whole
+ *  sprite, and the keys of the equipment are here: the key of a subclass
+ *  is the list of the groups of the equipment, in the order they are drawn
+ *  over the monster. */
+struct MonsterEntry {
+	uint8 groups = 0;
+	uint8 poses = 0;
+	uint8 banks = 0;
+	std::vector<std::vector<uint8> > sequences;
+};
+
 /** The table of the frames of an animation. */
 struct AnimationEntry {
 	uint32 frames = 0;
@@ -128,6 +144,10 @@ public:
 	const AnimationEntry *animation(const std::string &member,
 	                                const std::string &pak = "") const;
 
+	/** The whole sprites of a monster, null when the member is not a
+	 *  monster. */
+	const MonsterEntry *monster(const std::string &member) const;
+
 	/** The palette of a member that carries one, in the bytes of the file of
 	 *  the original game.  Null when the member carries no palette. */
 	const std::vector<uint8_t> *palette(const std::string &member,
@@ -145,6 +165,7 @@ private:
 	bool _loaded = false;
 	std::map<std::string, std::vector<ShapeEntry> > _shapes;
 	std::map<std::string, AnimationEntry> _animations;
+	std::map<std::string, MonsterEntry> _monsters;
 	std::map<std::string, std::vector<uint8_t> > _palettes;
 	std::map<std::string, SceneEntry> _scenes;
 };

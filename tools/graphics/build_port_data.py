@@ -42,7 +42,8 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
-from build_pack_colours import decode_bitmap, picture_box  # noqa: E402
+from build_pack_colours import decode_bitmap, picture_box, read_monsters  # noqa: E402
+from monster_sprites import monster_frames  # noqa: E402
 from pak_indexer import build_index, merge_layer, ordered_paks  # noqa: E402
 from tim_blocks import load_blocks  # noqa: E402
 from shp_renderer import parse_shp, strip_cps_container  # noqa: E402
@@ -143,6 +144,8 @@ def main(argv=None):
     parser.add_argument("--tim", default="port/data/tim.json",
                         help="the file of the data of the cinematics")
     parser.add_argument("--out", required=True, help="the file of the data of the port")
+    parser.add_argument("--monsters", default="docs/port/census/monsters.tsv",
+                        help="the table of the monsters of the game")
     parser.add_argument("--scenes", default=None,
                         help="the table of the scenes: the animations that "
                              "the scripts of the game play over a background")
@@ -157,7 +160,13 @@ def main(argv=None):
     shapes = {}
     animations = {}
     palettes = {}
+    monsters = {}
     errors = []
+
+    # The members that are the monsters of the game: the scripts of the
+    # game load them with loadMonsterShapes, and the index holds the whole
+    # sprite of every subclass of them.
+    monster_members = read_monsters(args.monsters)
 
     # The members of the corpus: a member that is in two containers is
     # read by the engine from the container that is open, so the index
@@ -218,6 +227,27 @@ def main(argv=None):
                     continue
                 for key in keys:
                     shapes[key] = table
+
+                # The whole sprites of the monster: the picture of every
+                # subclass of the monster (the monster and the equipment of
+                # its slots) and every bank of the palette of the monster.
+                # The keys of the equipment are here: the key of a subclass
+                # is the list of the groups of the equipment, in the order
+                # they are drawn over the monster.
+                #
+                # Only the members that the scripts of the game load with
+                # loadMonsterShapes are monsters: a member of a scene holds
+                # many shapes as well, and the number of the keys of the
+                # equipment of such a member is out of measure.
+                if name in monster_members:
+                    whole, info = monster_frames(raw)
+                    if info is not None and number == 0:
+                        monsters[name] = {
+                            "groups": info["groups"],
+                            "poses": info["poses"],
+                            "banks": info["banks"],
+                            "sequences": info["sequences"],
+                        }
             else:
                 table = animation_of(raw)
                 if table is None:
@@ -329,7 +359,7 @@ def main(argv=None):
                 }
 
     document = {"version": 1, "shapes": shapes, "animations": animations,
-                "palettes": palettes, "scenes": scenes}
+                "palettes": palettes, "scenes": scenes, "monsters": monsters}
 
     directory = os.path.dirname(os.path.abspath(args.out))
     if directory and not os.path.isdir(directory):
@@ -342,6 +372,8 @@ def main(argv=None):
     print("the animations: %d members, %d frames" %
           (len(animations), sum(v["frames"] for v in animations.values())))
     print("the palettes of the members: %d" % len(palettes))
+    print("the whole sprites of the monsters: %d members, %d subclasses" %
+          (len(monsters), sum(len(m["sequences"]) for m in monsters.values())))
     print("the composites of the scenes: %d" % len(scenes))
     print("the members that are not read: %d %s" % (len(errors), sorted(errors)[:8]))
     print("the members that the original delivery did not have: %d %s" %

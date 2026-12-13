@@ -99,6 +99,7 @@ GraphicsIndex &GraphicsIndex::instance() {
 bool GraphicsIndex::load(const std::string &root, std::string *error) {
 	_shapes.clear();
 	_animations.clear();
+	_monsters.clear();
 	_palettes.clear();
 	_scenes.clear();
 	_loaded = false;
@@ -171,6 +172,33 @@ bool GraphicsIndex::load(const std::string &root, std::string *error) {
 		}
 	}
 
+	const JSONValue *monsters = document->member("monsters");
+	if (monsters && monsters->isObject()) {
+		for (const auto &entry : monsters->members()) {
+			if (!entry.second || !entry.second->isObject())
+				continue;
+
+			MonsterEntry monster;
+			monster.groups = (uint8)number(entry.second->member("groups"));
+			monster.poses = (uint8)number(entry.second->member("poses"));
+			monster.banks = (uint8)number(entry.second->member("banks"));
+			const JSONValue *sequences = entry.second->member("sequences");
+			if (sequences && sequences->isArray()) {
+				for (const auto &item : sequences->items()) {
+					if (!item || !item->isArray())
+						continue;
+
+					std::vector<uint8> key;
+					for (const auto &group : item->items())
+						key.push_back((uint8)number(group.get()));
+					monster.sequences.push_back(key);
+				}
+			}
+			if (!monster.sequences.empty())
+				_monsters[memberName(entry.first)] = monster;
+		}
+	}
+
 	const JSONValue *palettes = document->member("palettes");
 	if (palettes && palettes->isObject()) {
 		for (const auto &entry : palettes->members()) {
@@ -211,7 +239,8 @@ bool GraphicsIndex::load(const std::string &root, std::string *error) {
 	if (error)
 		*error = "the index of the graphics: " + std::to_string(_shapes.size()) +
 		         " members of shapes, " + std::to_string(_animations.size()) +
-		         " animations, " + std::to_string(_palettes.size()) + " palettes";
+		         " animations, " + std::to_string(_monsters.size()) + " monsters, " +
+		         std::to_string(_palettes.size()) + " palettes";
 	return true;
 }
 
@@ -249,6 +278,13 @@ const AnimationEntry *GraphicsIndex::animation(const std::string &member,
 	std::map<std::string, AnimationEntry>::const_iterator it =
 		_animations.find(name);
 	if (it == _animations.end())
+		return nullptr;
+	return &it->second;
+}
+
+const MonsterEntry *GraphicsIndex::monster(const std::string &member) const {
+	std::map<std::string, MonsterEntry>::const_iterator it = _monsters.find(memberName(member));
+	if (it == _monsters.end())
 		return nullptr;
 	return &it->second;
 }

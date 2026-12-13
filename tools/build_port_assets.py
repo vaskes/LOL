@@ -113,11 +113,23 @@ STEPS = [
                  "--summary", "{census}/scenes/backgrounds.json"],
     },
     {
+        # The table of the monsters: the members that the scripts of the
+        # game load with loadMonsterShapes, and the shape of every one of
+        # them.  The index of the graphics holds the whole sprite of every
+        # subclass of a monster (the wave W42.18).
+        "name": "the table of the monsters (W42.18)",
+        "tool": "tools/graphics/monster_sprites.py",
+        "args": ["--pak-dir", "{iso}", "--extra-pak-dir", "{extra}",
+                 "--asm", "{census}/asm",
+                 "--out", "{census}/monsters.tsv", "--census"],
+    },
+    {
         "name": "the index of the graphics (W9)",
         "tool": "tools/graphics/build_port_data.py",
         "args": ["--pak-dir", "{iso}", "--layer-dir", "{layer}",
                  "--tim", "{data}/tim.json",
                  "--scenes", "{census}/scenes/backgrounds.tsv",
+                 "--monsters", "{census}/monsters.tsv",
                  "--out", "{data}/graphics-index.json"],
         "assets": ["{data}/graphics-index.json"],
     },

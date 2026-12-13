@@ -272,7 +272,6 @@ LoLEngine::LoLEngine(lol::Host *host, const GameFlags &flags) : KyraRpgEngine(ho
 	memset(_healShapeFrameNumbers, 0, sizeof(_healShapeFrameNumbers));
 	_sceneItemOffs = _monsterShiftOffs = nullptr;
 	_flyingItemShapes = nullptr;
-	_monsterDecorationShapes = nullptr;
 	_monsterModifiers1 = _monsterModifiers2 = _monsterModifiers3 = _monsterModifiers4 = _monsterScaleWH = _autoMapStrings = nullptr;
 	_fireBallCoords = nullptr;
 	_subMenuIndex = _numFireballShapes = _numHealShapes = _numHealiShapes = 0;
@@ -428,7 +427,7 @@ LoLEngine::~LoLEngine() {
 		delete[] _healiShapes;
 	}
 
-	if (_monsterDecorationShapes) {
+	if (_monsterShapes) {
 		for (int i = 0; i < 3; i++)
 			releaseMonsterShapes(i);
 
@@ -436,8 +435,6 @@ LoLEngine::~LoLEngine() {
 		_monsterShapes = 0;
 		delete[] _monsterPalettes;
 		_monsterPalettes = 0;
-		delete[] _monsterDecorationShapes;
-		_monsterDecorationShapes = 0;
 	}
 
 	// The resources of the game are made when the game is set up: a run
@@ -908,7 +905,6 @@ lol::Error LoLEngine::init() {
 
 	_monsterShapes = new uint8*[48]();
 	_monsterPalettes = new uint8*[48]();
-	_monsterDecorationShapes = new uint8*[576]();
 	memset(&_scriptData, 0, sizeof(EMCData));
 
 	_activeMagicMenu = -1;

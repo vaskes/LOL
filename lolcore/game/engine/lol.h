@@ -1341,6 +1341,7 @@ private:
 	void calcSpriteRelPosition(uint16 x1, uint16 y1, int &x2, int &y2, uint16 direction);
 	void drawDoor(uint8 *shape, uint8 *doorPalette, int index, int unk2, int w, int h, int flags);
 	void drawDoorOrMonsterEquipment(uint8 *shape, uint8 *objectPalette, int x, int y, int flags, const uint8 *brightnessOverlay);
+	uint8 *wholeMonsterSprite(LoLMonster *monster, int pose);
 	uint8 *drawItemOrMonster(uint8 *shape, uint8 *monsterPalette, int x, int y, int fineX, int fineY, int flags, int tblValue, bool vflip, int page = -1, bool clickMap = false);
 	int calcDrawingLayerParameters(int srcX, int srcY, int &x2, int &y2, uint16 &w, uint16 &h, uint8 *shape, int vflip);
 
@@ -1359,7 +1360,13 @@ private:
 
 	LoLMonster *_monsters;
 	LoLMonsterProperty *_monsterProperties;
-	uint8 **_monsterDecorationShapes;
+	// The whole sprites of the monsters: the picture of every subclass of
+	// the monster (the monster and its equipment) and every bank of the
+	// palette of the monster.  The engine of 1994 drew the monster and the
+	// equipment of every slot of it over the monster; the pack of the PNGs
+	// holds the picture of the whole sprite, and the runtime draws it.
+	std::vector<uint8 *> _monsterSprites[3];
+	lol::String _monsterMembers[3];
 	uint8 _monsterAnimType[3];
 	uint16 _monsterCurBlock;
 	int _objectLastDirection;

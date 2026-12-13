@@ -36,8 +36,11 @@
 
 #ifdef ENABLE_LOL
 
+#include "data/lol_graphics_index.h"
 #include "game/engine/lol.h"
 #include "game/graphics/screen_lol.h"
+
+#include <vector>
 
 namespace Kyra {
 
@@ -71,15 +74,29 @@ void LoLEngine::loadMonsterShapes(const char *file, int monsterIndex, int animTy
 		memset(_monsterPalettes[pos + i], 0, size);
 	}
 
-	for (int i = 0; i < 4; i++) {
-		for (int ii = 0; ii < 16; ii++) {
-			uint8 **of = &_monsterDecorationShapes[monsterIndex * 192 + i * 48 + ii * 3];
-			int s = (i << 4) + ii + 17;
-			of[0] = _screen->makeShapeCopy(p, s);
-			of[1] = _screen->makeShapeCopy(p, s + 1);
-			of[2] = _screen->makeShapeCopy(p, s + 2);
+	// The whole sprites of the monster: the picture of every subclass of
+	// the monster (the monster and the equipment of its slots) and every
+	// bank of the palette of the monster.  The engine of 1994 drew the
+	// monster and then the equipment of every slot over it; the pack of the
+	// PNGs holds the picture of the whole sprite, and the runtime draws it.
+	const lol::MonsterEntry *monster = lol::GraphicsIndex::instance().monster(file);
+	const std::vector<lol::ShapeEntry> *table = lol::GraphicsIndex::instance().shapes(file);
+	if (monster && table && table->size() >= (size_t)monster->poses) {
+		for (size_t seq = 0; seq < monster->sequences.size(); seq++) {
+			for (int bank = 0; bank < monster->banks; bank++) {
+				for (int pose = 0; pose < monster->poses; pose++) {
+					uint8 *head = new uint8[lol::kShapeHeadSize];
+					lol::writeShapeHead(head, (*table)[pose]);
+					const uint32 frame =
+						(uint32)((seq * monster->banks + bank) * monster->poses + pose);
+					_screen->noteShapeOrigin(head, file, (int)frame);
+					_monsterSprites[monsterIndex].push_back(head);
+				}
+			}
 		}
+		_monsterMembers[monsterIndex] = file;
 	}
+
 	_monsterAnimType[monsterIndex] = animType & 0xFF;
 
 	uint8 *palShape = _screen->makeShapeCopy(p, 16);
@@ -151,13 +168,12 @@ void LoLEngine::releaseMonsterShapes(int monsterIndex) {
 		}
 	}
 
-	for (int i = 0; i < 192; i++) {
-		int pos = (monsterIndex * 192) + i;
-		if (_monsterDecorationShapes[pos]) {
-			delete[] _monsterDecorationShapes[pos];
-			_monsterDecorationShapes[pos] = 0;
-		}
-	}
+	// The whole sprites of the monster: the heads of the shapes of the
+	// pack of the PNGs.
+	for (size_t i = 0; i < _monsterSprites[monsterIndex].size(); i++)
+		delete[] _monsterSprites[monsterIndex][i];
+	_monsterSprites[monsterIndex].clear();
+	_monsterMembers[monsterIndex] = "";
 }
 
 int LoLEngine::deleteMonstersFromBlock(int block) {
@@ -624,19 +640,16 @@ void LoLEngine::drawMonster(uint16 id) {
 			flg |= 0x20;
 
 		uint8 *monsterPalette = d ? _monsterPalettes[(m->properties->shapeIndex << 4) + (curFrm & 0x0F)] + (shp[10] * (d - 1)) : 0;
+
+		// The whole sprite of the subclass of the monster: the monster
+		// with the equipment of its slots, in the bank of its palette.
+		// The engine of 1994 drew the monster and then the equipment of
+		// every slot over it.
+		uint8 *sprite = wholeMonsterSprite(m, curFrm);
+		if (sprite)
+			shp = sprite;
+
 		uint8 *brightnessOverlay = drawItemOrMonster(shp, monsterPalette, m->x + _monsterShiftOffs[m->shiftStep << 1], m->y + _monsterShiftOffs[(m->shiftStep << 1) + 1], 0, 0, flg | 1, -1, flip);
-
-		for (int i = 0; i < 4; i++) {
-			int v = m->equipmentShapes[i] - 1;
-			if (v == -1)
-				break;
-
-			uint8 *shp2 = _monsterDecorationShapes[m->properties->shapeIndex * 192 + v * 48 + curFrm * 3];
-			if (!shp2)
-				continue;
-
-			drawDoorOrMonsterEquipment(shp2, 0, _shpDmX, _shpDmY, flg | 1, brightnessOverlay);
-		}
 	}
 
 	if (!m->damageReceived)
@@ -680,6 +693,82 @@ void LoLEngine::drawMonster(uint16 id) {
 	_screen->drawShape(_sceneDrawPage1, shp, _shpDmX + dW, _shpDmY + dH, 13, 0x124, tbl, bloodType ? 1 : 0, sW, sH);
 
 	delete[] tbl;
+}
+
+uint8 *LoLEngine::wholeMonsterSprite(LoLMonster *m, int pose) {
+	// The whole sprite of the subclass of the monster: the picture of the
+	// monster with the equipment of its slots, in the bank of the palette
+	// of the monster.  The pack of the PNGs holds the picture of every
+	// subclass of the monster (the keys of the equipment are in the index
+	// of the graphics).
+	const int slot = m->properties->shapeIndex;
+	if (slot < 0 || slot > 2)
+		return 0;
+
+	const lol::MonsterEntry *monster =
+		lol::GraphicsIndex::instance().monster(std::string(_monsterMembers[slot].c_str()));
+	if (!monster)
+		return 0;
+
+	// The groups of the equipment of the monster, in the order they are
+	// drawn over it: the order of their last draw.  The engine draws the
+	// equipment of the slots in the order of the slots, and the equipment
+	// of a group that is in two slots is drawn twice: the second draw is
+	// the one that is seen.
+	uint8 key[4];
+	int len = 0;
+	for (int i = 0; i < 4; i++) {
+		const int group = m->equipmentShapes[i] - 1;
+		if (group < 0)
+			break;
+
+		int at = -1;
+		for (int j = 0; j < len; j++)
+			if (key[j] == group) {
+				at = j;
+				break;
+			}
+
+		if (at >= 0) {
+			for (int j = at; j < len - 1; j++)
+				key[j] = key[j + 1];
+			len--;
+		}
+		key[len++] = (uint8)group;
+	}
+
+	// The key of the picture: the list of the groups in the order of their
+	// last draw.
+	int seq = -1;
+	for (size_t s = 0; s < monster->sequences.size(); s++) {
+		const std::vector<uint8> &sequence = monster->sequences[s];
+		if (sequence.size() != (size_t)len)
+			continue;
+
+		bool same = true;
+		for (int j = 0; j < len; j++)
+			if (sequence[j] != key[j] + 1) {
+				same = false;
+				break;
+			}
+
+		if (same) {
+			seq = (int)s;
+			break;
+		}
+	}
+	if (seq < 0)
+		return 0;
+
+	if (pose < 0 || pose >= monster->poses)
+		return 0;
+
+	const int bank = m->flags & 7;
+	const size_t at = (size_t)((seq * monster->banks + bank) * monster->poses + pose);
+	if (at >= _monsterSprites[slot].size())
+		return 0;
+
+	return _monsterSprites[slot][at];
 }
 
 int LoLEngine::getMonsterCurFrame(LoLMonster *m, uint16 dirFlags) {
