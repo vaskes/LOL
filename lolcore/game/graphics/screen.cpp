@@ -4379,6 +4379,18 @@ void Screen::drawShape(uint8 pageNum, const uint8 *shapeData, int x, int y, int 
 	if (packDrawn)
 		return;
 
+	// The shape of the port holds no pixels: the geometry of the shape is
+	// in the data of the port, and the pixels of the figure are in the
+	// pack of the PNGs.  The pack did not serve this figure, and the draw
+	// of 1994 would read the pixels of the shape - and they are not there:
+	// the read runs off the end of the frame of the animation, and the
+	// game dies of it.  The measure: the shape of the palette of the
+	// monster, the frame 16 of the member: the pack holds the sprite of
+	// the monster under that number, and the shape of the palette is not
+	// its picture.  The figure is not drawn at all.
+	if (_trueColour && frameSize == 0)
+		return;
+
 	// The figure is not in the pack: the page of the indices is written
 	// the way the game of 1994 writes it, and the mask of the true colour
 	// path says that the page is seen there.
