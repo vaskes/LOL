@@ -800,8 +800,18 @@ def main(argv=None):
         "RICHARD3.WSA": "own.RICH1.WSA.pal",
     }
     for _member, _key in PALETTE_CORRECTIONS.items():
-        _pal = palette_of_key(_key)
+        # The key can be a key the census builds itself: the synthetic
+        # scn.GENERAL of the rule R8 (the palette of the screen of the
+        # general layer) is not a file of the game, so palette_of_key cannot
+        # resolve it and the correction was dropped silently (the door of
+        # the credits of the finale stayed on the fallback pub568 and came
+        # out grey).  The keys the census has built come first.
+        _pal = keys.get(_key)
         if _pal is None:
+            _pal = palette_of_key(_key)
+        if _pal is None:
+            print("the correction of the operator does not resolve: %s -> %s"
+                  % (_member, _key), file=sys.stderr)
             continue
         keys[_key] = _pal
         palette_of[_member] = _key
