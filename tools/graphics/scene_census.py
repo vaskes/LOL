@@ -750,7 +750,23 @@ def main(argv=None):
         # the gladstone keep: the palette DRVICTOR carries (scn.GERIM.CPS)
         "DRGEREM.WSA": "scn.GERIM.CPS",
         "DRNATHAN.WSA": "scn.GERIM.CPS",
-        "PORTCLLS.WSA": "scn.CAVE1",
+        # the portcullis of the level 1: the level 1 takes the scenery of the
+        # keep (LEVEL1.INI names KEEP), so the picture of the portcullis is
+        # drawn over the palette of the keep, and not over the palette of the
+        # caves of the level 5 (CAVE1) that the operator called wrong (the
+        # review of 2026-12-13).
+        "PORTCLLS.WSA": "scn.KEEP",
+        # The wraith of the tower carries a palette of its own: the engine of
+        # 1994 gives a monster the picture of the palette that is the shape 16
+        # of the file of the monster (upstream engine/sprites_lol.cpp:
+        # loadMonsterShapes), and the wraith carries it (3x14: the column 0 is
+        # the colour of the level, the column 1 is the colour of the monster),
+        # so the picture of the wraith is drawn with that palette and not with
+        # the palette of the level (the apparition and the guard of the tower
+        # carry no such picture, so they keep the colours of the level).
+        # The census has no rule for that remap yet, so the wraith keeps the
+        # palette of the level (scn.TOWER1) and the member is still to be
+        # corrected (the review of the operator of 2026-12-13).
         "DOOR.SHP": "scn.GENERAL",
         # the pumps of the level 12 (Urbish): the palette of the screen of the
         # level, not the palette of the picture of the background -- the game
@@ -782,18 +798,43 @@ def main(argv=None):
         # palette renders the portrait clean -- the warm skin, the hair, the
         # mustache and the studded strap all read.
         "BIGVIC.WSA": "scn.DARKCOM.CPS",
-        # the faces of the heroes of the screen of the choice: the screen is
-        # one screen, and the census measured its palette when it drew
-        # FACE05 (the operator: the palette of FACE05 is right)
-        "FACE01.SHP": "pub652",
-        "FACE05.SHP": "pub652",
-        "FACE02.SHP": "pub652",
-        "FACE03.SHP": "pub652",
-        "FACE04.SHP": "pub652",
-        "FACE06.SHP": "pub652",
-        "FACE07.SHP": "pub652",
-        "FACE08.SHP": "pub652",
-        "FACE09.SHP": "pub652",
+        # The faces of the heroes of the screen of the choice.  The
+        # portraits are cut out of the picture of that screen: the search of
+        # the indices of the pixels of a face in the pictures of the game
+        # (the indices of the shape against the indices of the picture)
+        # finds FACE01, FACE05, FACE08 and FACE09 in CHAR.CPS (at 154,127 /
+        # 271,127 / 212,127 / 96,127), and not one of the nine faces is in a
+        # picture with another palette.  The palette of the screen of the
+        # choice is the palette of the picture CHAR.CPS (the key
+        # scn.CHAR.CPS of the census).
+        # The key pub652 that the census measured when it drew FACE05 is the
+        # palette of that screen in a moment of a fade (every colour of
+        # pub652 is the colour of scn.CHAR.CPS darkened), so the faces came
+        # out dark (the review of the operator of 2026-12-13).
+        "FACE01.SHP": "scn.CHAR.CPS",
+        "FACE05.SHP": "scn.CHAR.CPS",
+        "FACE02.SHP": "scn.CHAR.CPS",
+        "FACE03.SHP": "scn.CHAR.CPS",
+        "FACE04.SHP": "scn.CHAR.CPS",
+        "FACE06.SHP": "scn.CHAR.CPS",
+        "FACE07.SHP": "scn.CHAR.CPS",
+        "FACE08.SHP": "scn.CHAR.CPS",
+        "FACE09.SHP": "scn.CHAR.CPS",
+        # The auto button of the pedestal (the arrow of the compass): the
+        # tips of the arrow are drawn with the slots 192..195 of the palette
+        # of the screen, and the general layer keeps those slots in reserve
+        # (they are magenta in the palette of the picture of the interface),
+        # so the button came out with magenta pixels.  The picture of the
+        # pedestal is CHAR.CPS, and its slots 192..195 hold the colours of
+        # the arrow (the review of the operator of 2026-12-13).
+        "AUTOBUT.SHP": "scn.CHAR.CPS",
+        # The flag of the intro (ENG/INTRO6.PAK) is drawn six times and the
+        # census of the draws measured twenty palettes of the screen for it:
+        # the first one is the palette of the fade in (almost black), and the
+        # census took it.  The palette that the pack of the operator holds is
+        # pub454, and a build from the tree must not change an accepted
+        # member (the review of the operator of 2026-12-13).
+        "SITEFLAG.WSA": "pub454",
         # exactly the palette RICH1 carries (the operator, 2026-12-12): RICH1
         # is in ENG/INTRO5.PAK with the flag 0x01, RICHARD1/3 carry none
         "RICHARD1.WSA": "own.RICH1.WSA.pal",
