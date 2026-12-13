@@ -7,6 +7,14 @@ and every member is a subdirectory with the frames of the animation: every
 PNG of the member and of its subfolders, in the natural order of the names.
 A member with one file is a sequence of one file.
 
+The folders of the upscales are next to the pack: the folder of the pack is
+the base (the pictures of the game as they are) and every folder
+<name>_x<N> next to it is the pictures of the factor N (the upscale of the
+model: the folder png_x2 is the pack in the factor 2, png_x4 in the factor 4
+and so on).  The viewer shows a tab for every folder it finds, and the tab
+switches the active folder: the list and the pictures come from the folder
+of the tab.
+
 The index is not built once: every request of the list checks the signature
 of the tree (the names, the sizes and the times of the files) and rebuilds
 the index when the pack has changed.
@@ -26,6 +34,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import unquote, urlparse, quote, parse_qs
 
 FRAME_RE = re.compile(r"^frame_([0-9]+)[.]png$")
+VARIANT_RE = re.compile(r"^(?P<base>.+)_x(?P<factor>[0-9]+)$")
 PNG_SIG = bytes([137, 80, 78, 71, 13, 10, 26, 10])
 NULL = bytes([0])
 
@@ -46,7 +55,7 @@ def png_size(path):
 def natural_key(name):
     """The order of the names: the numbers inside a name are numbers."""
     key = []
-    for part in re.split("([0-9]+)", name):
+    for part in re.split(r"([0-9]+)", name):
         if part.isdigit():
             key.append((0, int(part), ""))
         else:
@@ -74,8 +83,48 @@ def tree_stamp(root):
                     h.update(("F" + e.name + "|" + str(st.st_size) + "|" + str(st.st_mtime_ns)).encode("utf-8", "replace"))
             except OSError:
                 continue
-            h.update(NULL)
+        h.update(NULL)
     return h.hexdigest()
+
+
+def count_pictures(root):
+    """The number of the PNGs of a tree: the walk without the stat of the
+    files is enough for the counter of the tab."""
+    total = 0
+    for base, dirs, names in os.walk(root):
+        for name in names:
+            if name.lower().endswith(".png"):
+                total += 1
+    return total
+
+
+def detect_variants(root):
+    """The folders of the pack: the pack itself and the folders of the
+    upscales that are next to it (the name of the folder is the name of the
+    pack and the factor: png_x2, png_x4, png_x8).
+
+    The folders that are not there yet are not in the list: the viewer shows
+    a tab when the folder of the upscale appears.
+    """
+    parent = os.path.dirname(root)
+    base = os.path.basename(root)
+    variants = [{"id": "original", "label": "оригинал", "factor": 1, "root": root}]
+    try:
+        names = sorted(os.listdir(parent))
+    except OSError:
+        names = []
+    found = []
+    for name in names:
+        match = VARIANT_RE.match(name)
+        if not match or match.group("base") != base:
+            continue
+        path = os.path.join(parent, name)
+        if os.path.isdir(path):
+            found.append((int(match.group("factor")), path))
+    for factor, path in sorted(found):
+        variants.append({"id": "x%d" % factor, "label": "x%d" % factor,
+                         "factor": factor, "root": path})
+    return variants
 
 
 def member_files(path):
@@ -103,7 +152,7 @@ def member_files(path):
     return ordered, dirs
 
 
-def build_index(group, folder):
+def build_index(variant, group, folder):
     """The list of the members of a group with the frames of every member."""
     members = []
     for name in sorted(os.listdir(folder)):
@@ -145,7 +194,9 @@ def build_index(group, folder):
         for d, f in ordered:
             rel = d + "/" + f if d else f
             parts = [quote(x, safe="") for x in rel.split("/")]
-            frames.append("/f/" + quote(group, safe="") + "/" + quote(name, safe="") + "/" + "/".join(parts))
+            frames.append("/f/" + quote(variant, safe="") + "/" +
+                          quote(group, safe="") + "/" + quote(name, safe="") +
+                          "/" + "/".join(parts))
             frame_dirs.append(d)
         members.append({
             "name": name,
@@ -176,14 +227,14 @@ MISSING_PAGE = """<!doctype html><meta charset="utf-8">
 """
 
 
-def build_groups(root):
+def build_groups(variant, root):
     """The groups of the pack with the members of every group."""
     groups = []
     for g in sorted(os.listdir(root)):
         gp = os.path.join(root, g)
         if not os.path.isdir(gp):
             continue
-        members = build_index(g, gp)
+        members = build_index(variant, g, gp)
         if not members:
             continue
         groups.append({"name": g, "members": members})
@@ -191,31 +242,50 @@ def build_groups(root):
 
 
 class Index:
-    """The index of the pack: it is rebuilt when the pack has changed."""
+    """The index of the pack: it is rebuilt when the pack has changed.
+
+    Every folder of the pack (the pack itself and the folders of the
+    upscales) has its own index: the tab of the folder shows its list.
+    """
 
     def __init__(self, root):
         self.root = root
-        self.stamp = None
-        self.groups = []
+        self.variants = detect_variants(root)
+        self.states = {}
         self.built_at = 0.0
         self.build_time = 0.0
 
-    def refresh(self, force=False):
-        if not os.path.isdir(self.root):
+    def variant(self, variant_id=None):
+        """The variant of the id: the pack itself when the id is unknown."""
+        if variant_id:
+            for v in self.variants:
+                if v["id"] == variant_id:
+                    return v
+        return self.variants[0]
+
+    def refresh(self, variant_id=None, force=False):
+        """The index of the variant: it is rebuilt when its tree has changed."""
+        self.variants = detect_variants(self.root)
+        variant = self.variant(variant_id)
+        root = variant["root"]
+        state = self.states.get(variant["id"], {"stamp": None, "groups": []})
+        if not os.path.isdir(root):
             # The pack is not there (the pack is not tracked by git, and a
             # clean of the tree takes it away): the viewer says it instead
             # of falling over with a traceback.
-            self.groups = []
-            return self.groups
-        stamp = tree_stamp(self.root)
-        if force or stamp != self.stamp:
+            self.states[variant["id"]] = {"stamp": None, "groups": []}
+            return []
+        stamp = tree_stamp(root)
+        if force or stamp != state["stamp"]:
             t0 = time.time()
-            self.groups = build_groups(self.root)
-            self.stamp = stamp
+            groups = build_groups(variant["id"], root)
+            state = {"stamp": stamp, "groups": groups}
             self.built_at = time.time()
             self.build_time = time.time() - t0
-            sys.stderr.write("viewer: the index is rebuilt: %d groups, %.2f s\n" % (len(self.groups), self.build_time))
-        return self.groups
+            sys.stderr.write("viewer: the index of %s is rebuilt: %d groups, %.2f s\n"
+                             % (variant["id"], len(groups), self.build_time))
+        self.states[variant["id"]] = state
+        return state["groups"]
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -258,14 +328,29 @@ class Handler(BaseHTTPRequestHandler):
             self.send_bytes(200, body, "text/html; charset=utf-8")
             return
         if path == "/api/list":
-            force = parse_qs(parsed.query).get("force", ["0"])[0] in ("1", "yes", "true")
-            groups = self.index.refresh(force)
+            query = parse_qs(parsed.query)
+            force = query.get("force", ["0"])[0] in ("1", "yes", "true")
+            wanted = query.get("variant", [None])[0]
+            groups = self.index.refresh(wanted, force)
             if not os.path.isdir(self.root):
-                body = json.dumps({"groups": [], "error": "the pack is not there: " + self.root},
+                body = json.dumps({"groups": [], "variants": [], "error":
+                                   "the pack is not there: " + self.root},
                                   separators=(",", ":")).encode("utf-8")
                 self.send_bytes(503, body, "application/json")
                 return
-            body = json.dumps({"groups": groups, "built_at": self.index.built_at}, separators=(",", ":")).encode("utf-8")
+            active = self.index.variant(wanted)["id"]
+            variants = []
+            for v in self.index.variants:
+                if v["id"] == active:
+                    pictures = sum(m["n"] for g in groups for m in g["members"])
+                else:
+                    pictures = count_pictures(v["root"])
+                variants.append({"id": v["id"], "label": v["label"],
+                                 "factor": v["factor"], "pictures": pictures,
+                                 "root": v["root"]})
+            body = json.dumps({"groups": groups, "variants": variants,
+                               "variant": active, "built_at": self.index.built_at},
+                              separators=(",", ":")).encode("utf-8")
             self.send_bytes(200, body, "application/json")
             return
         if path.startswith("/f/"):
@@ -273,9 +358,19 @@ class Handler(BaseHTTPRequestHandler):
             if len(parts) < 3:
                 self.send_bytes(404, b"not found", "text/plain")
                 return
+            # the first part is the folder of the pack when it is a known
+            # one (the tab of the page says it), the pack itself otherwise
+            variant = self.index.variant(None)
+            if parts[0] in [v["id"] for v in self.index.variants]:
+                variant = self.index.variant(parts[0])
+                parts = parts[1:]
+                if len(parts) < 3:
+                    self.send_bytes(404, b"not found", "text/plain")
+                    return
             group, member = parts[0], parts[1]
-            full = os.path.join(self.root, group, member, *parts[2:])
-            if not os.path.abspath(full).startswith(self.root + os.sep):
+            root = variant["root"]
+            full = os.path.join(root, group, member, *parts[2:])
+            if not os.path.abspath(full).startswith(root + os.sep):
                 self.send_bytes(403, b"forbidden", "text/plain")
                 return
             try:
@@ -290,7 +385,7 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def main():
-    ap = argparse.ArgumentParser(description=__doc__)
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--root", required=True, help="the folder of the groups (WSA, CPS, SHP)")
     ap.add_argument("--port", type=int, default=8123)
     ap.add_argument("--host", default="0.0.0.0")
@@ -305,7 +400,7 @@ def main():
         page = f.read()
 
     index = Index(root)
-    index.refresh(force=True)
+    groups = index.refresh(force=True)
 
     Handler.root = root
     Handler.index = index
@@ -313,9 +408,11 @@ def main():
     Handler.page_path = os.path.abspath(args.page)
 
     server = ThreadingHTTPServer((args.host, args.port), Handler)
-    for g in index.groups:
+    for g in groups:
         frames = sum(m["n"] for m in g["members"])
         sys.stderr.write("viewer: %s: %d members, %d frames\n" % (g["name"], len(g["members"]), frames))
+    for v in index.variants:
+        sys.stderr.write("viewer: the folder %s: %s\n" % (v["id"], v["root"]))
     sys.stderr.write("viewer: http://%s:%d/\n" % (args.host, args.port))
     server.serve_forever()
 

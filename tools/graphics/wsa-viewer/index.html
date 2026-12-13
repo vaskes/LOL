@@ -56,6 +56,11 @@ label.chk { display:inline-flex; align-items:center; gap:5px; color:#93a1af; }
 <header>
 <h1>Просмотр графики <span id="stat">загрузка списка...</span></h1>
 <div class="bar">
+<span class="info" style="margin-left:0">папка:</span>
+<div class="tabs" id="vtabs"></div>
+<span class="info" id="vinfo"></span>
+</div>
+<div class="bar">
 <div class="tabs" id="tabs"></div>
 <button id="playBtn" class="on">Пауза</button>
 <input id="q" type="search" placeholder="поиск по имени" size="18">
@@ -94,6 +99,7 @@ label.chk { display:inline-flex; align-items:center; gap:5px; color:#93a1af; }
 </div>
 <script>
 var groups = [], cards = [], group = null, playing = true, fps = 10, clock = 0, last = 0, zoom = 1;
+var variant = "original", variantLabel = "оригинал";
 var modalOpen = false, modalCard = null, modalPlaying = true, warming = false;
 var pending = false, forceNext = false;
 var grid = document.getElementById("grid"), q = document.getElementById("q");
@@ -111,17 +117,22 @@ function poll(force){
   if(force) forceNext = true;
   if(pending) return;
   pending = true;
-  var url = forceNext ? "/api/list?force=1" : "/api/list";
+  var url = (forceNext ? "/api/list?force=1" : "/api/list") + "&variant=" + encodeURIComponent(variant);
   forceNext = false;
   fetch(url, { cache: "no-store" }).then(function(r){ return r.json(); }).then(function(d){
     pending = false;
-    applyGroups(d.groups || []);
+    applyGroups(d.groups || [], d.variants || []);
     el("updated").textContent = "обновлено " + new Date().toLocaleTimeString("ru-RU");
   }).catch(function(){ pending = false; });
 }
 
-function applyGroups(newGroups){
+function applyGroups(newGroups, variants){
   groups = newGroups;
+  if(variants && variants.length){
+    variantLabel = "оригинал";
+    variants.forEach(function(v){ if(v.id === variant) variantLabel = v.label; });
+    buildVariantTabs(variants);
+  }
   var tabsEl = el("tabs");
   var kids = tabsEl.children;
   var names = [];
@@ -171,6 +182,53 @@ function buildTabs(newGroups){
   });
 }
 
+function buildVariantTabs(variants){
+  var tabsEl = el("vtabs");
+  var kids = tabsEl.children;
+  var have = [];
+  for(var j=0;j<kids.length;j++) have.push(kids[j].__vid);
+  var ids = [];
+  variants.forEach(function(v){ ids.push(v.id); });
+  if(have.join("|") !== ids.join("|")){
+    tabsEl.innerHTML = "";
+    variants.forEach(function(v){
+      var b = document.createElement("div");
+      b.className = "tab";
+      b.__vid = v.id;
+      var t = document.createElement("span"); t.textContent = v.label;
+      var n = document.createElement("b"); n.textContent = v.pictures || 0;
+      b.appendChild(t); b.appendChild(n);
+      b.addEventListener("click", function(){ setVariant(v.id); });
+      tabsEl.appendChild(b);
+    });
+  } else {
+    for(var k=0;k<kids.length;k++){
+      for(var m=0;m<variants.length;m++){
+        if(variants[m].id === kids[k].__vid) kids[k].lastChild.textContent = variants[m].pictures || 0;
+      }
+    }
+  }
+  var path = "";
+  for(var i=0;i<tabsEl.children.length;i++){
+    var on = (tabsEl.children[i].__vid === variant);
+    tabsEl.children[i].className = on ? "tab on" : "tab";
+    if(on) path = tabsEl.children[i].__path || "";
+  }
+  el("vinfo").textContent = path;
+}
+
+function setVariant(id){
+  if(id === variant) return;
+  variant = id;
+  group = null;
+  cards = [];
+  grid.innerHTML = "";
+  el("tabs").innerHTML = "";
+  el("stat").textContent = "загрузка списка...";
+  forceNext = true;
+  poll(true);
+}
+
 function selectGroup(g, btn){
   group = g;
   var tabs = el("tabs").children;
@@ -190,7 +248,7 @@ function selectGroup(g, btn){
 function updateStat(g){
   var frames = 0;
   g.members.forEach(function(m){ frames += m.n; });
-  el("stat").textContent = g.name + ": " + g.members.length + " анимаций, " + frames + " кадров";
+  el("stat").textContent = variantLabel + " / " + g.name + ": " + g.members.length + " анимаций, " + frames + " кадров";
 }
 
 function createCard(m){
