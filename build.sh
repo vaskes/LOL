@@ -534,14 +534,33 @@ MT32_ROMS="$ROMS" MT32_TOOL="$MTOOL" \
 if [ -n "$NEW_TREE" ]; then
     echo
     echo "== the swap =="
+    # The tree that is there goes away under the name of the tree of the last
+    # build.  Every step of the swap is checked: when the removal of the
+    # tree of the last build fails (the files of it are not of the user of
+    # the build), the swap is stopped with the reason of it, and the tree
+    # that was built stays where it is.  The old code moved one tree inside
+    # another when the removal failed, and the player was left with a tree
+    # that was not built and a tree that was.
+    OLD_TREE="$TREE.old"
+    if [ -e "$OLD_TREE" ]; then
+        echo "  the tree of the last build goes away: $OLD_TREE"
+        rm -rf "$OLD_TREE" ||
+            fail "the tree $OLD_TREE could not be removed: the files of it are not of the user of the build (look at them with: find $OLD_TREE ! -user $(id -un) | head); remove it with sudo"
+    fi
     if [ -e "$TREE" ]; then
         echo "  the old tree goes away: $TREE"
-        rm -rf "$TREE.old"
-        mv "$TREE" "$TREE.old"
+        mv "$TREE" "$OLD_TREE" || fail "the old tree $TREE could not be moved away"
     fi
-    mv "$NEW_TREE" "$TREE"
-    rm -rf "$TREE.old"
+    mv "$NEW_TREE" "$TREE" || fail "the new tree $NEW_TREE could not be put in place"
+    rm -rf "$OLD_TREE"
     echo "  the new tree is in place: $TREE"
+    # the pack of the PNGs is the asset of the tree: the server of the
+    # pictures of the player looks at it
+    if [ -d "$TREE/game/graphics/png" ]; then
+        echo "  the pack of the PNGs: $TREE/game/graphics/png ($(find "$TREE/game/graphics/png" -name '*.png' | wc -l) pictures)"
+    else
+        echo "  there is no pack of the PNGs in $TREE" >&2
+    fi
     cd "$TREE" || fail "there is no tree of the port in $TREE"
 fi
 
