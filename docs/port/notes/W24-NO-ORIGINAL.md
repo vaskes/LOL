@@ -114,8 +114,7 @@ green on both sides is not a gate.
 ## The rights of the content
 
 The *format* is modern: PNG, JSON, Lua, WAV.  The *content* is the work of
-Westwood and it stands under CC BY-NC 4.0 (`game/graphics/png/README.md`).
-The port is GPLv3; the content of the game is CC BY-NC 4.0, and the two trees
+Westwood.  The port is GPLv3, and the two trees
 are never mixed.  A tree of the assets that is free of the binary of the
 original is a step to the publication, not a statement of the rights of the
 content.

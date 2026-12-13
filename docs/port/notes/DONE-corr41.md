@@ -51,7 +51,7 @@ dropped: the pictures under them are never on the screen.
 
 ```
 game/graphics/png/manifest.tsv   the index of the pack (11438 rows + the header)
-game/graphics/png/README.md      the rights of the content (CC BY-NC 4.0)
+game/graphics/png/README.md      the rights of the content
 game/graphics/png/SHP/**, WSA/** 11438 PNGs (not in the index)
 ```
 
@@ -59,8 +59,7 @@ The stubs of the wave W8 (7062 files of 0 bytes in `game/graphics/png/`) are
 replaced by the pack.  Only the index and the rights go into the index of
 the code: the pictures are the content of the game, so `.gitignore` keeps
 them out and lets `manifest.tsv` and `README.md` in (the code of the port is
-GPLv3, the content of the game is CC BY-NC 4.0, and the two trees are never
-merged).
+GPLv3, and the two trees are never merged).
 
 ## The acceptance
 

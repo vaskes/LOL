@@ -48,9 +48,6 @@ This project will never happen without ScummVM.
 
 * **Lands of Lore: The Throne of Chaos** (1994) — Westwood Studios,
   published by Virgin Interactive; the rights are with Electronic Arts.
-* The content that the pipeline makes from a copy of the CD is a derivative
-  work of the assets of the game: **CC BY-NC 4.0**, and it belongs to the
-  person who owns the copy of the CD it was made from.
 * The names of the members of the files of the game (the names of the
   assets, the names of the levels, the names of the characters) are kept in
   the manifest of the assets and in the code: the content has to stay

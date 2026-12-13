@@ -422,11 +422,6 @@ characters remain with their owners.  Nothing here claims any right over
 the original work, and no content of the original game is redistributed by
 this repository.
 
-The **content** that the pipeline makes (the pictures, the sound, the text)
-is a derivative work of the assets of the game and is meant to be used by
-the person who owns the copy of the game it was made from, under the terms
-of the licence of the game (**CC BY-NC 4.0**).  It is not published here.
-
 This project is not affiliated with, endorsed by or sponsored by Westwood
 Studios, Virgin Interactive or Electronic Arts.
 
