@@ -259,6 +259,7 @@ gates)
 		--pak-dir "$ISO_DIR" --extra-pak-dir "$ISO_DIR/ENG" \
 		--pack game/graphics/png --palettes port/data/pack-palettes.json \
 		--monsters "$CENSUS_DIR/monsters.tsv" \
+		--monster-keys "$CENSUS_DIR/monster-keys.tsv" \
 		--data port/data/graphics-index.json )
 	( cd "$ROOT" && python3 tools/graphics/check_wsa_page.py --root "$ROOT" --pack \
 		--scenes "$SCENES_TABLE" )

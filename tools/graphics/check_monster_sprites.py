@@ -28,7 +28,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
 from build_pack_colours import png_bytes, frame_rgba  # noqa: E402
-from monster_sprites import monster_frames  # noqa: E402
+from monster_sprites import monster_frames, read_spawn_keys  # noqa: E402
 from pak_indexer import build_index, merge_layer  # noqa: E402
 
 
@@ -71,6 +71,7 @@ def main(argv=None):
     parser.add_argument("--pack", default="game/graphics/png")
     parser.add_argument("--palettes", default="port/data/pack-palettes.json")
     parser.add_argument("--monsters", default="docs/port/census/monsters.tsv")
+    parser.add_argument("--monster-keys", default="docs/port/census/monster-keys.tsv")
     parser.add_argument("--data", default="port/data/graphics-index.json")
     args = parser.parse_args(argv)
 
@@ -83,6 +84,11 @@ def main(argv=None):
     monsters = document.get("monsters", {})
 
     members = read_monsters(args.monsters)
+    monster_keys = read_spawn_keys(args.monster_keys)
+    if not monster_keys:
+        print("ERROR: the table of the keys of the monsters is not there: %s" %
+              args.monster_keys, file=sys.stderr)
+        return 1
     problems = 0
     pictures = 0
     sprites = 0
@@ -94,7 +100,7 @@ def main(argv=None):
             problems += 1
             continue
 
-        frames, info = monster_frames(raw)
+        frames, info = monster_frames(raw, monster_keys.get(name))
         if frames is None:
             print("PROBLEM: %s does not decode as a monster" % name)
             problems += 1

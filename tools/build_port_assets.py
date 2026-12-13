@@ -124,12 +124,26 @@ STEPS = [
                  "--out", "{census}/monsters.tsv", "--census"],
     },
     {
+        # The spawns of the monsters: the scripts of the game spawn a
+        # monster with the call olol_initMonster, and the call carries the
+        # equipment of the monster.  The table holds the keys of the
+        # pictures of the pack: the subclasses of the monster that the game
+        # really spawns, and not the whole tree of the combinations of the
+        # equipment (the wave W42.18).
+        "name": "the spawns of the monsters (W42.18)",
+        "tool": "tools/graphics/monster_spawns.py",
+        "args": ["--repo", ".", "--monsters", "{census}/monsters.tsv",
+                 "--out", "{census}/monster-spawns.tsv",
+                 "--keys", "{census}/monster-keys.tsv"],
+    },
+    {
         "name": "the index of the graphics (W9)",
         "tool": "tools/graphics/build_port_data.py",
         "args": ["--pak-dir", "{iso}", "--layer-dir", "{layer}",
                  "--tim", "{data}/tim.json",
                  "--scenes", "{census}/scenes/backgrounds.tsv",
                  "--monsters", "{census}/monsters.tsv",
+                 "--monster-keys", "{census}/monster-keys.tsv",
                  "--out", "{data}/graphics-index.json"],
         "assets": ["{data}/graphics-index.json"],
     },
@@ -163,6 +177,7 @@ STEPS = [
                  "--palette-dir", "{census}/palettes",
                  "--tim", "{data}/tim.json",
                  "--scenes", "{census}/scenes/backgrounds.tsv",
+                 "--monster-keys", "{census}/monster-keys.tsv",
                  "--out", "{pack}", "--palettes-out", "{data}/pack-palettes.json"],
         "assets": ["{data}/pack-palettes.json"],
         "trees": ["{pack}"],

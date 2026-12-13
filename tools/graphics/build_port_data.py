@@ -43,7 +43,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
 from build_pack_colours import decode_bitmap, picture_box, read_monsters  # noqa: E402
-from monster_sprites import monster_frames  # noqa: E402
+from monster_sprites import monster_frames, read_spawn_keys  # noqa: E402
 from pak_indexer import build_index, merge_layer, ordered_paks  # noqa: E402
 from tim_blocks import load_blocks  # noqa: E402
 from shp_renderer import parse_shp, strip_cps_container  # noqa: E402
@@ -146,6 +146,8 @@ def main(argv=None):
     parser.add_argument("--out", required=True, help="the file of the data of the port")
     parser.add_argument("--monsters", default="docs/port/census/monsters.tsv",
                         help="the table of the monsters of the game")
+    parser.add_argument("--monster-keys", default="docs/port/census/monster-keys.tsv",
+                        help="the keys of the pictures of the monsters")
     parser.add_argument("--scenes", default=None,
                         help="the table of the scenes: the animations that "
                              "the scripts of the game play over a background")
@@ -167,6 +169,14 @@ def main(argv=None):
     # game load them with loadMonsterShapes, and the index holds the whole
     # sprite of every subclass of them.
     monster_members = read_monsters(args.monsters)
+
+    # The keys of the pictures of the monsters: the subclasses that the
+    # game really spawns.
+    monster_sequences = read_spawn_keys(args.monster_keys)
+    if not monster_sequences:
+        print("ERROR: the table of the keys of the monsters is not there: %s" %
+              args.monster_keys, file=sys.stderr)
+        return 1
 
     # The members of the corpus: a member that is in two containers is
     # read by the engine from the container that is open, so the index
@@ -240,7 +250,7 @@ def main(argv=None):
                 # many shapes as well, and the number of the keys of the
                 # equipment of such a member is out of measure.
                 if name in monster_members:
-                    whole, info = monster_frames(raw)
+                    whole, info = monster_frames(raw, monster_sequences.get(name))
                     if info is not None and number == 0:
                         monsters[name] = {
                             "groups": info["groups"],

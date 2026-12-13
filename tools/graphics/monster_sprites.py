@@ -129,9 +129,40 @@ def visual_sequences(groups):
     return sequences
 
 
-def monster_frames(raw):
+def read_spawn_keys(path):
+    """The keys of the pictures of every monster: the subclasses of the
+    monster that the game really spawns (the census of the spawns, the tool
+    tools/graphics/monster_spawns.py).
+
+    The key of a picture is the list of the groups of the equipment of the
+    monster, in the order they are drawn over it; the empty list is the
+    monster without the equipment.
+    """
+    keys = {}
+    if not path or not os.path.exists(path):
+        return keys
+    with open(path) as handle:
+        handle.readline()
+        for line in handle:
+            row = line.rstrip("\n").split("\t")
+            if len(row) < 2 or not row[0]:
+                continue
+            member = row[0].upper()
+            if row[1] == "-":
+                sequence = []
+            else:
+                sequence = [int(v) for v in row[1].split("-") if v]
+            keys.setdefault(member, []).append(sequence)
+    return keys
+
+
+def monster_frames(raw, sequences=None):
     """The whole sprites of a monster: one picture for every subclass of the
     monster (its equipment) and every bank of its palette.
+
+    The keys are the subclasses that the game spawns; without them the whole
+    tree of the combinations of the equipment is baked, and it is out of
+    measure for the monster of many groups.
 
     Returns (frames, info).  The frames are the list of the pictures (the
     width, the height and the plane of the colours), the info holds the
@@ -193,7 +224,17 @@ def monster_frames(raw):
                            bytes(apply_color_table(frame["pixels"], frame["color_table"]))))
         gear.append(planes)
 
-    sequences = visual_sequences(groups)
+    if sequences is None:
+        sequences = visual_sequences(groups)
+    else:
+        sequences = [list(sequence) for sequence in sequences]
+        for sequence in list(sequences):
+            for group in sequence:
+                if group < 1 or group > groups:
+                    print("WARNING: the key %s is not a group of the monster" %
+                          sequence)
+                    sequences.remove(sequence)
+                    break
     warnings = []
     out = []
     for sequence in sequences:

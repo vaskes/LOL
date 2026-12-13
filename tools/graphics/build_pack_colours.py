@@ -55,7 +55,7 @@ import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from decode_frame4 import decode_frame4, read_vga_palette  # noqa: E402
-from monster_sprites import monster_frames  # noqa: E402
+from monster_sprites import monster_frames, read_spawn_keys  # noqa: E402
 from pak_indexer import build_index, merge_layer, ordered_paks  # noqa: E402
 from shp_renderer import apply_color_table, parse_shp, strip_cps_container  # noqa: E402
 from pack_page import frame_rgba_page, used_slots_page  # noqa: E402
@@ -997,6 +997,8 @@ def main(argv=None):
                         help="the file with the key of the palette of every member")
     parser.add_argument("--monsters", default="docs/port/census/monsters.tsv",
                         help="the table of the monsters of the game")
+    parser.add_argument("--monster-keys", default="docs/port/census/monster-keys.tsv",
+                        help="the keys of the pictures of the monsters")
     parser.add_argument("--palette-dir", required=True,
                         help="the dumps of the palettes of the host")
     parser.add_argument("--out", required=True, help="the directory of the pack")
@@ -1028,6 +1030,14 @@ def main(argv=None):
     # The monsters of the game: the pack holds the whole sprite of every
     # subclass of them (the monster and its equipment) and not the parts.
     monster_members = read_monsters(args.monsters)
+
+    # The keys of the pictures of the monsters: the subclasses that the
+    # game really spawns.
+    monster_sequences = read_spawn_keys(args.monster_keys)
+    if not monster_sequences:
+        print("ERROR: the table of the keys of the monsters is not there: %s" %
+              args.monster_keys, file=sys.stderr)
+        return 1
 
     # The blocks of the cinematics: the place and the mode of the draw of
     # every movie.
@@ -1189,7 +1199,7 @@ def main(argv=None):
                 # The engine of 1994 drew the monster and the equipment of
                 # every slot over it; the pack holds the picture of the
                 # whole sprite, and the runtime draws it.
-                whole, info = monster_frames(raw)
+                whole, info = monster_frames(raw, monster_sequences.get(member))
                 if whole is None:
                     print("ERROR: %s does not decode as a monster" % member,
                           file=sys.stderr)
