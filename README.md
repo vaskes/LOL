@@ -408,6 +408,37 @@ and the sound of the movie:
 
     bash tools/kyra/bake_animation.sh ACCEPT.WSA
 
+### 9. The upscale of the graphics (optional)
+
+The graphics of the port can be made bigger with a neural network (the
+upscale of SeedVR2 in ComfyUI), so that the port is played in a higher
+resolution.  The tool talks to the server of ComfyUI over its API and makes
+every picture of a folder bigger:
+
+    python3 tools/graphics/upscale_gfx.py --path=game/graphics/png \
+        --upscale_factor=2 --output=game/graphics/png_x2
+
+The rule of the size: the width of the picture times the factor of the
+upscale is the resolution of the workflow (the fields `resolution` and
+`max_resolution` of the node of the upscaler), so a picture that is
+upscaled twice with the factor 2 grows four times: 320 -> 640 -> 1280.
+The node keeps the proportion of the picture (the resolution is its short
+side) and `max_resolution` is the limit of every side, so the width of the
+picture is the one that is asked for.  A picture that is taller than it is
+wide (a monster of 56x96) is cut by that limit; the mode
+`--resolution_mode=exact` asks the node for the short side and sets the
+limit to the long side, and the picture grows by the factor in every
+direction.
+
+The alpha of the picture is kept: the workflow joins the picture with its
+alpha before the upscaler, and the tool puts the alpha of the original
+(scaled up) back into the result, because the alpha of the model is not the
+alpha of the picture (the model makes transparent pixels of its own).
+
+The workflow of the upscale is in the tree:
+`tools/graphics/seedvr2_upscale.json`.  The server is ComfyUI (the default
+is `http://127.0.0.1:8188`).
+
 ## THE GATES OF THE WORK
 
 The work is checked by itself, and the instruments are in the kit:

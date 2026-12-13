@@ -1,0 +1,333 @@
+#!/usr/bin/env python3
+"""The upscale of the graphics of the port with the workflow of ComfyUI.
+
+The tool sends every picture of a folder to the server of ComfyUI with the
+workflow of the upscale of SeedVR2, takes the picture back and writes it into
+the folder of the output:
+
+    python3 tools/graphics/upscale_gfx.py --path=game/graphics/png \\
+        --upscale_factor=2 --output=game/graphics/png_x2
+
+The rule of the size: the width of the picture times the factor of the
+upscale is the resolution of the workflow (the fields resolution and
+max_resolution of the node of the upscaler), so a picture that is upscaled
+twice with the factor 2 grows four times: 320 -> 640 -> 1280.  The node
+keeps the proportion of the picture (the resolution is the short side of it)
+and the field max_resolution is the limit of every side, so the width of the
+picture is the one that is asked for.
+
+The mode --resolution_mode=exact asks the node for the short side and sets
+the limit to the long side: the picture grows by the factor in every
+direction, and the picture of a monster (56x96, taller than it is wide) is
+not cut by the limit of the short side.  The mode x (the default) is the
+rule of the operator: the width of the picture times the factor is the
+resolution and the limit.
+
+The alpha is kept: the workflow joins the picture with its alpha before the
+upscaler (the node JoinImageWithAlpha) and the upscaler gives the alpha back
+(the output of the node has the same number of the channels as its input).
+The alpha of the model is not the alpha of the picture: the model makes
+transparent pixels of its own (a picture that is opaque in the whole comes
+back with holes in it), so the alpha of the original is scaled up and put back
+(the mode original, the default).  The mode model keeps the alpha that the
+server gave, and the mode none leaves the picture without an alpha.
+
+The server is ComfyUI: the tool talks to it over its API (the upload of the
+picture, the queue of the workflow, the history of the prompt and the
+download of the result).  Only the standard library of Python is used and
+the library of the pictures (PIL).
+"""
+import argparse
+import copy
+import io
+import json
+import os
+import sys
+import time
+import urllib.parse
+import urllib.request
+import uuid
+
+from PIL import Image
+
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+DEFAULT_WORKFLOW = os.path.join(HERE, "seedvr2_upscale.json")
+DEFAULT_SERVER = "http://127.0.0.1:8188"
+
+UPSCALER_CLASS = "SeedVR2VideoUpscaler"
+LOAD_IMAGE_CLASS = "LoadImage"
+SAVE_IMAGE_CLASS = "SaveImage"
+
+
+class Comfy:
+    """The client of the API of ComfyUI: the upload of a picture, the queue
+    of a workflow, the wait for the prompt and the download of the result.
+    """
+
+    def __init__(self, server, timeout=120):
+        self.server = server.rstrip("/")
+        self.timeout = timeout
+        self.client_id = str(uuid.uuid4())
+
+    def _request(self, url, data=None, headers=None):
+        request = urllib.request.Request(url, data=data, headers=headers or {})
+        with urllib.request.urlopen(request, timeout=self.timeout) as response:
+            return response.read()
+
+    def upload(self, path, name):
+        """The picture goes into the folder of the inputs of the server."""
+        with open(path, "rb") as handle:
+            data = handle.read()
+        boundary = "----lolupscale" + uuid.uuid4().hex
+        body = bytearray()
+        for field, value in (("type", "input"), ("overwrite", "true")):
+            body += ("--%s\r\nContent-Disposition: form-data; name=\"%s\"\r\n\r\n%s\r\n"
+                     % (boundary, field, value)).encode("utf-8")
+        body += ("--%s\r\nContent-Disposition: form-data; name=\"image\"; "
+                 "filename=\"%s\"\r\nContent-Type: application/octet-stream\r\n\r\n"
+                 % (boundary, name)).encode("utf-8")
+        body += data
+        body += ("\r\n--%s--\r\n" % boundary).encode("utf-8")
+        answer = json.loads(self._request(
+            self.server + "/upload/image", data=bytes(body),
+            headers={"Content-Type": "multipart/form-data; boundary=" + boundary}
+        ).decode("utf-8"))
+        if "name" not in answer:
+            raise RuntimeError("the server did not take the picture: %s" % answer)
+        return answer["name"]
+
+    def queue(self, workflow):
+        """The workflow goes into the queue of the server."""
+        payload = json.dumps({"prompt": workflow,
+                              "client_id": self.client_id}).encode("utf-8")
+        answer = json.loads(self._request(
+            self.server + "/prompt", data=payload,
+            headers={"Content-Type": "application/json"}
+        ).decode("utf-8"))
+        if "prompt_id" not in answer:
+            raise RuntimeError("the server did not take the workflow: %s" % answer)
+        return answer["prompt_id"]
+
+    def wait(self, prompt_id, timeout=1800, poll=2.0):
+        """The history of the prompt is read until the prompt is done."""
+        deadline = time.time() + timeout
+        while time.time() < deadline:
+            history = json.loads(self._request(
+                self.server + "/history/" + prompt_id).decode("utf-8"))
+            entry = history.get(prompt_id)
+            if entry:
+                status = entry.get("status", {})
+                if status.get("completed"):
+                    return entry
+                if status.get("status_str") == "error":
+                    raise RuntimeError("the workflow failed: %s"
+                                       % json.dumps(status)[:400])
+            time.sleep(poll)
+        raise RuntimeError("the workflow did not finish in %d seconds" % timeout)
+
+    def fetch(self, filename, subfolder="", kind="output"):
+        """The picture of the result comes back from the server."""
+        query = urllib.parse.urlencode({"filename": filename,
+                                        "subfolder": subfolder,
+                                        "type": kind})
+        return self._request(self.server + "/view?" + query)
+
+
+def find_node(workflow, class_type):
+    """The node of the workflow of the class: the first one."""
+    for node_id, node in workflow.items():
+        if node.get("class_type") == class_type:
+            return node_id, node
+    return None, None
+
+
+def resolution_of(width, height, factor, mode):
+    """The resolution of the workflow and the limit of every side."""
+    if mode == "exact":
+        return (int(round(min(width, height) * factor)),
+                int(round(max(width, height) * factor)))
+    value = int(round(width * factor))
+    return value, value
+
+
+def expected_size(width, height, resolution, limit):
+    """The size of the picture that the node makes: the short side becomes
+    the resolution, the proportion is kept and the limit cuts every side.
+    """
+    short = float(min(width, height))
+    scale = resolution / short
+    w = width * scale
+    h = height * scale
+    longest = max(w, h)
+    if limit and longest > limit:
+        scale = limit / longest
+        w *= scale
+        h *= scale
+    return int(round(w)), int(round(h))
+
+
+def put_alpha(original, result, mode):
+    """The alpha of the picture is kept.  The alpha of the model is not the
+    alpha of the picture (the model makes transparent pixels of its own), so
+    the alpha of the original is scaled up and put back; the mode model keeps
+    the alpha that the server gave.
+    """
+    if mode == "none":
+        return result
+    if mode == "model":
+        return result if result.mode == "RGBA" else result.convert("RGBA")
+    with Image.open(original) as source:
+        has_alpha = source.mode in ("RGBA", "LA") or (
+            source.mode == "P" and "transparency" in source.info)
+        if not has_alpha:
+            return result
+        alpha = source.convert("RGBA").getchannel("A")
+    if alpha.size != result.size:
+        alpha = alpha.resize(result.size, Image.LANCZOS)
+    out = result.convert("RGBA")
+    out.putalpha(alpha)
+    return out
+
+
+def pictures_of(path):
+    """Every picture of the folder, in the order of the names."""
+    out = []
+    for base, dirs, names in os.walk(path):
+        dirs.sort()
+        for name in sorted(names):
+            if name.lower().endswith(".png"):
+                out.append(os.path.join(base, name))
+    return out
+
+
+def suffix_of(factor):
+    """The name of the folder of the output: the path and the factor."""
+    if float(factor) == int(factor):
+        return "_x%d" % int(factor)
+    return "_x%s" % ("%g" % factor).replace(".", "_")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    parser.add_argument("--path", required=True,
+                        help="the folder of the pictures")
+    parser.add_argument("--upscale_factor", type=float, default=2.0,
+                        help="the factor of the upscale")
+    parser.add_argument("--output", default=None,
+                        help="the folder of the output (the default: the path with the suffix of the factor)")
+    parser.add_argument("--server", default=DEFAULT_SERVER,
+                        help="the server of ComfyUI")
+    parser.add_argument("--workflow", default=DEFAULT_WORKFLOW,
+                        help="the workflow of the upscale")
+    parser.add_argument("--resolution_mode", choices=("x", "exact"), default="x",
+                        help="the rule of the resolution of the workflow")
+    parser.add_argument("--alpha", choices=("original", "model", "none"), default="original",
+                        help="the alpha of the picture: the alpha of the original that is scaled up (the default), the alpha of the model, or none")
+    parser.add_argument("--seed", type=int, default=None,
+                        help="the seed of the workflow")
+    parser.add_argument("--limit", type=int, default=0,
+                        help="the number of the pictures (0: all of them)")
+    parser.add_argument("--timeout", type=int, default=1800,
+                        help="the seconds of one picture")
+    parser.add_argument("--skip_existing", action="store_true",
+                        help="the pictures that are in the output are not made again")
+    parser.add_argument("--dry_run", action="store_true",
+                        help="the plan is printed and nothing goes to the server")
+    args = parser.parse_args()
+
+    if not os.path.isdir(args.path):
+        print("there is no such folder: %s" % args.path, file=sys.stderr)
+        return 1
+    if not os.path.isfile(args.workflow):
+        print("there is no such workflow: %s" % args.workflow, file=sys.stderr)
+        return 1
+
+    output = args.output or (args.path.rstrip("/") + suffix_of(args.upscale_factor))
+    pictures = pictures_of(args.path)
+    if args.limit > 0:
+        pictures = pictures[:args.limit]
+
+    with open(args.workflow, "r", encoding="utf-8") as handle:
+        template = json.load(handle)
+    upscaler_id, upscaler = find_node(template, UPSCALER_CLASS)
+    if upscaler is None:
+        print("the workflow has no node of the class %s" % UPSCALER_CLASS,
+              file=sys.stderr)
+        return 1
+    if find_node(template, LOAD_IMAGE_CLASS)[1] is None:
+        print("the workflow has no node of the class %s" % LOAD_IMAGE_CLASS,
+              file=sys.stderr)
+        return 1
+    saver_id, saver = find_node(template, SAVE_IMAGE_CLASS)
+
+    print("the pictures: %d, the factor: %g, the mode: %s"
+          % (len(pictures), args.upscale_factor, args.resolution_mode))
+    print("the folder of the output: %s" % output)
+
+    client = None if args.dry_run else Comfy(args.server)
+    done = 0
+    problems = 0
+    started = time.time()
+    for index, path in enumerate(pictures):
+        relative = os.path.relpath(path, args.path)
+        target = os.path.join(output, relative)
+        with Image.open(path) as image:
+            width, height = image.size
+        resolution, limit = resolution_of(width, height, args.upscale_factor,
+                                           args.resolution_mode)
+        wanted = expected_size(width, height, resolution, limit)
+        if args.dry_run:
+            print("  %s: %dx%d -> %dx%d (the resolution %d, the limit %d)"
+                  % (relative, width, height, wanted[0], wanted[1],
+                     resolution, limit))
+            continue
+        if args.skip_existing and os.path.exists(target):
+            continue
+        folder = os.path.dirname(target)
+        if folder:
+            os.makedirs(folder, exist_ok=True)
+        try:
+            name = "u%06d_%s" % (index, os.path.basename(path))
+            uploaded = client.upload(path, name)
+            workflow = copy.deepcopy(template)
+            # the nodes of the copy of the workflow are the ones that are
+            # changed: the template of the workflow stays as it is
+            inputs = find_node(workflow, UPSCALER_CLASS)[1].setdefault("inputs", {})
+            inputs["resolution"] = resolution
+            inputs["max_resolution"] = limit
+            if args.seed is not None:
+                inputs["seed"] = args.seed
+            loader = find_node(workflow, LOAD_IMAGE_CLASS)[1]
+            loader.setdefault("inputs", {})["image"] = uploaded
+            saver_node = find_node(workflow, SAVE_IMAGE_CLASS)[1]
+            if saver_node is not None:
+                saver_node.setdefault("inputs", {})["filename_prefix"] = "lol_upscale"
+            prompt_id = client.queue(workflow)
+            entry = client.wait(prompt_id, args.timeout)
+            images = entry.get("outputs", {}).get(saver_id, {}).get("images", [])
+            if not images:
+                raise RuntimeError("the server gave no picture")
+            info = images[0]
+            data = client.fetch(info.get("filename", ""),
+                                 info.get("subfolder", ""),
+                                 info.get("type", "output"))
+            result = Image.open(io.BytesIO(data))
+            result.load()
+            result = put_alpha(path, result, args.alpha)
+            result.save(target)
+            done += 1
+            print("  %s: %dx%d -> %dx%d %s"
+                  % (relative, width, height, result.size[0], result.size[1],
+                     result.mode))
+        except Exception as error:
+            problems += 1
+            print("  %s: ERROR %s" % (relative, error), file=sys.stderr)
+
+    print("the pictures that are made: %d, the problems: %d, the time: %ds"
+          % (done, problems, int(time.time() - started)))
+    return 1 if problems else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
