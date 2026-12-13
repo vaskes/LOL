@@ -47,7 +47,7 @@ import zlib
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from build_pack_colours import (crop_plane, decode_bitmap,  # noqa: E402
+from build_pack_colours import (crop_plane, decode_bitmap, read_monsters,  # noqa: E402
                                 member_own_palette, picture_size)
 from pak_indexer import build_index, merge_layer, ordered_paks  # noqa: E402
 from shp_renderer import apply_color_table, parse_shp, strip_cps_container  # noqa: E402
@@ -263,7 +263,16 @@ def main(argv=None):
     parser.add_argument('--backgrounds',
                         help="the table of the scenes: the animations that "
                              "the scripts of the game play over a background")
+    parser.add_argument('--monsters', default='docs/port/census/monsters.tsv',
+                        help="the table of the monsters of the game")
     args = parser.parse_args(argv)
+
+    # The monsters of the game: the pack holds the whole sprite of every
+    # subclass of a monster and not the frames of the monster of 1994, so
+    # the comparison against the frames of the game does not hold for them.
+    # The gate of the whole sprites (tools/graphics/check_monster_sprites.py)
+    # measures the pictures of the monsters.
+    monster_members = read_monsters(args.monsters)
 
     index = build_index(args.pak_dir)
     layer_prefixes = []
@@ -303,7 +312,17 @@ def main(argv=None):
     problems = 0
     checked = 0
     skipped_composites = 0
+    skipped_monsters = 0
     for name in sorted(copies_of.keys()):
+        if name.upper() in monster_members:
+            # The whole sprites of the monsters: the pack holds the picture
+            # of every subclass of the monster (the monster and the
+            # equipment of its slots) and not the frames of the monster of
+            # 1994, so the comparison against the frames of the game does
+            # not hold here.  The gate of the whole sprites
+            # (tools/graphics/check_monster_sprites.py) measures them.
+            skipped_monsters += 1
+            continue
         if name.upper() in composites:
             # The pack holds the composite of the scene for this movie (the
             # background with the movie over it), not the frames of the movie:
@@ -420,6 +439,7 @@ def main(argv=None):
 
     print('checked %d pictures of the pack, %d problems' % (checked, problems))
     print('the scene composites left to the gate of the composites: %d' % skipped_composites)
+    print('the whole sprites of the monsters left to the gate of the monsters: %d' % skipped_monsters)
     return 1 if problems else 0
 
 

@@ -33,10 +33,12 @@ from pak_indexer import build_index, merge_layer  # noqa: E402
 
 
 def read_monsters(path):
-    """The members that are the monsters of the game."""
-    members = []
+    """The members that are the monsters of the game: every member is named
+    once, even when the scripts of the game load it in two slots of the
+    monster."""
+    members = set()
     if not path or not os.path.exists(path):
-        return members
+        return sorted(members)
 
     with open(path) as handle:
         handle.readline()
@@ -44,8 +46,8 @@ def read_monsters(path):
             row = line.rstrip("\n").split("\t")
             if len(row) < 1 or not row[0]:
                 continue
-            members.append(row[0].upper())
-    return members
+            members.add(row[0].upper())
+    return sorted(members)
 
 
 def member_bytes(index, pak_dir, name):
@@ -128,7 +130,11 @@ def main(argv=None):
             problems += 1
             continue
 
-        stored = sorted(os.listdir(directory))
+        # The pictures of the member: the copy of the container that the
+        # engine reads is at the top of the directory of the member, and the
+        # copies of the other containers are in a directory of their own.
+        stored = sorted(f for f in os.listdir(directory)
+                        if f.startswith("frame_") and f.endswith(".png"))
         if len(stored) != len(frames):
             print("PROBLEM: %s holds %d pictures, the game asks for %d" %
                   (name, len(stored), len(frames)))
