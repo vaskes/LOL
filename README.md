@@ -419,17 +419,19 @@ every picture of a folder bigger:
     python3 AssetsImprovementPipelines/SeedVR2/upscale_gfx.py --path=game/graphics/png \
         --upscale_factor=2 --output=game/graphics/png_x2
 
-The rule of the size: the width of the picture times the factor of the
-upscale is the resolution of the workflow (the fields `resolution` and
-`max_resolution` of the node of the upscaler), so a picture that is
-upscaled twice with the factor 2 grows four times: 320 -> 640 -> 1280.
-The node keeps the proportion of the picture (the resolution is its short
-side) and `max_resolution` is the limit of every side, so the width of the
-picture is the one that is asked for.  A picture that is taller than it is
-wide (a monster of 56x96) is cut by that limit; the mode
-`--resolution_mode=exact` asks the node for the short side and sets the
-limit to the long side, and the picture grows by the factor in every
-direction.
+The rule of the size: the picture grows by the factor in every direction, so
+a picture that is upscaled twice with the factor 2 grows four times:
+320 -> 640 -> 1280.  The node of the upscaler does not take the width: the
+field `resolution` is the **short side** of the result (the node keeps the
+proportion of the picture) and the field `max_resolution` is the limit of
+every side (if a side is bigger than the limit, both sides are scaled down
+proportionally), so the wrapper asks for the short side times the factor and
+sets the limit to the long side times the factor.  A picture that is taller
+than it is wide (a monster of 56x96) grows to 112x192 and is not cut by the
+limit.  The mode `--resolution_mode=x` is the other rule (the width times
+the factor is the resolution and the limit): it fits the picture into a box
+of that width, so the monsters are squeezed by the limit (the node renders
+112x192 and scales it down to 64x112, and the detail is thrown away).
 
 The alpha of the picture is kept: the workflow joins the picture with its
 alpha before the upscaler, and the tool puts the alpha of the original

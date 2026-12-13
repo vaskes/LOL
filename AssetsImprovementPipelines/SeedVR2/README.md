@@ -194,9 +194,9 @@ The fields of the node of the upscale that the wrapper changes:
   node keeps the proportion of the picture (the server says: *Target
   resolution for the shortest edge … Even values required*, the range is
   16…16384);
-* `max_resolution` — the limit of **any** side: the picture is scaled down
-  proportionally when it does not fit into the limit (the default is 0, that
-  is no limit);
+* `max_resolution` — the limit of **any** side: if any side is bigger than
+  the limit after the resolution is applied, **both** sides are scaled down
+  proportionally (the default is 0, that is no limit);
 * `seed` — the seed of the noise (the wrapper leaves the seed of the
   workflow alone unless it is given);
 * `color_correction` — `lab` (the transfer of the colour in the space of
@@ -204,20 +204,32 @@ The fields of the node of the upscale that the wrapper changes:
 
 ## The rule of the size (measured)
 
-The rule of the operator is the width of the picture times the factor of the
-upscale: the width is asked for, and the picture of the scene (320×200)
-grows to 640×400, exactly twice as big.
+The rule of the operator: the picture grows by the factor in every
+direction.  The width of the picture times the factor is the width of the
+result, and the height of the picture times the factor is the height of the
+result: the scene of 320×200 is 640×400 with the factor 2, and the monster
+of 56×96 is 112×192.
 
-The node does not work with the width: `resolution` is the **short side** and
-`max_resolution` is the limit of every side.  So the wrapper has two modes:
+The node of the upscaler does not take the width.  Its field `resolution`
+is the **short side** of the result (the node keeps the proportion of the
+picture), and its field `max_resolution` is the **limit of every side**: if
+any side is bigger than the limit after the resolution is applied, the node
+scales **both** sides down proportionally (that is the wording of the
+tooltip of the node itself).  So the wrapper asks for the short side times
+the factor and sets the limit to the long side times the factor.
 
 | the mode | the rule | the scene (320×200) | the monster (56×96) |
 |---|---|---|---|
-| `x` (the default) | the width × the factor is the resolution and the limit | 640×400 ✓ exactly ×2 | 64×112 — the picture is cut by the limit of the width |
-| `exact` | the short side × the factor is the resolution, the long side × the factor is the limit | 640×400 ✓ exactly ×2 | 112×192 ✓ exactly ×2 |
+| `exact` (the default) | the short side × the factor is the resolution, the long side × the factor is the limit | 640×400 ✓ exactly ×2 | 112×192 ✓ exactly ×2 |
+| `x` | the width × the factor is the resolution **and** the limit (the picture is fitted into a box of that width) | 640×400 ✓ exactly ×2 | 64×112 ✗ squeezed by the limit |
 
-The monsters of the game are taller than they are wide, so the mode `x` cuts
-them: the mode `exact` is the mode for the pictures of the monsters.
+**The mode `x` is a trap.**  For a picture that is taller than it is wide
+(the monsters of the game are such pictures) the limit of the width is
+smaller than the long side of the result, so the node renders the picture at
+the resolution (112×192 for the monster, with all the detail that the model
+has made) and then scales it down to 64×112: the work is done and thrown
+away, and the result is a small and soft picture instead of a big and sharp
+one.  The wrapper says when the limit squeezes the picture.
 
 ## The alpha
 
@@ -257,7 +269,7 @@ The options:
 | `--output` | the folder of the output (the default: the path with the suffix `_x2`) |
 | `--server` | the server of ComfyUI (the default is `http://127.0.0.1:8188`) |
 | `--workflow` | the workflow of the upscale (the default: the file of this folder) |
-| `--resolution_mode` | `x` (the default) or `exact` — the rule of the resolution |
+| `--resolution_mode` | `exact` (the default): the factor in every direction; `x`: the width × the factor is the resolution and the limit (the tall pictures are squeezed by it) |
 | `--alpha` | `original` (the default), `model` or `none` |
 | `--seed` | the seed of the noise (the default: the seed of the workflow) |
 | `--limit` | the number of the pictures (0: all of them) |
@@ -278,9 +290,9 @@ The live run on the kit of the work (the server of ComfyUI 0.48.0, the RTX
 frame of the scene of `BLINK.WSA`), **12–14 seconds for the two pictures**,
 0 errors, 0 problems.
 
-| the picture | before | after (the mode `x`) | after (the mode `exact`) |
+| the picture | before | after (the default, the mode `exact`) | after (the mode `x`) |
 |---|---|---|---|
-| the monster `ORC.SHP` | 56×96 | 64×112 | 112×192 |
+| the monster `ORC.SHP` | 56×96 | 112×192 | 64×112 (squeezed by the limit) |
 | the scene `BLINK.WSA` | 320×200 | 640×400 | 640×400 |
 
 **The pack of the port has not been run through the upscale.**  The quality of
@@ -295,9 +307,11 @@ the verdict is given the pack (18 198 pictures) is left alone.
 * The alpha of the model is not the alpha of the picture, and the wrapper
   works around it with the alpha of the original.  The mode `model` gives the
   alpha of the model (with its holes) for the pictures that must have it.
-* The mode `x` (the rule of the operator) cuts the pictures that are taller
-  than they are wide — the monsters of the game are such pictures.  The mode
-  `exact` grows them in every direction.
+* The mode `x` squeezes the pictures that are taller than they are wide —
+  the monsters of the game are such pictures: the node renders them at the
+  resolution and then scales them down to the limit of the width, so the
+  detail is thrown away.  The default is the mode `exact`, which grows every
+  picture by the factor in every direction.
 * The quality of the upscale is the verdict of the operator: the picture of
   the 1994 art is the picture of the game, and a neural network makes it
   another picture.  The gate of the work does not measure the quality of the

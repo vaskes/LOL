@@ -13,20 +13,25 @@ The README of the folder (AssetsImprovementPipelines/SeedVR2/README.md) holds
 the whole list of what the pipeline needs: the server of ComfyUI, the
 nodes, the models, the licences and the hardware.
 
-The rule of the size: the width of the picture times the factor of the
-upscale is the resolution of the workflow (the fields resolution and
-max_resolution of the node of the upscaler), so a picture that is upscaled
-twice with the factor 2 grows four times: 320 -> 640 -> 1280.  The node
-keeps the proportion of the picture (the resolution is the short side of it)
-and the field max_resolution is the limit of every side, so the width of the
-picture is the one that is asked for.
+The rule of the size: the picture grows by the factor in every direction, the
+width of the picture times the factor is the width of the result and the
+height of the picture times the factor is the height of the result (the
+scene of 320x200 with the factor 2 is 640x400, the monster of 56x96 is
+112x192).  The node of the upscaler does not take the width: the field
+resolution is the SHORT side of the result (the node keeps the proportion
+of the picture) and the field max_resolution is the limit of every side, so
+the wrapper asks for the short side times the factor and sets the limit to
+the long side times the factor.  That is the mode exact, the default.
 
-The mode --resolution_mode=exact asks the node for the short side and sets
-the limit to the long side: the picture grows by the factor in every
-direction, and the picture of a monster (56x96, taller than it is wide) is
-not cut by the limit of the short side.  The mode x (the default) is the
-rule of the operator: the width of the picture times the factor is the
-resolution and the limit.
+The mode --resolution_mode=x is the other rule: the width of the picture
+times the factor is the resolution AND the limit, so the picture is fitted
+into a box of the width of the picture times the factor.  A picture that is
+wider than it is tall grows by the factor (the scene of 320x200 is 640x400),
+but a picture that is taller than it is wide (the monster of 56x96) is
+squeezed by the limit (64x112, not 112x192): the node renders the picture at
+the resolution and then scales both sides down to the limit, so the detail
+that the model has made is thrown away.  The wrapper says when the limit
+squeezes the picture.
 
 The alpha is kept: the workflow joins the picture with its alpha before the
 upscaler (the node JoinImageWithAlpha) and the upscaler gives the alpha back
@@ -235,8 +240,8 @@ def main():
                         help="the server of ComfyUI")
     parser.add_argument("--workflow", default=DEFAULT_WORKFLOW,
                         help="the workflow of the upscale")
-    parser.add_argument("--resolution_mode", choices=("x", "exact"), default="x",
-                        help="the rule of the resolution of the workflow")
+    parser.add_argument("--resolution_mode", choices=("exact", "x"), default="exact",
+                        help="the rule of the size: exact (the default, the factor in every direction) or x (the width times the factor is the resolution and the limit)")
     parser.add_argument("--alpha", choices=("original", "model", "none"), default="original",
                         help="the alpha of the picture: the alpha of the original that is scaled up (the default), the alpha of the model, or none")
     parser.add_argument("--seed", type=int, default=None,
@@ -292,10 +297,19 @@ def main():
         resolution, limit = resolution_of(width, height, args.upscale_factor,
                                            args.resolution_mode)
         wanted = expected_size(width, height, resolution, limit)
+        squeezed = (wanted[0] != int(round(width * args.upscale_factor))
+                    or wanted[1] != int(round(height * args.upscale_factor)))
         if args.dry_run:
             print("  %s: %dx%d -> %dx%d (the resolution %d, the limit %d)"
                   % (relative, width, height, wanted[0], wanted[1],
                      resolution, limit))
+            if squeezed:
+                print("      the limit of the node squeezes the picture: %dx%d "
+                      "instead of %dx%d (the mode %s)"
+                      % (wanted[0], wanted[1],
+                         int(round(width * args.upscale_factor)),
+                         int(round(height * args.upscale_factor)),
+                         args.resolution_mode))
             continue
         if args.skip_existing and os.path.exists(target):
             continue
@@ -335,6 +349,13 @@ def main():
             print("  %s: %dx%d -> %dx%d %s"
                   % (relative, width, height, result.size[0], result.size[1],
                      result.mode))
+            if squeezed:
+                print("      the limit of the node squeezed the picture: %dx%d "
+                      "instead of %dx%d (the mode %s)"
+                      % (result.size[0], result.size[1],
+                         int(round(width * args.upscale_factor)),
+                         int(round(height * args.upscale_factor)),
+                         args.resolution_mode))
         except Exception as error:
             problems += 1
             print("  %s: ERROR %s" % (relative, error), file=sys.stderr)
