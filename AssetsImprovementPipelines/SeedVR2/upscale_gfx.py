@@ -156,6 +156,16 @@ def resolution_of(width, height, factor, mode):
     return value, value
 
 
+def even_of(value):
+    """The even number that is not bigger than the value: the node asks for
+    the even numbers, so the size of the picture that it makes is even.
+    """
+    size = int(round(value))
+    if size % 2:
+        size -= 1
+    return size if size >= 2 else 2
+
+
 def expected_size(width, height, resolution, limit):
     """The size of the picture that the node makes: the short side becomes
     the resolution, the proportion is kept and the limit cuts every side.
@@ -169,7 +179,7 @@ def expected_size(width, height, resolution, limit):
         scale = limit / longest
         w *= scale
         h *= scale
-    return int(round(w)), int(round(h))
+    return even_of(w), even_of(h)
 
 
 def put_alpha(original, result, mode):
