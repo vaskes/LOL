@@ -214,7 +214,13 @@ void TimAnimator::update(int animIndex) {
 
 	anim->nextFrame += (anim->frameDelay * _vm->_tickLength);
 
-	anim->wsa->displayFrame(anim->curFrame - 1, 0, anim->x, anim->y, 0, 0, 0);
+	// The script of the game starts the animation of a member that the
+	// port does not have: there is no movie to draw, and the animation
+	// goes on (the same guard as in the draw of the frame and in the play
+	// of the part).
+	if (anim->wsa)
+		anim->wsa->displayFrame(anim->curFrame - 1, 0, anim->x, anim->y, 0, 0, 0);
+
 	anim->nextFrame += _host->getMillis();
 }
 

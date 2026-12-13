@@ -1,0 +1,49 @@
+# The crash of the tavern of the Southland Forest (the wave W42.20).
+#
+# The load of the last autosave and two steps forward: the party of the
+# save "Southland Forest Start" stands in the field of the Southland
+# Forest, and the door of the tavern is two steps ahead.  The scene of the
+# tavern is the scene of the intro (the actors of the level 3 are the
+# actors of O03B.PAK: the fireplace, the chandelier, the patron, Timothy
+# and Tyrus), and the crash was in the update of the background
+# animations of the scene.
+#
+# The format: one event per line, '#' starts a comment.
+#
+#   mouse move X Y   the mouse goes to this place of the window (320x200)
+#   mouse down       the left button goes down
+#   mouse up         the left button comes up
+#   key CODE         the key goes down and up (the code of the game:
+#                    46 is the period, 257 is the key up)
+#   wait N           pause for N iterations of the engine
+
+# The intro with the logos of the studios is skipped with the key of the
+# period.
+key 46
+
+# The title of the game is skipped with a click.
+mouse move 170 31
+mouse down
+mouse up
+
+# The title menu: the item "Load a Game".
+wait 12000
+mouse move 150 175
+mouse down
+mouse up
+
+# The window of the loads: the slot 5 of the list of the saves (the last
+# autosave of the operator).
+wait 5000
+mouse move 160 75
+mouse down
+mouse up
+
+# The game reads the savegame and the field of the level begins.
+wait 40000
+
+# Two steps forward: the door of the tavern.
+key 257
+wait 3000
+key 257
+wait 60000

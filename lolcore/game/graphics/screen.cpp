@@ -525,8 +525,16 @@ bool Screen::portHasMember(const char *filename, bool withFrames) const {
 	// index with no frame: the scripts of the game ask for it, the file of
 	// 1994 is not there, and 1994 draws nothing for it.
 	if (member.size() > 4 && member.compare(member.size() - 4, 4, ".WSA") == 0) {
+		// The copy of the member that the engine reads is the copy of the
+		// container that holds it: a member that lives in a container only
+		// is in the index under the name of the container, and its plain
+		// name carries the number of the frames and no geometry - the
+		// loader of the index drops such a name (the wave W42.19: the
+		// actors of the tavern of the Southland Forest, FIREPLCE.WSA,
+		// PATRON.WSA, CHANDELR.WSA and TYRUS_S.WSA, were not found, and
+		// the movie of them was not made).
 		const lol::AnimationEntry *animation =
-			lol::GraphicsIndex::instance().animation(member);
+			lol::GraphicsIndex::instance().animation(member, packContainer(member));
 		if (!animation)
 			return false;
 		return !withFrames || animation->frames > 0;
