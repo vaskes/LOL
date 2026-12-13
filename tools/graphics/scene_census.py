@@ -56,6 +56,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from build_pack_colours import member_own_palette  # noqa: E402
 from pak_indexer import build_index, merge_layer, ordered_paks  # noqa: E402
+from shp_renderer import parse_shp, strip_cps_container  # noqa: E402
 from tim_blocks import load_blocks  # noqa: E402
 
 # The call of a listing: the address, the name of the call and its arguments.
@@ -165,6 +166,68 @@ def palette_of_vcn(maps, name, upper=None):
     if upper is None:
         upper = bytes(768 - VCN_PALETTE)
     return expand6(palette) + upper
+
+
+def picture_of_monster(raw):
+    """The table of the remap of the slots of a monster: the picture 16 of the
+    file of the monster.
+
+    The engine of 1994 gives a monster the picture of its palette (upstream
+    engine/sprites_lol.cpp: loadMonsterShapes).  The picture is the table of
+    the remap: the first column is the colour of the level, the second is the
+    colour of the monster.  The picture of the wraith is 3x14, and the
+    thirteen colours of its figures are in it: the figure of the monster is
+    drawn with the palette of the level and with the colours of the picture.
+    """
+    if not raw:
+        return None
+    container, _is_cps = strip_cps_container(raw)
+    frames = parse_shp(container)
+    if not frames or len(frames) < 17:
+        return None
+    frame = frames[16]
+    if frame is None or frame["color_table"] is not None:
+        return None
+    width = frame["width"]
+    pixels = frame["pixels"]
+    if not pixels:
+        return None
+    if isinstance(pixels[0], int):
+        rows = [pixels[y * width:(y + 1) * width]
+                for y in range(frame["height"])]
+    else:
+        rows = [list(row) for row in pixels]
+    remap = {}
+    for row in rows:
+        if len(row) < 2:
+            continue
+        base, own = row[0], row[1]
+        if own and own != base:
+            remap[base] = own
+    return remap or None
+
+
+def palette_of_ice(palette):
+    """The palette of the ice of the spell of 1994.
+
+    While the spell is on, the engine paints the screen in the colour of the
+    ice (the palette tpal of LoLEngine::processMagicIce): every colour of the
+    lower half of the screen loses its red and doubles its blue, and the
+    shards of the ice are drawn with it.
+    """
+    out = bytearray(palette)
+    for i in range(1, 128):
+        if (i + 1) * 3 > len(palette):
+            break
+        r = palette[i * 3] * 63 // 255
+        g = palette[i * 3 + 1] * 63 // 255
+        b = palette[i * 3 + 2] * 63 // 255
+        avg = (r + g + b) // 3
+        out[i * 3] = 0
+        out[i * 3 + 1] = avg * 255 // 63
+        out[i * 3 + 2] = min(avg * 2, 63) * 255 // 63
+    out[0] = out[1] = out[2] = 0
+    return bytes(out)
 
 
 def read_corpus(pak_dir, extra_pak_dirs):
@@ -839,6 +902,15 @@ def main(argv=None):
         # is in ENG/INTRO5.PAK with the flag 0x01, RICHARD1/3 carry none
         "RICHARD1.WSA": "own.RICH1.WSA.pal",
         "RICHARD3.WSA": "own.RICH1.WSA.pal",
+        # The healing of 1994: the shapes of the spell are drawn with the
+        # colours of the effects (the tables of the transparency are built
+        # from FXPAL.COL: LoLEngine::createTransparencyTables, and the colours
+        # of the spell are the slots 2..5 of that palette: white, pale
+        # yellow, yellow, orange).  In the palette of the general layer those
+        # slots are red and pink, and the healing came out red (the review of
+        # the operator of 2026-12-13: the healing in the game is not red).
+        "HEAL.SHP": "col.FXPAL.COL",
+        "HEALI.SHP": "col.FXPAL.COL",
     }
     for _member, _key in PALETTE_CORRECTIONS.items():
         # The key can be a key the census builds itself: the synthetic
@@ -855,6 +927,61 @@ def main(argv=None):
                   % (_member, _key), file=sys.stderr)
             continue
         keys[_key] = _pal
+        palette_of[_member] = _key
+        members_of_scene.setdefault(_key, set()).add(_member)
+
+    # The palette of a monster of its own and the palette of the ice of the
+    # spell of 1994: the two palettes the engine builds by itself.
+    def palette_of_the_member(member):
+        key = palette_of.get(member)
+        if key is None:
+            return None, None
+        palette = keys.get(key)
+        if palette is None:
+            palette = palette_of_key(key)
+        if palette is None:
+            return None, None
+        return key, palette
+
+    # The wraith of the tower carries a picture of its own palette: the
+    # picture 16 of its file is the table of the remap of the slots (the first
+    # column is the colour of the level, the second is the colour of the
+    # monster: the engine of 1994 draws the monster with it, upstream
+    # engine/sprites_lol.cpp: loadMonsterShapes).  The apparition and the
+    # guard of the tower carry no such picture (their files hold sixteen
+    # figures), so they keep the colours of the level.
+    for _member in ("WRAITH.SHP",):
+        _copies = corpus.get(_member)
+        _remap = picture_of_monster(_copies[0][1]) if _copies else None
+        _key, _base = palette_of_the_member(_member)
+        if not _remap or _base is None:
+            print("the palette of the monster does not resolve: %s" % _member,
+                  file=sys.stderr)
+            continue
+        _palette = bytearray(_base)
+        for _from, _to in _remap.items():
+            if (_from + 1) * 3 > len(_palette) or (_to + 1) * 3 > len(_palette):
+                continue
+            _palette[_from * 3:_from * 3 + 3] = _base[_to * 3:_to * 3 + 3]
+        _key = "mon." + _member
+        keys[_key] = bytes(_palette)
+        palette_of[_member] = _key
+        members_of_scene.setdefault(_key, set()).add(_member)
+        print("the monster %s carries a palette of its own: %s" % (_member, _remap))
+
+    # The ice of the spell of 1994: while the spell is on, the engine paints
+    # the screen in the colour of the ice (the palette tpal of
+    # LoLEngine::processMagicIce), and the shards of the ice are drawn with
+    # it.  The shards are the figure of the general layer, so the palette of
+    # the screen of the layer is the one that is tinted.
+    for _member in ("ICE.SHP",):
+        _key, _base = palette_of_the_member(_member)
+        if _base is None:
+            print("the palette of the ice does not resolve: %s" % _member,
+                  file=sys.stderr)
+            continue
+        _key = "ice." + _member
+        keys[_key] = palette_of_ice(_base)
         palette_of[_member] = _key
         members_of_scene.setdefault(_key, set()).add(_member)
 
