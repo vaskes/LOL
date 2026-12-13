@@ -65,6 +65,13 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 DEFAULT_WORKFLOW = os.path.join(HERE, "seedvr2_upscale.json")
 DEFAULT_SERVER = "http://127.0.0.1:8188"
 
+RESAMPLES = {
+    "bilinear": Image.Resampling.BILINEAR,
+    "bicubic": Image.Resampling.BICUBIC,
+    "lanczos": Image.Resampling.LANCZOS,
+    "nearest": Image.Resampling.NEAREST,
+}
+
 UPSCALER_CLASS = "SeedVR2VideoUpscaler"
 LOAD_IMAGE_CLASS = "LoadImage"
 SAVE_IMAGE_CLASS = "SaveImage"
@@ -86,9 +93,14 @@ class Comfy:
             return response.read()
 
     def upload(self, path, name):
-        """The picture goes into the folder of the inputs of the server."""
-        with open(path, "rb") as handle:
-            data = handle.read()
+        """The picture goes into the folder of the inputs of the server.  The
+        picture is a path of a file or the bytes of a picture.
+        """
+        if isinstance(path, (bytes, bytearray)):
+            data = bytes(path)
+        else:
+            with open(path, "rb") as handle:
+                data = handle.read()
         boundary = "----lolupscale" + uuid.uuid4().hex
         body = bytearray()
         for field, value in (("type", "input"), ("overwrite", "true")):
@@ -244,6 +256,10 @@ def main():
                         help="the rule of the size: exact (the default, the factor in every direction) or x (the width times the factor is the resolution and the limit)")
     parser.add_argument("--alpha", choices=("original", "model", "none"), default="original",
                         help="the alpha of the picture: the alpha of the original that is scaled up (the default), the alpha of the model, or none")
+    parser.add_argument("--pre_scale", type=float, default=1.0,
+                        help="the factor of the math scale of the picture BEFORE the model sees it (1: no scale; the model works better with a picture that is not too small)")
+    parser.add_argument("--pre_resample", choices=tuple(RESAMPLES), default="bilinear",
+                        help="the filter of the math scale (the default is the lerp: bilinear)")
     parser.add_argument("--seed", type=int, default=None,
                         help="the seed of the workflow")
     parser.add_argument("--limit", type=int, default=0,
@@ -294,6 +310,20 @@ def main():
         target = os.path.join(output, relative)
         with Image.open(path) as image:
             width, height = image.size
+            payload = path
+            if args.pre_scale != 1.0:
+                # the picture is scaled by the math before the model sees it:
+                # the size of the model is the size of the picture that goes
+                # to it, so the model works with a picture that is not too
+                # small (the sprites of the game are very small)
+                new_width = max(2, int(round(width * args.pre_scale)))
+                new_height = max(2, int(round(height * args.pre_scale)))
+                scaled = image.convert("RGBA").resize(
+                    (new_width, new_height), RESAMPLES[args.pre_resample])
+                buffer = io.BytesIO()
+                scaled.save(buffer, format="PNG")
+                payload = buffer.getvalue()
+                width, height = scaled.size
         resolution, limit = resolution_of(width, height, args.upscale_factor,
                                            args.resolution_mode)
         wanted = expected_size(width, height, resolution, limit)
@@ -303,6 +333,9 @@ def main():
             print("  %s: %dx%d -> %dx%d (the resolution %d, the limit %d)"
                   % (relative, width, height, wanted[0], wanted[1],
                      resolution, limit))
+            if args.pre_scale != 1.0:
+                print("      the math scale x%g (%s) before the model"
+                      % (args.pre_scale, args.pre_resample))
             if squeezed:
                 print("      the limit of the node squeezes the picture: %dx%d "
                       "instead of %dx%d (the mode %s)"
@@ -318,7 +351,7 @@ def main():
             os.makedirs(folder, exist_ok=True)
         try:
             name = "u%06d_%s" % (index, os.path.basename(path))
-            uploaded = client.upload(path, name)
+            uploaded = client.upload(payload, name)
             workflow = copy.deepcopy(template)
             # the nodes of the copy of the workflow are the ones that are
             # changed: the template of the workflow stays as it is

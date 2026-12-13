@@ -271,6 +271,8 @@ The options:
 | `--workflow` | the workflow of the upscale (the default: the file of this folder) |
 | `--resolution_mode` | `exact` (the default): the factor in every direction; `x`: the width × the factor is the resolution and the limit (the tall pictures are squeezed by it) |
 | `--alpha` | `original` (the default), `model` or `none` |
+| `--pre_scale` | the factor of the **math** scale of the picture before the model sees it (1: no scale) |
+| `--pre_resample` | the filter of the math scale: `bilinear` (the default, the lerp), `bicubic`, `lanczos`, `nearest` |
 | `--seed` | the seed of the noise (the default: the seed of the workflow) |
 | `--limit` | the number of the pictures (0: all of them) |
 | `--timeout` | the seconds of one picture (the default is 1800) |
@@ -294,6 +296,38 @@ frame of the scene of `BLINK.WSA`), **12–14 seconds for the two pictures**,
 |---|---|---|---|
 | the monster `ORC.SHP` | 56×96 | 112×192 | 64×112 (squeezed by the limit) |
 | the scene `BLINK.WSA` | 320×200 | 640×400 | 640×400 |
+
+### The math scale before the model (the experiment with the orc)
+
+The idea of the operator: the sprites of the game are very small (the orc is
+56x96), and the model works better with a picture that is not too small, so
+the picture is scaled by the math (the lerp) **before** the model sees it.
+The wrapper does it with the option `--pre_scale`.
+
+The measured on the orc (the first frame of `ORC.SHP`, the server of ComfyUI
+0.48.0, the DiT 7B in fp16, one picture per run):
+
+| the variant | the size | the sharpness at one display size (112x192) | the time |
+|---|---|---|---|
+| the original | 56x96 | 9.1 | — |
+| the math only (the lerp x2), without the model | 112x192 | 6.1 | — |
+| the model straight x2 (the pipeline as it was) | 112x192 | **15.1** | 10 s |
+| the math x2, then the model x1 (the same size) | 112x192 | 10.1 | 8 s |
+| the math x2 (the lerp), then the model x2 | 224x384 | 12.1 | 6 s |
+| the math x2 (the lanczos), then the model x2 | 224x384 | 13.5 | 6 s |
+| the math x2 (the lerp), then the model x2, the **sharp** model | 224x384 | 12.1 | 27 s |
+
+(The sharpness is the mean of the laplacian of the luma of the sprite: the
+higher, the harder the edges.  Every picture is measured at the same
+display size of 112x192, so the numbers can be compared with each other.)
+
+What it says: the math alone is the worst thing of all (the lerp makes the
+sprite soft, 6.1), and the model straight on the small picture gives the
+hardest edges at the size of 112x192 (15.1).  The math before the model
+gives the **biggest** picture (224x384, four times the original) and the
+finest detail in it, and the lanczos is a little better than the lerp
+(13.5 against 12.1).  The `sharp` model of ByteDance Seed is not better
+here (12.1) and it is three times slower.
 
 **The pack of the port has not been run through the upscale.**  The quality of
 the upscale of the monsters is under the verdict of the operator, and until
