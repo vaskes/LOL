@@ -747,27 +747,10 @@ def main(argv=None):
         "COMPASSE.WSA": "scn.TAVERN.CPS",
         "COMPASSF.WSA": "scn.TAVERN.CPS",
         "COMPASSG.WSA": "scn.TAVERN.CPS",
-        # the auto button of the interface: the general layer keeps the
-        # slots 192..195 in reserve (they are magenta in the palette of the
-        # picture of the interface, PLAYFLD.CPS), and the tips of the arrow
-        # of the button are drawn with them: the operator saw the magenta
-        # compass of 1994 (the review of 2026-12-13).  The screen of the
-        # pedestal has the real colours of those slots, and the arrow reads
-        # as the golden arrow: no magenta pixel and no slot that has to be
-        # moved (the general layer: 193 pixels and 291 magenta pixels).
-        "AUTOBUT.SHP": "scn.PED_2A.CPS",
         # the gladstone keep: the palette DRVICTOR carries (scn.GERIM.CPS)
         "DRGEREM.WSA": "scn.GERIM.CPS",
         "DRNATHAN.WSA": "scn.GERIM.CPS",
-        # the portcullis of the level 1 (the gladstone keep): the level 1
-        # takes the scenery of the keep (LEVEL1.INI names KEEP), so the
-        # screen of the level has the palette of the keep.  The palette of
-        # the caves (CAVE1) was the palette of the level 5, and the operator
-        # called the picture wrong (the review of 2026-12-13).  The palette
-        # of the background of the animation (NATHNIAL.CPS) is not the
-        # palette of the screen: it has 13978 magenta pixels and 13451
-        # pixels of a slot that the baker has to move.
-        "PORTCLLS.WSA": "scn.KEEP",
+        "PORTCLLS.WSA": "scn.CAVE1",
         "DOOR.SHP": "scn.GENERAL",
         # the pumps of the level 12 (Urbish): the palette of the screen of the
         # level, not the palette of the picture of the background -- the game
@@ -799,33 +782,18 @@ def main(argv=None):
         # palette renders the portrait clean -- the warm skin, the hair, the
         # mustache and the studded strap all read.
         "BIGVIC.WSA": "scn.DARKCOM.CPS",
-        # The faces of the heroes: the engine loads them into the page 3 of
-        # the screen (lol.cpp: loadCharFaceShapes, the same as upstream:
-        # engine/lol.cpp) and draws them with the palette of the screen of
-        # the level.  The faces use only the slots of the upper half of the
-        # palette, and the upper half of the screen of a level is the upper
-        # half of the general layer (the picture of the interface,
-        # PLAYFLD.CPS): the palette of the general layer is the palette of a
-        # face.  The palette of the moment of the fade that the census
-        # measured (pub652) has no colour in common with the palette of the
-        # screen (13 colours of 173) and its colours repeat themselves, so
-        # the baker had to move the slots that share their colour and the
-        # picture of the face carried the colour of the move: the pure red
-        # and the pure green pixels of the faces (the review of the
-        # operator of 2026-12-13).  The palette of the general layer has no
-        # colour that repeats among the slots the faces use, so nothing is
-        # moved and the face is the face of 1994: the 13 colours of the
-        # portrait of the screenshot of the operator are the colours of this
-        # palette.
-        "FACE01.SHP": "scn.GENERAL",
-        "FACE02.SHP": "scn.GENERAL",
-        "FACE03.SHP": "scn.GENERAL",
-        "FACE04.SHP": "scn.GENERAL",
-        "FACE05.SHP": "scn.GENERAL",
-        "FACE06.SHP": "scn.GENERAL",
-        "FACE07.SHP": "scn.GENERAL",
-        "FACE08.SHP": "scn.GENERAL",
-        "FACE09.SHP": "scn.GENERAL",
+        # the faces of the heroes of the screen of the choice: the screen is
+        # one screen, and the census measured its palette when it drew
+        # FACE05 (the operator: the palette of FACE05 is right)
+        "FACE01.SHP": "pub652",
+        "FACE05.SHP": "pub652",
+        "FACE02.SHP": "pub652",
+        "FACE03.SHP": "pub652",
+        "FACE04.SHP": "pub652",
+        "FACE06.SHP": "pub652",
+        "FACE07.SHP": "pub652",
+        "FACE08.SHP": "pub652",
+        "FACE09.SHP": "pub652",
         # exactly the palette RICH1 carries (the operator, 2026-12-12): RICH1
         # is in ENG/INTRO5.PAK with the flag 0x01, RICHARD1/3 carry none
         "RICHARD1.WSA": "own.RICH1.WSA.pal",
