@@ -331,6 +331,8 @@ The measured on the orc (the first frame of `ORC.SHP`, the server of ComfyUI
 | the math x2 (the lanczos), then the model x2 | 224x384 | 13.5 | 6 s |
 | the math x2 (the lerp), then the model x2, the **sharp** model | 224x384 | 12.1 | 27 s |
 | the math x4 (the lanczos), then the model x2 | 448x768 | 10.0 | 12 s |
+| the **sharp** model, straight x2 | 112x192 | 14.4 | 14 s |
+| the **sharp** model, lanczos x2, then the model x2 | 224x384 | 12.9 | 6 s |
 
 (The sharpness is the mean of the laplacian of the luma of the sprite: the
 higher, the harder the edges.  Every picture is measured at the same
@@ -351,6 +353,15 @@ display size of 112x192).  The model invents the hard edges when the picture
 it gets is small and pixelated, and it follows the smoothness of the
 interpolation when the picture it gets is big and smooth: the more the
 sprite is smoothed before the model, the less the model has to add.
+
+The `sharp` model of ByteDance Seed is the other name of the same game: its
+weights are really other ones (6 of the 6 sampled tensors differ from the
+plain 7B) and its picture is really another one (the md5 of the picture is
+not the same, the mean difference is 5 of 255), but it is **softer**, not
+sharper: 14.4 against 15.1 on the straight x2, and 12.9 against 13.5 on the
+lanczos x2 and the model x2.  The eye sees it too: the sword and the folds
+of the hood are rounded.  So the `sharp` model is not the way out for the
+sprites of the game.
 
 **The pack of the port has not been run through the upscale.**  The quality of
 the upscale of the monsters is under the verdict of the operator, and until
