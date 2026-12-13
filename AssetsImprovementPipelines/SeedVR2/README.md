@@ -90,7 +90,8 @@ The models of this workflow (the ones that are on the kit of the work):
 
 | the model | the file | the size | what it is |
 |---|---|---|---|
-| the DiT 7B (fp16) | `seedvr2_ema_7b_fp16.safetensors` | 16 479 334 424 B (15.35 GiB) | the model of the workflow of this folder |
+| the DiT 7B (fp16) | `seedvr2_7b_fp16.safetensors` | 16 480 583 960 B (15.35 GiB) | the model of the workflow of this folder (the fattest of the kit) |
+| the DiT 7B (fp16, the name of the ema) | `seedvr2_ema_7b_fp16.safetensors` | 16 479 334 424 B (15.35 GiB) | the same weights, see the note below |
 | the DiT 7B sharp (fp16) | `seedvr2_ema_7b_sharp_fp16.safetensors` | 16 479 334 424 B (15.35 GiB) | the same, trained to keep the edges sharp |
 | the DiT 3B (fp16) | `seedvr2_ema_3b_fp16.safetensors` | 6 783 018 808 B (6.32 GiB) | the lighter and the faster model |
 | the DiT 3B (int8) | `seedvr2_3b_int8_convrot.safetensors` | 3 458 259 704 B (3.22 GiB) | the quantized model for the little memory |
@@ -100,6 +101,19 @@ The models of this workflow (the ones that are on the kit of the work):
 
 (The `ema` in the name is the exponential moving average of the weights, the
 standard release of the model.)
+
+**The fattest file is not another model.**  The file
+`seedvr2_7b_fp16.safetensors` (16 480 583 960 B) is bigger than the ema one by
+1 249 536 B, and the reason is two extra tensors inside the checkpoint:
+`positive_conditioning` ([58, 5120], BF16, 593 920 B) and
+`negative_conditioning` ([64, 5120], BF16, 655 360 B) — the embeddings of the
+text, which the pack ships apart as the files `pos_emb.pt` and `neg_emb.pt`.
+All the **1128** weight tensors of the two files were compared byte by byte
+(the whole 16 GB, 20 seconds): **they are the same, 0 different**.  The
+result of the upscale is the same too: the pictures of the two models have the
+same md5.  The name of the model in the workflow is the fat one, because the
+operator asked for it, but the choice of the file changes nothing in the
+picture.
 
 Where the models live:
 
@@ -183,7 +197,7 @@ the pipeline of the port has made.
 |---|---|---|
 | `SeedVR2VideoUpscaler` | 10 | the upscale itself: it takes the picture (the image of the node 17), the model of the node 14 and the VAE of the node 13, and gives the picture back |
 | `SeedVR2LoadVAEModel` | 13 | loads `ema_vae_fp16.safetensors` on `cuda:0`, with the tiling of the encode and the decode |
-| `SeedVR2LoadDiTModel` | 14 | loads `seedvr2_ema_7b_fp16.safetensors` on `cuda:0`, with `blocks_to_swap=36` and the attention `sdpa` |
+| `SeedVR2LoadDiTModel` | 14 | loads `seedvr2_7b_fp16.safetensors` on `cuda:0`, with `blocks_to_swap=36` and the attention `sdpa` |
 | `SaveImage` | 15 | writes the result (the prefix of the name is set by the wrapper) |
 | `LoadImage` | 16 | reads the picture of the input of the server |
 | `JoinImageWithAlpha` | 17 | joins the picture with its alpha before the upscale (the alpha is the channel of the picture that is not a colour) |
