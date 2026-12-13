@@ -7,32 +7,59 @@ Chain (verified in ScummVM tree):
   string = NUL-terminated; decodeString1 (engine/util.cpp:29) then
   decodeString2 (util.cpp:70); display CP is ISO-8859-1 -> UTF-8.
 
-Tables decodeTable1/decodeTable2 are extracted at import time from the
-READ-ONLY reference file engine/util.cpp (no manual transcription).
+The tables decodeTable1/decodeTable2 are in the repository of the port
+(tools/decode_tables.py): the tree makes the listing of the scripts and the
+census of the scenes without any file from outside.  The values are taken
+from the reference file of the engine (engine/util.cpp) and they are checked
+against it when the file is at hand:
+  python3 tools/decode_text.py --check-tables
 """
 import os
 import re
 import struct
+import sys
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 UTIL_CPP = os.path.join(REPO, "scummvm-2026.4.0", "engines", "kyra",
                         "engine", "util.cpp")
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from decode_tables import DECODE_TABLE1, DECODE_TABLE2  # noqa: E402
 
-def _extract_table(src_text, name):
-    m = re.search(r"decodeTable%s?\b" % re.escape(name), src_text)
-    m = re.search(r"static const uint8 %s\[\]\s*=\s*\{(.*?)\};" % re.escape(name),
-                  src_text, re.S)
-    vals = [int(x, 16) for x in re.findall(r"0x([0-9A-Fa-f]{2})", m.group(1))]
-    return bytes(vals)
-
-
-with open(UTIL_CPP, "r") as _f:
-    _src = _f.read()
-DECODE_TABLE1 = _extract_table(_src, "decodeTable1")
-DECODE_TABLE2 = _extract_table(_src, "decodeTable2")
 assert len(DECODE_TABLE1) == 16, len(DECODE_TABLE1)
 assert len(DECODE_TABLE2) == 128, len(DECODE_TABLE2)
+
+
+def reference_tables(path=UTIL_CPP):
+    """The tables of the reference file of the engine, when the file is there."""
+    if not os.path.exists(path):
+        return None
+    with open(path, "r") as handle:
+        src = handle.read()
+
+    def extract(name):
+        m = re.search(r"static const uint8 %s\[\]\s*=\s*\{(.*?)\};" % name, src, re.S)
+        if not m:
+            return None
+        vals = [int(x, 16) for x in re.findall(r"0x([0-9A-Fa-f]{2})", m.group(1))]
+        return bytes(vals)
+
+    return extract("decodeTable1"), extract("decodeTable2")
+
+
+def check_tables(path=UTIL_CPP):
+    """The tables of the repository against the tables of the reference file."""
+    ref = reference_tables(path)
+    if ref is None:
+        return "the reference file is not there: %s" % path
+    for name, mine, other in (("decodeTable1", DECODE_TABLE1, ref[0]),
+                              ("decodeTable2", DECODE_TABLE2, ref[1])):
+        if other is None:
+            return "the reference file holds no %s" % name
+        if mine != other:
+            return "%s differs: the repository %s, the reference %s" % (
+                name, mine.hex(), other.hex())
+    return "the tables of the repository are equal to the tables of the reference"
 
 
 def decode_string1(src: bytes) -> bytes:
@@ -114,8 +141,13 @@ def decode_lang_file(data: bytes):
 
 
 if __name__ == "__main__":
-    import sys, json
-    for p in sys.argv[1:]:
+    import json
+
+    args = sys.argv[1:]
+    if args and args[0] == "--check-tables":
+        print(check_tables())
+        sys.exit(0)
+    for p in args:
         data = open(p, "rb").read()
         kind, obj = decode_lang_file(data)
         print(p, "kind=", kind)

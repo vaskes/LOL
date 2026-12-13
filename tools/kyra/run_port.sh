@@ -252,6 +252,12 @@ gates)
 		--extra-pak-dir "$ISO_DIR/ENG" --tim port/data/tim.json \
 		--backgrounds "$SCENES_TABLE" \
 		--pack game/graphics/png --palettes port/data/pack-palettes.json )
+	( cd "$ROOT" && python3 tools/graphics/check_pack_manifest.py \
+		--manifest docs/port/acceptance/pack/manifest.tsv \
+		--pack game/graphics/png )
+	( cd "$ROOT" && python3 tools/graphics/check_pack_manifest.py \
+		--manifest docs/port/acceptance/pack/manifest.tsv \
+		--pack game/graphics/png )
 	( cd "$ROOT" && python3 tools/graphics/check_wsa_page.py --root "$ROOT" --pack \
 		--scenes "$SCENES_TABLE" )
 	( cd "$ROOT" && python3 tools/graphics/check_cinematic_members.py )
