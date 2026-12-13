@@ -1,9 +1,18 @@
 # Lands of Lore: The Throne of Chaos — disassembly and a Linux port
 
-**A research and development kit: the source of an independent engine for the
-systems of *Lands of Lore: The Throne of Chaos* (Westwood Studios, 1994), and
-the pipeline that turns the game of your own copy of the CD into the assets
-that the engine reads.**
+> **LEGAL STATUS**: This repository contains NO copyrighted game content.
+> It is a reverse-engineering research project for educational purposes.
+> The engine reinterprets game mechanics observed from publicly documented
+> DOS executable behaviour. No original game assets, code, or media are
+> distributed or required to build this project.
+>
+> **TRADEMARK NOTICE**: "Lands of Lore" and "The Throne of Chaos" are
+> trademarks of Electronic Arts Inc. This project is not affiliated with,
+> endorsed by, or sponsored by EA or Westwood Studios.
+
+**A reverse-engineering research toolkit: an independent C++ engine that
+reimplements the game mechanics of a 1994 DOS RPG for educational and
+preservation purposes. This is NOT a game — it is a devkit/proof-of-concept.**
 
 > **No game content is in this repository.**  Not a picture, not a sound, not
 > a word of the dialogue, not a byte of the original files.  Everything the
@@ -15,7 +24,7 @@ that the engine reads.**
 
 The primary goal of this project is to translate, recreate or regenerate the
 original binary content of *Lands of Lore: The Throne of Chaos* into modern
-file formats — PNG, WAV, JSON, Lua and so on.  It is a proof of concept that a game stays playable with
+file formats — PNG, WAV, JSON, Lua and so on.  It is a proof of concept that a game stays loadable with
 **not one original byte** of the binary content of the game:
 
 * all the graphics are PNG now;
@@ -27,9 +36,9 @@ This repository is meant for the researchers and the developers who want to
 implement an improved version of the game on a modern game engine.  The
 target platform is **Linux** (tested on Ubuntu).
 
-The game itself is playable, but bugs, segfaults and other issues are almost
-imminent.  So if you only want to play the game — take the original ScummVM
-engine.
+The engine can load converted assets and run game logic, but stability is not
+a goal — this is a frozen research artifact.  So if you only want to play the
+game — take the original ScummVM engine.
 
 ## WHAT WE WERE STRIVING FOR
 

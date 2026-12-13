@@ -55,3 +55,14 @@ This project will never happen without ScummVM.
 
 The project is not affiliated with, endorsed by or sponsored by Westwood
 Studios, Virgin Interactive or Electronic Arts.
+
+## Research Purpose
+
+This project exists solely for:
+- Studying 1990s DOS game engine architecture
+- Preserving knowledge of Westwood Studios' technical innovations
+- Providing reference material for future game engine development
+
+This is NOT a product, NOT a game, and NOT intended for entertainment use.
+The maintainer has frozen development and will not provide support, bug fixes,
+or gameplay assistance.

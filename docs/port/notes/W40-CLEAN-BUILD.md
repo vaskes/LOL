@@ -6,7 +6,7 @@ the port cannot be built from a fresh clone - the whole process of the
 testing is in question.
 
 *Criterion.*  A fresh clone and one command give a tree of the port that is
-playable and that has the animations of the prologue and of the choice of the
+testable and that has the animations of the prologue and of the choice of the
 hero: the pack of the PNGs holds the frames of the members of the layer of the
 language, the sound of the game is rendered out of the files of the disc, and
 the census of the pack is clean.
