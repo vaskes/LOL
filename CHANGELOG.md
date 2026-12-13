@@ -18,6 +18,12 @@ The commits that are after the release v0.1.2.
 
 ### 2026-12-13
 
+- **docs(port)** — the release notes 0.1.2 hold the next report of the tester (`a522939c`)
+  the report of 14.12.2026 (02:32): the cave of Draracle is completed and the animation of Draracle is ok; all the animations of the scene are preset (the arm, the eyes, the close-up portrait, the cloaked figure); the one item is a minor bug: two frames of the animation of the feet are absent -- accepted by the tester; the report is recorded as it came, nothing is measured and nothing is changed in the build (Mavis, 2026-12-13)
+
+- **docs(repo)** — the changelog holds the new commits (`1d13bb06`)
+  the file is made by the tool tools/make_changelog.py out of the history of the repository, and the report of the tester of the forest of the north is in it now (Mavis, 2026-12-13)
+
 - **docs(port)** — the release notes 0.1.2 hold the next report of the tester (`3133e637`)
   the report of 14.12.2026 (02:26): the forest of the north is completed, and the animation of the boatman in the bushes does not really have Victor, only a boat; the animation of the boatman is correct until he speaks; the speaking animation is also absent; the reports of the tester are recorded as they come -- nothing is measured, nothing is changed in the build and nothing is looked into during the wave of the tests (Mavis, 2026-12-13)
 
