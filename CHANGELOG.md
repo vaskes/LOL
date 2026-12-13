@@ -18,6 +18,12 @@ The commits that are after the release v0.1.2.
 
 ### 2026-12-13
 
+- **docs(port)** — the release notes 0.1.2 hold the next report of the tester (`3133e637`)
+  the report of 14.12.2026 (02:26): the forest of the north is completed, and the animation of the boatman in the bushes does not really have Victor, only a boat; the animation of the boatman is correct until he speaks; the speaking animation is also absent; the reports of the tester are recorded as they come -- nothing is measured, nothing is changed in the build and nothing is looked into during the wave of the tests (Mavis, 2026-12-13)
+
+- **docs(repo)** — the changelog holds the new commits (`5c260086`)
+  the file is made by the tool tools/make_changelog.py out of the history of the repository, and the report of the tester of the cave of Draracle with the state of the gates is in it now (Mavis, 2026-12-13)
+
 - **docs(port)** — the release notes 0.1.2 hold the next report of the tester and the state of the gates as they are measured now (`2f04a4e6`)
   the report of 14.12.2026 (02:21): all the levels of the cave of Draracle are completed, the way of the emerald is taken, the way of the sapphire is blocked as the game intends it, the forest of the north is completed, no bugs, and the one item of the report is the death animation of TIM.WSA (a minor bug, accepted by the tester); TIM.WSA is the movie of the cinematic TIM1.TIM (24 frames of 176x120, the container O02B.PAK, over the background TIM.CPS into the page), and the death of the finale is another member (DEATH.WSA, 58 frames of 320x200, over DEATH.CPS); the gates of the tree are written as they are measured now: the pack is the pack of the reference (18198 pictures, byte for byte, 0 missing, 0 extra, 0 changed) and the gate of the palettes does not know the format of the pack of the release 0.1.1 yet (2952 problems of the size on the pack of the kit, where the note of the wave W42.14 had 34 problems on the pack before the bake) -- the gate has to be taught the new format (Mavis, 2026-12-13)
 
