@@ -316,6 +316,7 @@ The measured on the orc (the first frame of `ORC.SHP`, the server of ComfyUI
 | the math x2 (the lerp), then the model x2 | 224x384 | 12.1 | 6 s |
 | the math x2 (the lanczos), then the model x2 | 224x384 | 13.5 | 6 s |
 | the math x2 (the lerp), then the model x2, the **sharp** model | 224x384 | 12.1 | 27 s |
+| the math x4 (the lanczos), then the model x2 | 448x768 | 10.0 | 12 s |
 
 (The sharpness is the mean of the laplacian of the luma of the sprite: the
 higher, the harder the edges.  Every picture is measured at the same
@@ -328,6 +329,14 @@ gives the **biggest** picture (224x384, four times the original) and the
 finest detail in it, and the lanczos is a little better than the lerp
 (13.5 against 12.1).  The `sharp` model of ByteDance Seed is not better
 here (12.1) and it is three times slower.
+
+And the bigger the math scale is, the softer the result of the model is: the
+math x4 (the lanczos) and then the model x2 gives the biggest picture of all
+(448x768, eight times the original, 12 s) but the softest one (10.0 at the
+display size of 112x192).  The model invents the hard edges when the picture
+it gets is small and pixelated, and it follows the smoothness of the
+interpolation when the picture it gets is big and smooth: the more the
+sprite is smoothed before the model, the less the model has to add.
 
 **The pack of the port has not been run through the upscale.**  The quality of
 the upscale of the monsters is under the verdict of the operator, and until
