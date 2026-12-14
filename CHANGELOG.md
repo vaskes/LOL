@@ -16,7 +16,21 @@ the repository:
 
 The commits that are after the release v0.1.2.
 
+### 2026-12-14
+
+- **docs(port)** — the note of the wave W42.24 tells the cause of the hang of the swamp and the measure of it (`676b4611`)
+  the call olol_countSpecificMonsters reads the list of the types of the monsters up to the marker of the end of the list (-1), and the translation of the scripts lost the marker, so the engine read past the top of the stack and spun for ever; the probe of the check puts the call of the engine into the translation of the level (LEVEL11.INF, the function 1024) with a context of one cell (as the broken translation made it) or of two cells (as the EMC of 1994 made it): the binary without the guard hangs with the broken translation (236724236 warnings of the lines 1868 and 1869 in 90 seconds), and the three other runs go on without a warning of the lines 1868 and 1869 (Mavis, 2026-12-14)
+
+- **fix(engine)** — the count of the monsters of a type stops at the end of the stack too (`9bc46e68`)
+  the list of the types of the monsters is read out of the stack of the EMC up to the marker of the end of the list (-1), and a translation of the scripts that loses the marker made the engine read past the end of the stack for ever; the read stops at the top of the stack now (the line of the read moved from 1868 to 1874, and the warning of the other defect of the same kind, the call olol_updateBlockAnimations2, moved from 1884 to 1890) (Mavis, 2026-12-14)
+
+- **fix(script)** — the translation of the scripts keeps the marker of the end of the list of the types of the monsters (`914e1b4b`)
+  the signature of the call of the engine counts the cells of the stack by the constant indexes of the body of the call, and the body of olol_countSpecificMonsters reads the list with a variable index, so the marker of the end of the list (-1) was left out of the context of the call and the engine read the list past the top of the stack (the safe read of the state of the EMC warns and answers zero, and zero is not the marker, so the engine spun for ever -- the hang of the swamp of the report of the operator of 14.12.2026, 02:25); the table CALLS_WITH_A_LIST names the calls of the engine that read a list, and the translator counts the cells of such a call up to the marker, and the marker is one of the cells of the context (ctx[2] = -1) (Mavis, 2026-12-14)
+
 ### 2026-12-13
+
+- **docs(repo)** — the changelog holds the new commits (`916afcd5`)
+  the file is made by the tool tools/make_changelog.py out of the history of the repository, and the report of the tester of the cave of Draracle is in it now (Mavis, 2026-12-13)
 
 - **docs(port)** — the release notes 0.1.2 hold the next report of the tester (`a522939c`)
   the report of 14.12.2026 (02:32): the cave of Draracle is completed and the animation of Draracle is ok; all the animations of the scene are preset (the arm, the eyes, the close-up portrait, the cloaked figure); the one item is a minor bug: two frames of the animation of the feet are absent -- accepted by the tester; the report is recorded as it came, nothing is measured and nothing is changed in the build (Mavis, 2026-12-13)
