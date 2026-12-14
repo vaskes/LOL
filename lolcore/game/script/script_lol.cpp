@@ -1865,7 +1865,13 @@ int LoLEngine::olol_countSpecificMonsters(EMCState *script) {
 	int res = 0;
 	int cnt = 0;
 
-	while (stackPos(cnt) != -1)
+	// The list of the types of the monsters is read out of the stack of
+	// the EMC up to the marker of the end of the list (-1).  The read
+	// stops at the end of the stack too: the read past the end of it
+	// answers zero (the safe read of the debug build warns and answers
+	// zero), and the zero is not the marker of the end of the list, so a
+	// list without the marker would spin the engine for ever.
+	while (cnt <= EMCState::kStackLastEntry - script->sp && stackPos(cnt) != -1)
 		types |= (1 << stackPos(cnt++));
 
 	for (int i = 0; i < 30; i++) {
