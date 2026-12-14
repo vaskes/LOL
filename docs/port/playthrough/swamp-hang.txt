@@ -1,0 +1,23 @@
+key 46
+mouse move 170 31
+mouse down
+mouse up
+wait 12000
+mouse move 150 175
+mouse down
+mouse up
+wait 5000
+mouse move 160 75
+mouse down
+mouse up
+wait 40000
+key 257
+wait 8000
+key 258
+wait 8000
+key 258
+wait 8000
+key 257
+wait 8000
+key 258
+wait 60000
