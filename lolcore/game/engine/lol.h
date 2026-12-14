@@ -1142,6 +1142,19 @@ private:
 	void loadLevelGraphics(const char *file, int specialColor, int weight, int vcnLen, int vmpLen, const char *palFile);
 	void loadLevelBitmap(const char *name);
 
+	/**
+	 * The dump of the primitives of the maps of the levels: the table of the
+	 * levels says where every level is (the location of its map, the size of
+	 * its files, the file of its palette and the file of its blocks), and the
+	 * runtime dumps the primitives of the map of the location of every level
+	 * (the ground of the location and the panels of the walls).
+	 *
+	 * @param tablePath  the path of the table of the levels
+	 * @param error      the reason of the failure, when there is one
+	 * @return true when the levels were dumped
+	 */
+	bool dumpMapPrimitives(const std::string &tablePath, std::string *error = nullptr);
+
 	void resetItems(int flag);
 	void disableMonsters();
 	void resetBlockProperties();

@@ -590,6 +590,55 @@ public:
 	bool loadPack(const std::string &manifestPath, std::string *error = nullptr);
 
 	/**
+	 * The art of the maps of the levels: the pictures of the factor of 4 of
+	 * the background of the locations.
+	 *
+	 * The background of a location (the wall, the floor and the ceiling of
+	 * the room) is the window of the scene: it is made of the tiles of the
+	 * map of the level of 1994, and the pack of the PNGs holds no picture of
+	 * it.  The runtime draws it out of the page of the indices of 8 bits,
+	 * and the frame of the host gets blocks of 4x4 pixels of one colour
+	 * (the walls of the level were not upscaled, the report of the operator
+	 * of the 14th of December).  The art of the maps holds the picture of
+	 * the factor of 4 of every window that the game shows.
+	 *
+	 * @param manifestPath  the path of the manifest of the art of the maps
+	 * @param error         the reason of the failure, when there is one
+	 * @return true when the manifest was read
+	 */
+	bool loadMapArt(const std::string &manifestPath, std::string *error = nullptr);
+
+	/**
+	 * Draw the art of the factor of 4 of the background of a location on a
+	 * page of the true colour frame.
+	 *
+	 * @param pageNum  the page of the screen
+	 * @param x, y     the place of the window of the scene on the page
+	 * @param w, h     the size of the window of the scene
+	 * @param key      the key of the window (the digest of its layout)
+	 * @return true when the art was drawn
+	 */
+	bool drawMapArt(int pageNum, int x, int y, int w, int h, const std::string &key);
+
+	/**
+	 * Draw a part of the art of the maps on a page of the true colour frame.
+	 *
+	 * The part is given in the pixels of the picture of the factor of 4, and
+	 * it is put on the cells of the page.  The transparent pixels of the
+	 * picture are not written: the art that is under them stays (the ground
+	 * of the location under the wall that has a hole in it).
+	 *
+	 * @param pageNum  the page of the screen
+	 * @param cellX, cellY  the cell of the top left corner of the part
+	 * @param key      the key of the primitive
+	 * @param srcX, srcY, srcW, srcH  the part of the picture of the factor 4
+	 * @param flipped  the part is drawn mirrored
+	 * @return true when the art was drawn
+	 */
+	bool drawMapArtPart(int pageNum, int cellX, int cellY, const std::string &key,
+	                    int srcX, int srcY, int srcW, int srcH, bool flipped);
+
+	/**
 	 * Read the palettes the pack was baked with: a picture of the pack holds
 	 * the colour of its pixels, and the runtime turns the colour back into
 	 * the index of the palette of the screen with them.
@@ -749,11 +798,17 @@ public:
 	 * What is written into the page now covers the figures that were
 	 * under it, so they are not the pixels of the screen any more.
 	 *
+	 * The art of the room (the ground of the location and the panels of
+	 * the walls) is under the figures of the pack that stand on the
+	 * wall, and the figure that is drawn over it keeps the art under its
+	 * transparent pixels: the caller says that the art stays.
+	 *
 	 * @param pageNum  the page of the screen
 	 * @param x, y     the place of the rectangle on the page
 	 * @param w, h     the size of the rectangle
+	 * @param keepArt  the art of the room under the rectangle stays
 	 */
-	void clearTrueColourRect(int pageNum, int x, int y, int w, int h);
+	void clearTrueColourRect(int pageNum, int x, int y, int w, int h, bool keepArt = false);
 
 	/**
 	 * The number of the cells of the true colour frame of a page.
@@ -1459,6 +1514,9 @@ protected:
 
 	// the pack of the PNGs in true colour
 	lol::Pack _pack;
+	// the art of the maps: the pictures of the factor of 4 of the
+	// background of the locations
+	lol::Pack _mapArt;
 	bool _trueColour;
 	// The scale of the content: the number of the pixels of the frame of the
 	// host that one cell of the game takes.  It is 1 (the game of 1994) or
@@ -1483,6 +1541,12 @@ protected:
 	// is drawn again and again does not decode its picture again.
 	std::vector<uint8> _tcPixels[SCREEN_PAGE_NUM];
 	std::vector<uint8> _tcMask[SCREEN_PAGE_NUM];
+	// The art of the room (the ground of the location and the panels of the
+	// walls): the picture of the factor 4 of the primitives of the map.  It
+	// is the base of the transparent pixels of the figures of the pack that
+	// stand on the wall.
+	std::vector<uint8> _tcArt[SCREEN_PAGE_NUM];
+	std::vector<uint8> _tcArtPixels[SCREEN_PAGE_NUM];
 	std::vector<int> _tcWriter[SCREEN_PAGE_NUM];
 	std::vector<std::string> _tcWriterNames;
 	std::vector<uint8> _tcSurface;

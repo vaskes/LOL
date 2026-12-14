@@ -584,6 +584,20 @@ bool LoLEngine::showPackFrame(std::string *error) {
 		fprintf(stderr, "PACK: no palettes of the pack (%s)\n", palettesError.c_str());
 	}
 
+	// The art of the maps of the levels: the picture of the factor of 4
+	// of the background of the locations (the wall, the floor and the
+	// ceiling of the room).  The window of the scene has no picture in the
+	// pack of the PNGs, so the art of the maps is a pack of its own.
+	{
+		std::string mapArtPath = std::string(lol::Settings::getPath("path").str()) +
+		                          "/game/graphics/maps_x4/manifest.tsv";
+		std::string mapArtError;
+		if (screen()->loadMapArt(mapArtPath, &mapArtError))
+			fprintf(stderr, "MAPART: the art of the maps is read\n");
+		else
+			fprintf(stderr, "MAPART: no art of the maps (%s)\n", mapArtError.c_str());
+	}
+
 	const char *request = getenv("LOL_PACK_FRAME");
 	if (!request || !*request) {
 		// The run asks for the pack and not for a frame: the whole game
@@ -984,6 +998,22 @@ void LoLEngine::pauseEngineIntern(bool pause) {
 
 lol::Error LoLEngine::go() {
 	int action = -1;
+
+	// The dump of the primitives of the maps of the levels: the ground of
+	// every location and the panels of its walls.  The baker of the art of the
+	// maps makes the picture of the factor of 4 out of them (the environment
+	// LOL_MAP_DUMP names the folder of the dump).
+	{
+		const char *table = getenv("LOL_MAP_PRIM");
+		if (table && *table) {
+			std::string dumpError;
+			if (dumpMapPrimitives(table, &dumpError))
+				fprintf(stderr, "MAPPRIM: the primitives of the maps are dumped\n");
+			else
+				fprintf(stderr, "MAPPRIM: the dump of the primitives failed (%s)\n", dumpError.c_str());
+		}
+	}
+
 	if (_gameToLoad == -1) {
 		action = processPrologue();
 		if (action == -1)
@@ -1422,8 +1452,13 @@ void LoLEngine::startup() {
 		_emc->load("ITEM.INF", &_itemScript, &_opcodes);
 	}
 
-	_transparencyTable1 = new uint8[256];
-	_transparencyTable2 = new uint8[5120];
+	// The sweep of the art of the maps runs before the prologue, and it
+	// needs the tables of the transparency: they are made here only if the
+	// run has not made them yet.
+	if (!_transparencyTable1) {
+		_transparencyTable1 = new uint8[256];
+		_transparencyTable2 = new uint8[5120];
+	}
 
 	_loadSuppFilesFlag = 1;
 

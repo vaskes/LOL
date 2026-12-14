@@ -529,6 +529,157 @@ bool Screen::loadPack(const std::string &manifestPath, std::string *error) {
 	return true;
 }
 
+// The art of the maps of the levels: the picture of the factor of 4 of
+// the background of the locations.  The manifest of the art of the maps is
+// a manifest of a pack like the pack of the PNGs: the key of the window of
+// the scene is the member, and the picture of the factor of 4 of the window
+// is the picture of the member.
+bool Screen::loadMapArt(const std::string &manifestPath, std::string *error) {
+	if (!_trueColour) {
+		if (error)
+			*error = "the screen is not in true colour";
+		return false;
+	}
+
+	// The scale of the content is the scale of the pictures that the art
+	// of the maps reads: the pictures of the factor of 4 at the scale of 4.
+	_mapArt.setScale(_contentScale);
+
+	std::string message;
+	if (!_mapArt.loadFile(manifestPath, &message)) {
+		if (error)
+			*error = message;
+		return false;
+	}
+
+	fprintf(stderr, "MAPART: %u pictures of the art of the maps\n", (unsigned)_mapArt.size());
+	return true;
+}
+
+// The art of the factor of 4 of the background of a location: the window of
+// the scene is the picture of the room (the wall, the floor and the
+// ceiling), and the picture of the factor of 4 of it is written into the
+// frame of the true colour.  The cells of the window hold the art with its
+// own colour (the mask 2), the way the figures of the pack hold it: the
+// fade and the lamp are applied to it numerically.
+bool Screen::drawMapArt(int pageNum, int x, int y, int w, int h, const std::string &key) {
+	const int scale = _contentScale;
+	return drawMapArtPart(pageNum, x, y, key, 0, 0, w * scale, h * scale, false);
+}
+
+// The art of the maps: the picture of the factor of 4 of a primitive of the
+// map of the location (the ground of the location, the panel of a wall).
+// The part of the picture is put on the cells of the page, and the
+// transparent pixels of the picture are not written: the art that is under
+// them stays (the ground of the location under the wall that has a hole in
+// it).
+bool Screen::drawMapArtPart(int pageNum, int cellX, int cellY, const std::string &key,
+                            int srcX, int srcY, int srcW, int srcH, bool flipped) {
+	if (!_trueColour || _contentScale <= 1)
+		return false;
+
+	if (pageNum < 0 || pageNum >= SCREEN_PAGE_NUM)
+		return false;
+
+	const lol::PackEntry *entry = _mapArt.find(key, 0);
+	if (!entry)
+		// The primitive has no picture of the factor of 4: the page of the
+		// indices is drawn, and the frame of the host gets the blocks of the
+		// cells (the nearest neighbour).
+		return false;
+
+	lol::PngImage image;
+	std::string message;
+	if (!_mapArt.loadPixels(*entry, image, &message))
+		return false;
+
+	const int scale = _contentScale;
+	const int w = srcW / scale;
+	const int h = srcH / scale;
+	if (w <= 0 || h <= 0)
+		return false;
+
+	const int buffer = _pageMapping[pageNum];
+	std::vector<uint8> &pixels = _tcPixels[buffer];
+	std::vector<uint8> &mask = _tcMask[buffer];
+	std::vector<uint8> &indexes = _tcIndex[buffer];
+	std::vector<uint8> &art = _tcArt[buffer];
+	std::vector<uint8> &artPixels = _tcArtPixels[buffer];
+	// The buffers of the art of the room are their own: the figures of the
+	// pack are drawn before the room, and the buffers of the true colour
+	// are already there.
+	if (pixels.empty()) {
+		pixels.assign(trueColourCells() * tcCellBytes(), 0);
+		mask.assign(trueColourCells(), 0);
+		indexes.assign(trueColourCells(), 0);
+	}
+	if (art.empty())
+		art.assign(trueColourCells(), 0);
+	if (artPixels.empty())
+		artPixels.assign(trueColourCells() * tcCellBytes(), 0);
+
+	uint8 *page = getPagePtr(pageNum);
+	const size_t blockBytes = tcCellBytes();
+
+	for (int row = 0; row < h; row++) {
+		const int py = cellY + row;
+		if (py < 0 || py >= _screenHeight)
+			continue;
+		for (int col = 0; col < w; col++) {
+			const int px = cellX + col;
+			if (px < 0 || px >= SCREEN_W)
+				continue;
+
+			const size_t at = (size_t)py * SCREEN_W + px;
+			uint8 *dst = &pixels[at * blockBytes];
+			memset(dst, 0, blockBytes);
+
+			// The art of the room under the pixels of the picture: the
+			// transparent pixels of the picture do not write over it.
+			uint8 *artDst = &artPixels[at * blockBytes];
+
+			for (int sy = 0; sy < scale; sy++) {
+				for (int sx = 0; sx < scale; sx++) {
+					const int ix = flipped ? (srcX + srcW - 1 - (col * scale + sx))
+					                       : (srcX + col * scale + sx);
+					const int iy = srcY + row * scale + sy;
+					if (ix < 0 || iy < 0 || ix >= (int)image.width || iy >= (int)image.height)
+						continue;
+
+					const uint8 *src = &image.pixels[((size_t)iy * image.width + ix) * 4];
+					if (src[3] != 255)
+						// The transparent pixel of the picture: the art under it
+						// stays (the ground of the location under the wall that
+						// has a hole in it).
+						continue;
+
+					uint8 *out = dst + ((size_t)sy * scale + sx) * 4;
+					out[0] = src[0];
+					out[1] = src[1];
+					out[2] = src[2];
+					out[3] = 255;
+
+					uint8 *artOut = artDst + ((size_t)sy * scale + sx) * 4;
+					artOut[0] = src[0];
+					artOut[1] = src[1];
+					artOut[2] = src[2];
+					artOut[3] = 255;
+				}
+			}
+
+			// The art with its own colour: the fade and the lamp are applied
+			// to it numerically.
+			mask[at] = 2;
+			// The index of the cell is the index of the page: the layer of
+			// the indices of 1994 is the layer of the scale of 1.
+			indexes[at] = page ? page[at] : 0;
+			art[at] = 1;
+		}
+	}
+
+	return true;
+}
+
 // The palettes the pack was baked with: a picture of the pack holds the
 // colour of its pixels and not the index of the palette of the screen, so
 // the runtime turns a colour back into an index with them.
@@ -941,8 +1092,9 @@ bool Screen::drawPackFigure(int pageNum, const std::string &member, uint32 frame
 	// The figure covers what it writes and nothing else: the draw of 1994
 	// keeps what was under the pixels of the index 0 of the shape.  The
 	// mask of the figures of the pack must follow: the figure that was
-	// there is gone.
-	clearTrueColourRect(pageNum, x, y, w, h);
+	// there is gone.  The art of the room under the figure stays: it is
+	// the base of the transparent pixels of the figure.
+	clearTrueColourRect(pageNum, x, y, w, h, true);
 
 	// The scale of the picture of the pack: the picture of the factor 4 has
 	// four times the pixels of the cell, and the picture of the factor 1
@@ -1712,7 +1864,7 @@ size_t Screen::trueColourCells() const {
 	return (size_t)(_screenPageSize / bytesPerCell);
 }
 
-void Screen::clearTrueColourRect(int pageNum, int x, int y, int w, int h) {
+void Screen::clearTrueColourRect(int pageNum, int x, int y, int w, int h, bool keepArt) {
 	// The figures of the pack that the page held under this rectangle are
 	// covered by what is written into the page now, so they are not the
 	// pixels of the screen any more.
@@ -1725,7 +1877,12 @@ void Screen::clearTrueColourRect(int pageNum, int x, int y, int w, int h) {
 	const int buffer = _pageMapping[pageNum];
 	std::vector<uint8> &mask = _tcMask[buffer];
 	std::vector<int> &writers = _tcWriter[buffer];
-	if (mask.empty())
+	// The art of the room under the rectangle: it is the base of the
+	// transparent pixels of the figures of the pack.  The figure that is
+	// drawn over the room keeps it (the caller says that the art stays),
+	// and the page that is written over the room takes it away.
+	std::vector<uint8> &art = _tcArt[buffer];
+	if (mask.empty() && (art.empty() || keepArt))
 		return;
 
 	for (int row = 0; row < h; row++) {
@@ -1736,9 +1893,13 @@ void Screen::clearTrueColourRect(int pageNum, int x, int y, int w, int h) {
 			const int px = x + col;
 			if (px < 0 || px >= SCREEN_W)
 				continue;
-			mask[(size_t)py * SCREEN_W + px] = 0;
+			const size_t at = (size_t)py * SCREEN_W + px;
+			if (!mask.empty())
+				mask[at] = 0;
+			if (!art.empty() && !keepArt)
+				art[at] = 0;
 			if (!writers.empty())
-				writers[(size_t)py * SCREEN_W + px] = -1;
+				writers[at] = -1;
 		}
 	}
 }
@@ -2284,7 +2445,11 @@ void Screen::composeTrueColour(uint8 *dst, int pitch) {
 	const uint8 *page = getPagePtr(0);
 	const std::vector<uint8> &pixels = _tcPixels[0];
 	const std::vector<uint8> &mask = _tcMask[0];
-
+	// The art of the room: the ground of the location and the panels of the
+	// walls.  It is the base of the transparent pixels of the figures of the
+	// pack that stand on the wall.
+	const std::vector<uint8> &art = _tcArt[0];
+	const std::vector<uint8> &artPixels = _tcArtPixels[0];
 
 	// The palette the frame is composed with: the palette of the screen.
 	// In the fade of the true colour path the palette of the screen is
@@ -2357,10 +2522,33 @@ void Screen::composeTrueColour(uint8 *dst, int pitch) {
 						const uint8 *pixel = src + ((size_t)sy * scale + sx) * 4;
 						if (pixel[3] == 0) {
 							// The picture of the pack does not write this pixel:
-							// the colour of the cell is the colour of the pixel.
+							// the colour of the cell is the colour of the pixel, and
+							// the art of the room is under it when the room is there.
+							const uint8 *base = 0;
+							if (!artPixels.empty() && !art.empty() && art[index]) {
+								base = &artPixels[index * blockBytes +
+								                  ((size_t)sy * scale + sx) * 4];
+							}
+							if (base && base[3] == 255) {
+								int r = base[0];
+								int g = base[1];
+								int b = base[2];
+							if (_contentScale > 1) {
+								// The art of the factor of 4: the lamp and the fade
+								// are applied to it numerically, the way they are
+								// applied to the art of the figure itself.
+								r = mixArt(r, _tcArtSrcMul[0], _tcArtTgtMul[0], mixNum, mixDen);
+								g = mixArt(g, _tcArtSrcMul[1], _tcArtTgtMul[1], mixNum, mixDen);
+								b = mixArt(b, _tcArtSrcMul[2], _tcArtTgtMul[2], mixNum, mixDen);
+							}
+							out[0] = (uint8)r;
+							out[1] = (uint8)g;
+							out[2] = (uint8)b;
+						} else {
 							out[0] = cellColor[0];
 							out[1] = cellColor[1];
 							out[2] = cellColor[2];
+						}
 							out[3] = 255;
 							out += 4;
 							continue;

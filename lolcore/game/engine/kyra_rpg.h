@@ -336,6 +336,56 @@ protected:
 
 	void setVcnFormat(int outputBPP, lol::RenderMode renderMode);
 	void drawVcnBlocks();
+
+	/**
+	 * The key of a primitive of the map of the location: the digest of the
+	 * name of the location, of the kind of the primitive and of the colours
+	 * of the art of the map.
+	 *
+	 * The brightness of the lamp is not a part of the key: the art of the
+	 * factor of 4 is drawn with its own colour, and the lamp is applied to
+	 * it numerically.
+	 *
+	 * @param kind  the kind of the primitive (the ground of the location, or
+	 *               the panel of a wall: the map of the location and the
+	 *               shape of the panel)
+	 */
+	std::string mapArtKey(const std::string &kind) const;
+
+	/**
+	 * The dump of the primitives of the map of the location (the ground of
+	 * the location and the panels of the walls) for the baker of the art of
+	 * the maps.  The folder of the dump is named by the caller.
+	 */
+	void dumpMapPrimitivesOfLocation(const std::string &folder) const;
+
+	/**
+	 * The indices of the palette of the cells of a block of the map of the
+	 * location.
+	 */
+	void mapBlockIndices(uint16 block, uint8 *out) const;
+
+	/**
+	 * The dump of one primitive of the map of the location (the ground of the
+	 * location or a panel of a wall).
+	 *
+	 * @param folder    the folder of the dump
+	 * @param kind      the kind of the primitive (the key of it)
+	 * @param mapIndex  the map of the location (-1 for the ground)
+	 * @param offset    the place of the panel in the map
+	 * @param tilesX, tilesY  the size of the panel in the tiles
+	 */
+	void dumpMapPrimitive(const std::string &folder, const std::string &kind,
+	                      int mapIndex, int offset, int tilesX, int tilesY) const;
+
+	/**
+	 * The art of the factor of 4 of the room: the ground of the location and
+	 * the panels of the walls.  The game lays the panels of the walls over
+	 * the ground of the location, and the art of the maps holds the picture
+	 * of the factor of 4 of every primitive of the location.
+	 */
+	void drawMapArtPrimitives();
+
 	void vcnDraw_fw_4bit(uint8 *&dst, const uint8 *&src);
 	void vcnDraw_bw_4bit(uint8 *&dst, const uint8 *&src);
 	template<bool cga> void vcnDraw_fw_trans_4bit(uint8 *&dst, const uint8 *&src);
@@ -395,6 +445,9 @@ protected:
 	uint16 _decorationCount;
 	int16 _mappedDecorationsCount;
 	uint16 *_vmpPtr;
+	// The number of the entries of the map of the location: the maps of the
+	// panels of the walls are in it (431 entries every map).
+	int _vmpLen;
 	uint8 *_vcnBlocks;
 	uint8 *_vcfBlocks;
 	uint8 *_vcnTransitionMask;
@@ -402,6 +455,12 @@ protected:
 	uint8 *_vcnShift;
 	uint8 _vcnShiftVal;
 	uint8 *_vcnColTable;
+
+	// The palette of the map of the location: the colours of the file of
+	// 1994, before the lamp of the level ramps them.  The table of the
+	// colours of the map holds the index of the palette of every cell of
+	// the window of the scene.
+	uint8 _vcnPalette[384];
 	const void *_vcnHiColorPalette;
 	uint8 _vcnSrcBitsPerPixel;
 	uint8 _vcnBpp;
@@ -412,7 +471,21 @@ protected:
 	uint8 _wllVcnOffset2;
 	uint8 _wllVcnRmdOffset;
 
+
 	uint8 **_doorShapes;
+
+	// The placement of a panel of a wall in the window of the scene:
+	// the game lays the panels of the walls over the ground of the location.
+	struct MapPanel {
+		int16 x;
+		int16 y;
+		uint8 shape;
+		uint8 mapIndex;
+		uint8 tilesX;
+		uint8 tilesY;
+		bool flipped;
+	};
+	std::vector<MapPanel> _mapPanels;
 
 	uint8 _currentLevel;
 	uint16 _currentBlock;

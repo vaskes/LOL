@@ -237,6 +237,83 @@ void LoLEngine::loadLevelWallData(int index, bool mapShapes) {
 	_lvlShpFileHandle = 0;
 }
 
+// The dump of the primitives of the maps of the levels: the table of the
+// levels says where every level is (the location of its map, the size of its
+// files, the file of its palette and the file of its blocks), and the runtime
+// dumps the primitives of the map of the location of every level (the ground
+// of the location and the panels of the walls).  The dumps are for the baker
+// of the art of the maps (the environment LOL_MAP_DUMP names the folder of
+// the dump).
+bool LoLEngine::dumpMapPrimitives(const std::string &tablePath, std::string *error) {
+	// The tables of the transparency: the dump runs before the prologue of the
+	// game, and the load of the graphics of the level needs them.
+	if (!_transparencyTable1) {
+		_transparencyTable1 = new uint8[256];
+		_transparencyTable2 = new uint8[5120];
+	}
+
+	FILE *handle = fopen(tablePath.c_str(), "rb");
+	if (!handle) {
+		if (error)
+			*error = std::string("the table of the levels of the sweep is not there: ") + tablePath;
+		return false;
+	}
+
+	std::vector<std::string> lines;
+	char buffer[1024];
+	while (fgets(buffer, (int)sizeof(buffer), handle)) {
+		std::string line = buffer;
+		while (!line.empty() && (line[line.size() - 1] == '\n' || line[line.size() - 1] == '\r'))
+			line.erase(line.size() - 1);
+		if (line.empty() || line[0] == '#')
+			continue;
+		lines.push_back(line);
+	}
+	fclose(handle);
+
+	int levels = 0;
+
+	for (size_t i = 0; i < lines.size(); i++) {
+		// The row of the table: the level, the location of the map, the
+		// colour, the weight, the size of the VCN, the size of the VMP, the
+		// file of the palette and the file of the blocks.
+		std::vector<std::string> cells;
+		size_t start = 0;
+		while (true) {
+			size_t tab = lines[i].find('\t', start);
+			if (tab == std::string::npos) {
+				cells.push_back(lines[i].substr(start));
+				break;
+			}
+			cells.push_back(lines[i].substr(start, tab - start));
+			start = tab + 1;
+		}
+		if (cells.size() < 8)
+			continue;
+
+		const int level = atoi(cells[0].c_str());
+		const std::string location = cells[1];
+		const int specialColor = atoi(cells[2].c_str());
+		const int weight = atoi(cells[3].c_str());
+		const int vcnLen = atoi(cells[4].c_str());
+		const int vmpLen = atoi(cells[5].c_str());
+		const std::string palFile = cells[6];
+		const std::string cmz = cells[7];
+
+		_currentLevel = (uint8)level;
+		loadLevelWallData(level, false);
+		loadBlockProperties(cmz.c_str());
+		loadLevelGraphics(location.c_str(), specialColor, weight, vcnLen, vmpLen,
+		                  palFile.empty() ? 0 : palFile.c_str());
+
+		levels++;
+		fprintf(stderr, "MAPPRIM: the level %d (%s) is dumped\n", level, location.c_str());
+	}
+
+	fprintf(stderr, "MAPPRIM: the levels are dumped: %d\n", levels);
+	return levels > 0;
+}
+
 int LoLEngine::assignLevelDecorationShapes(int index) {
 	uint16 *p1 = (uint16 *)_tempBuffer5120;
 	uint16 *p2 = (uint16 *)(_tempBuffer5120 + 4000);
@@ -540,6 +617,11 @@ void LoLEngine::loadLevelGraphics(const char *file, int specialColor, int weight
 			_screen->getPalette(0).copy(v, 0, 128);
 		}
 
+		// The palette of the map, before the ramp of the lamp: the art of
+		// the factor of 4 holds the colours of the file of 1994, and the
+		// lamp is applied to them numerically.
+		memcpy(_vcnPalette, _screen->getPalette(0).getData(), 384);
+
 		v += 384;
 	}
 
@@ -573,9 +655,20 @@ void LoLEngine::loadLevelGraphics(const char *file, int specialColor, int weight
 
 	delete[] _vmpPtr;
 	_vmpPtr = new uint16[vmpLen];
+	_vmpLen = vmpLen;
 
 	for (int i = 0; i < vmpLen; i++)
 		_vmpPtr[i] = READ_LE_UINT16(&v[i << 1]);
+
+	// The dump of the primitives of the map of the location: the ground of
+	// the location and the panels of the walls.  The baker of the art of the
+	// maps makes the picture of the factor of 4 out of them (the environment
+	// LOL_MAP_DUMP names the folder of the dump).
+	{
+		const char *folder = getenv("LOL_MAP_DUMP");
+		if (folder && *folder)
+			dumpMapPrimitivesOfLocation(folder);
+	}
 
 	Palette tpal(256);
 	if (_flags.use16ColorMode) {

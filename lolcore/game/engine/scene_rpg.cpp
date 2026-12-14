@@ -17,9 +17,19 @@
 #include "game/engine/timer.h"
 #include "game/sound/sound.h"
 
+#include "game/graphics/sha256.h"
+
 #include "host/lol_host.h"
 
 namespace Kyra {
+
+// The shape of the panels of the walls: the number of the tiles of the panel
+// in the window of the scene.  The shape of the panel is the place of the
+// panel in the map of the location (the table of the offsets of the map).
+static const uint8 kMapPanelShapes[9][2] = {
+	{ 3, 5 }, { 1, 5 }, { 6, 5 }, { 2, 6 }, { 2, 8 },
+	{ 10, 8 }, { 3, 12 }, { 16, 12 }, { 3, 15 }
+};
 
 
 
@@ -141,6 +151,7 @@ void KyraRpgEngine::generateBlockDrawingBuffer() {
 	********************************************/
 
 	memset(_blockDrawingBuffer, 0, 660 * sizeof(uint16));
+	_mapPanels.clear();
 
 	_wllProcessFlag = ((_currentBlock >> 5) + (_currentBlock & 0x1F) + _currentDirection) & 1;
 
@@ -263,6 +274,28 @@ void KyraRpgEngine::generateVmpTileData(int16 startBlockX, uint8 startBlockY, ui
 	if (!_wllVmpMap[vmpMapIndex])
 		return;
 
+	// The placement of the panel of the wall: the art of the factor of 4 of
+	// the room is made of the ground of the location and of the panels of the
+	// walls, and the game lays the panels over the ground.
+	int shape = -1;
+	for (size_t i = 0; i < ARRAYSIZE(_vmpOffsetsDefault); i++) {
+		if ((int16)_vmpVisOffs[i] == vmpOffset) {
+			shape = (int)i;
+			break;
+		}
+	}
+	if (shape >= 0) {
+		MapPanel panel;
+		panel.x = startBlockX;
+		panel.y = startBlockY;
+		panel.shape = (uint8)shape;
+		panel.mapIndex = _wllVmpMap[vmpMapIndex];
+		panel.tilesX = numBlocksX;
+		panel.tilesY = numBlocksY;
+		panel.flipped = false;
+		_mapPanels.push_back(panel);
+	}
+
 	uint16 *vmp = &_vmpPtr[(_wllVmpMap[vmpMapIndex] - 1) * 431 + vmpOffset + 330];
 
 	for (int i = 0; i < numBlocksY; i++) {
@@ -279,6 +312,27 @@ void KyraRpgEngine::generateVmpTileData(int16 startBlockX, uint8 startBlockY, ui
 void KyraRpgEngine::generateVmpTileDataFlipped(int16 startBlockX, uint8 startBlockY, uint8 vmpMapIndex, int16 vmpOffset, uint8 numBlocksX, uint8 numBlocksY) {
 	if (!_wllVmpMap[vmpMapIndex])
 		return;
+
+	// The placement of the panel of the wall: the panel that is laid on the
+	// left is the panel on the right, mirrored.
+	int shape = -1;
+	for (size_t i = 0; i < ARRAYSIZE(_vmpOffsetsDefault); i++) {
+		if ((int16)_vmpVisOffs[i] == vmpOffset) {
+			shape = (int)i;
+			break;
+		}
+	}
+	if (shape >= 0) {
+		MapPanel panel;
+		panel.x = startBlockX;
+		panel.y = startBlockY;
+		panel.shape = (uint8)shape;
+		panel.mapIndex = _wllVmpMap[vmpMapIndex];
+		panel.tilesX = numBlocksX;
+		panel.tilesY = numBlocksY;
+		panel.flipped = true;
+		_mapPanels.push_back(panel);
+	}
 
 	uint16 *vmp = &_vmpPtr[(_wllVmpMap[vmpMapIndex] - 1) * 431 + vmpOffset + 330] + (numBlocksX - 1);
 	uint16 *bl = &_blockDrawingBuffer[startBlockY * 22 + startBlockX];
@@ -444,6 +498,163 @@ void KyraRpgEngine::drawVcnBlocks() {
 	}
 
 	screen()->copyBlockToPage(_sceneDrawPage1, _sceneXoffset, 0, 176, 120, _sceneWindowBuffer);
+
+	// The art of the factor of 4 of the room: the ground of the location and
+	// the panels of the walls.  Without it the window is drawn out of the
+	// page of the indices of 8 bits, and the frame of the host gets the blocks
+	// of 4x4 pixels of one colour (the walls of the level were not upscaled,
+	// the report of the operator of the 14th of December).
+	drawMapArtPrimitives();
+}
+
+// The key of a primitive of the map of the location: the digest of the name
+// of the location, of the kind of the primitive and of the colours of the art
+// of the map.  The brightness of the lamp is not a part of the key: the art
+// of the factor of 4 is drawn with its own colour, and the lamp is applied to
+// it numerically (the way it is applied to the figures of the pack).
+std::string KyraRpgEngine::mapArtKey(const std::string &kind) const {
+	std::vector<uint8> data;
+	const std::string location = _lastBlockDataFile.c_str();
+	data.insert(data.end(), location.begin(), location.end());
+	data.push_back(0);
+	data.insert(data.end(), kind.begin(), kind.end());
+	data.push_back(0);
+	// The palette of the map: the colours of the file of 1994, before
+	// the ramp of the lamp.  The table of the colours of the map holds
+	// the index of the palette of every cell of the primitive.
+	data.insert(data.end(), _vcnPalette, _vcnPalette + 384);
+	return sha256Hex(data.data(), (uint32)data.size());
+}
+
+// The indices of the palette of the cells of a block of the map of the
+// location: the table of the colours of the map holds the index of the
+// palette of every cell, and the brightness of the block is the shift of the
+// file of the map.
+void KyraRpgEngine::mapBlockIndices(uint16 block, uint8 *out) const {
+	const uint8 *src = &_vcnBlocks[block * (_vcnSrcBitsPerPixel << 3)];
+	const uint8 shift = _vcnShift ? _vcnShift[block] : _blockBrightness;
+	// The offset of the special colour of the level: the engine puts it
+	// to zero for every cell of the window before it draws the cell.
+	const uint8 offset2 = 0;
+	for (int line = 0; line < 8; line++) {
+		for (int byte = 0; byte < 4; byte++) {
+			const uint8 bl = src[line * 4 + byte];
+			out[line * 8 + byte * 2] = _vcnColTable[((bl >> 4) + offset2) | shift];
+			out[line * 8 + byte * 2 + 1] = _vcnColTable[((bl & 0x0F) + offset2) | shift];
+		}
+	}
+}
+
+// The dump of a primitive of the map of the location: the indices of the
+// palette of the cells of the primitive, the transparency of every tile of it
+// and the palette of the map.  The baker of the art of the maps makes the
+// picture of the factor of 1 out of the dump, and the model of the upscale
+// makes the picture of the factor of 4.
+void KyraRpgEngine::dumpMapPrimitive(const std::string &folder, const std::string &kind,
+                                      int mapIndex, int offset, int tilesX, int tilesY) const {
+	const int width = tilesX * 8;
+	const int height = tilesY * 8;
+	std::vector<uint8> cells((size_t)width * height, 0);
+	std::vector<uint8> transparent((size_t)tilesX * tilesY, 0);
+
+	for (int row = 0; row < tilesY; row++) {
+		for (int col = 0; col < tilesX; col++) {
+			const size_t at = (size_t)row * tilesX + col;
+			const uint16 entry = (mapIndex < 0)
+				? _vmpPtr[row * 22 + col]
+				: _vmpPtr[(mapIndex - 1) * 431 + 330 + offset + at];
+			const uint16 block = entry & 0x3FFF;
+			if (!block)
+				continue;
+
+			// The tile of a panel of the wall is laid over the ground
+			// of the location, and it is transparent where its index is
+			// the index of 0 (the flag of 0x8000 of the map says that
+			// the wall is over the transparent pixels of the ground).
+			// The ground itself is drawn as it is: the engine reads the
+			// flag of 0x8000 of the ground nowhere, and the ground is
+			// never transparent.
+			if (mapIndex >= 0 && (entry & 0x8000))
+				transparent[at] = 1;
+
+			uint8 indices[64];
+			mapBlockIndices(block, indices);
+			for (int line = 0; line < 8; line++) {
+				for (int pixel = 0; pixel < 8; pixel++) {
+					const int source = (entry & 0x4000) ? (7 - pixel) : pixel;
+					cells[(size_t)(row * 8 + line) * width + col * 8 + pixel] = indices[line * 8 + source];
+				}
+			}
+		}
+	}
+
+	const std::string key = mapArtKey(kind);
+	const std::string path = folder + "/" + key + ".bin";
+	FILE *handle = fopen(path.c_str(), "wb");
+	if (!handle)
+		return;
+
+	const char magic[8] = {'M', 'A', 'P', 'P', 'R', 'I', 'M', '1'};
+	fwrite(magic, 1, 8, handle);
+	const uint16 header[4] = {(uint16)width, (uint16)height, (uint16)tilesX, (uint16)tilesY};
+	fwrite(header, 1, sizeof(header), handle);
+	fwrite(_vcnPalette, 1, 384, handle);
+	fwrite(transparent.data(), 1, transparent.size(), handle);
+	fwrite(cells.data(), 1, cells.size(), handle);
+	fclose(handle);
+}
+
+// The dump of the primitives of the map of the location: the ground of the
+// location and the panels of the walls.  The primitives are the pieces of the
+// level: the game lays the panels of the walls over the ground of the
+// location, and the level is built out of them.
+void KyraRpgEngine::dumpMapPrimitivesOfLocation(const std::string &folder) const {
+	if (folder.empty() || !_vcnBlocks || !_vmpPtr)
+		return;
+
+	// The ground of the location: the map of the tiles of the ground (the
+	// first 330 entries of the file of the map).
+	dumpMapPrimitive(folder, "F", -1, 0, 22, 15);
+
+	// The panels of the walls: every map of the location and every shape of
+	// the panel.
+	const int maps = (_vmpLen - 330) / 431;
+	for (int map = 1; map <= maps; map++) {
+		for (size_t shape = 0; shape < ARRAYSIZE(kMapPanelShapes); shape++) {
+			char kind[64];
+			snprintf(kind, sizeof(kind), "P:%d:%d", map, (int)shape);
+			dumpMapPrimitive(folder, kind, map, (int)_vmpVisOffs[shape],
+			                  kMapPanelShapes[shape][0], kMapPanelShapes[shape][1]);
+		}
+	}
+}
+
+// The art of the factor of 4 of the room: the ground of the location and the
+// panels of the walls.  The game lays the panels of the walls over the ground
+// of the location, and the art of the maps holds the picture of the factor of
+// 4 of every primitive of the location.
+void KyraRpgEngine::drawMapArtPrimitives() {
+	const int scale = screen()->contentScale();
+	if (scale <= 1)
+		return;
+
+	// The ground of the location: the map of the tiles of the ground.  The
+	// game lays it on the floor and on the ceiling, and it lays it mirrored
+	// when the flag of the level says it.
+	screen()->drawMapArtPart(_sceneDrawPage1, _sceneXoffset, 0, mapArtKey("F"),
+	                         0, 0, 176 * scale, 120 * scale, _wllProcessFlag != 0);
+
+	// The panels of the walls: the game lays them over the ground, in the
+	// order of the layout of the window of the scene.
+	for (size_t i = 0; i < _mapPanels.size(); i++) {
+		const MapPanel &panel = _mapPanels[i];
+		char kind[64];
+		snprintf(kind, sizeof(kind), "P:%u:%u", (unsigned)panel.mapIndex, (unsigned)panel.shape);
+		screen()->drawMapArtPart(_sceneDrawPage1, _sceneXoffset + panel.x * 8, panel.y * 8,
+		                         mapArtKey(kind), 0, 0,
+		                         panel.tilesX * 8 * scale, panel.tilesY * 8 * scale,
+		                         panel.flipped);
+	}
 }
 
 void KyraRpgEngine::vcnDraw_fw_4bit(uint8 *&dst, const uint8 *&src) {
