@@ -75,6 +75,14 @@ OP_NEGATE = 16
 OP_EVAL = 17
 OP_SETRETANDJMP = 18
 
+# The calls of the engine that read a list of the values out of the stack
+# of the EMC: the list ends with the marker of the end of it (-1).  The
+# signature of the call (the tool tools/script_ids.py reads it out of the
+# body of the call) cannot say how long the list is: the body of the call
+# reads the stack with a variable index, and the tool sees the index of
+# the trace of the call only.
+CALLS_WITH_A_LIST = ("olol_countSpecificMonsters",)
+
 
 def eval_expr(op, top, under):
     """The expression of the operation of the EMC (op_eval).
@@ -574,6 +582,21 @@ class Translator(object):
                 need = cells - arity
                 if need < 0:
                     need = 0
+                if name in CALLS_WITH_A_LIST:
+                    # The list of the values of the call ends with the
+                    # marker of the end of it (-1), and the cells of the
+                    # list are taken up to the marker (the marker itself is
+                    # one of them).  The marker is the value that the
+                    # script of the game pushes before the list, so it is
+                    # the last of the cells that the call reads.  Without
+                    # it the call reads past the end of the stack, and the
+                    # engine spins for ever.
+                    pushed = len(stack) - arity
+                    need = 0
+                    for i in range(min(pushed, len(under))):
+                        need += 1
+                        if under[i][1] == ("c", -1):
+                            break
                 self.invalidate("RET", state, out)
                 out.append("ctx = {}")
                 for i in range(min(need, len(under))):
