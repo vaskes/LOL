@@ -3,41 +3,68 @@
 The direct pass of the models of the pixel art over the pack of the PNGs.
 It is the answer to the analysis of the operator (the note of the wave
 W42.33): the diffusion upscalers lean on the prior knowledge of the
-"normal" pictures and paint the details, and at 56x96 (the most common size
-of the sprites of the pack) the prior rewrites the sense of the picture.
-The class of the tasks of the pixel art is a GAN-SR, trained on the pixel
-art: the one pass models do not generate the sense, they restore the edges
-and the gradients, so the form and the sense of the sprite stay.
+"normal" pictures and paint the details, and at 56x95 (the most common size
+of the sprites of the pack: 2048 pictures of 56x95 and 1664 of 56x96) the
+prior rewrites the sense of the picture.  The class of the tasks of the pixel
+art is a GAN-SR, trained on the pixel art: the one pass models do not
+generate the sense, they restore the edges and the gradients, so the form
+and the sense of the sprite stay.
 
 ## The two workflows
 
 | the workflow | the model | the groups | the node of the upscale |
 | --- | --- | --- | --- |
-| `esrgan_pp4.json` | **4x PixelPerfectV4** (Mutin Choler) | CPS, WSA | `ImageUpscaleWithModel` (the node of ComfyUI) |
+| `esrgan_pp4.json` | **4x PixelPerfectV4** (Mutin Choler) | CPS, WSA | `UpscaleImageWithAlphaModel` (the node of the tree) |
 | `esrgan_pocketmonsters.json` | **4x PocketMonsters-Alpha** (Joey) | SHP | `UpscaleImageWithAlphaModel` (the node of the tree) |
 
 **4x PixelPerfectV4** is the sprite standard (the model of the HD
-restatement of the sprites of Golden Axe).  It takes three channels, so the
-node of ComfyUI serves it: the alpha of the picture is not given to the
-model, and ComfyUI makes it bigger with the bilinear filter.
+restatement of the sprites of Golden Axe).  It takes three channels.
 
 **4x PocketMonsters-Alpha** is the model with the alpha in the box: the
 first layer of it takes four channels, so the RGBA goes through in one pass.
-The node of ComfyUI refuses it (it separates the alpha and gives the RGB to
-the model), and the package of the tree of the kit has the two nodes that
-serve it:
+
+## The nodes of the tree
+
+The node of ComfyUI ("Upscale Image (using Model)") loses the alpha: it
+separates the alpha of the picture, gives the RGB to the model, and it makes
+the alpha bigger with the bilinear filter.  The transparent parts of the
+picture come black.  The pack of the game has the alpha in 1330 of the 6294
+frames of the WSA (21 %) and in 10750 of the 11768 members of the SHP (91 %),
+so the node of ComfyUI is not to be used over the pack.
+
+The package of the tree has the two nodes that serve it:
 
 * **Load Image (RGBA)** (`LoadImageRGBA`) -- the node of ComfyUI gives the
   picture without the alpha, this one reads the file as it is;
-* **Upscale Image (using Model, RGBA in one pass)**
+* **Upscale Image (using Model, with the alpha)**
   (`UpscaleImageWithAlphaModel`) -- it gives the whole picture to the model
-  and it does the tiling itself: the helper of ComfyUI
-  (`comfy.utils.tiled_scale`) builds the picture of the result with three
-  channels and cannot carry the alpha.
+  when the model takes four channels, and it keeps the alpha with the
+  nearest neighbour when the model takes three.  It does the tiling itself:
+  the helper of ComfyUI (`comfy.utils.tiled_scale`) builds the picture of
+  the result with three channels and cannot carry the alpha.
 
 The package lies on the host of the kit:
 `/opt/comfyui/custom_nodes/lol_esrgan_alpha` (the folder is mounted into
-the container of ComfyUI as `/app/ComfyUI/custom_nodes`).
+the container of ComfyUI as `/app/ComfyUI/custom_nodes`).  The copy of it
+lies in the tree of the pipeline, with the script of the install:
+
+    bash AssetsImprovementPipelines/ESRGAN/install_nodes.sh
+
+## The alpha of the result
+
+The alpha of the pack is binary: 0 or 255, without a middle value in the
+whole pack (the measurement over the 18198 pictures).  The measurement of
+the result of the two ways:
+
+| the way | the alpha that differs from the nearest | the pixels with a half alpha |
+| --- | --- | --- |
+| the model with three channels, the alpha by the nearest neighbour | 0 of the 138240 | 0 |
+| the model with the alpha in the box (RGBA in one pass) | 7118 of the 77280 | 7077 (9.2 %) |
+
+The model with the alpha in the box gives the smooth edges and the halos
+(the pixels with a half alpha).  The pixel art of the game has no halos: it
+has the pixels.  The choice between the two ways for the group SHP is the
+decision of the operator.
 
 ## The models
 

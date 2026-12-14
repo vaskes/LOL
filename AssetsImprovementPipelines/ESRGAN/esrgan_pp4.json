@@ -6,14 +6,13 @@
     }
   },
   "2": {
-    "class_type": "LoadImage",
+    "class_type": "LoadImageRGBA",
     "inputs": {
-      "image": "example.png",
-      "upload": "image"
+      "filename": "example.png"
     }
   },
   "3": {
-    "class_type": "ImageUpscaleWithModel",
+    "class_type": "UpscaleImageWithAlphaModel",
     "inputs": {
       "upscale_model": [
         "1",
