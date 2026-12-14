@@ -1,0 +1,37 @@
+{
+  "1": {
+    "class_type": "UpscaleModelLoader",
+    "inputs": {
+      "model_name": "4x-PocketMonsters-Alpha.pth"
+    }
+  },
+  "2": {
+    "class_type": "LoadImageRGBA",
+    "inputs": {
+      "filename": "example.png"
+    }
+  },
+  "3": {
+    "class_type": "UpscaleImageWithAlphaModel",
+    "inputs": {
+      "upscale_model": [
+        "1",
+        0
+      ],
+      "image": [
+        "2",
+        0
+      ]
+    }
+  },
+  "4": {
+    "class_type": "SaveImage",
+    "inputs": {
+      "images": [
+        "3",
+        0
+      ],
+      "filename_prefix": "esrgan/example"
+    }
+  }
+}

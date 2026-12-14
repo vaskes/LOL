@@ -1,0 +1,4 @@
+# The wrapper of the upscale talks to the server of ComfyUI over its API with
+# the standard library of Python (urllib), so the only library it needs is the
+# one of the pictures.
+Pillow>=9.0
