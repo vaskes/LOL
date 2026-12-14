@@ -18,6 +18,9 @@ The commits that are after the release v0.1.2.
 
 ### 2026-12-14
 
+- **docs(repo)** — the human tests of the release 0.1.2 hold the report of the tester about the swamp of Gorkha (`4adb7410`)
+  the report (14.12.2026, 04:44) as it came: the swamp of Gorkha is completed, the helm is exchanged for the Ruby of Truth, the animation of the shaman is mostly ok but the first frames of the animation are absent, the weapon dealer is ok, and the two issues of the wave are fixed (one crash and the pit of the swamp); the file of the changelog is made by the tool tools/make_changelog.py out of the history of the repository (Mavis, 2026-12-14)
+
 - **docs(port)** — the note of the wave W42.27 holds the report of the tester about the swamp of Gorkha (`635d4979`)
   the report (14.12.2026, 04:44) as it came: the swamp of Gorkha is completed, the helm is exchanged for the Ruby of Truth, the animation of the shaman is mostly ok but the first frames of the animation are absent, the weapon dealer is ok, and the two issues of the wave are fixed (one crash and the pit of the swamp, the wave W42.26); the report is recorded as it came, nothing is measured, nothing is changed in the build and nothing is looked into during the wave of the tests (Mavis, 2026-12-14)
 
