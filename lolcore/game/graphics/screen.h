@@ -1028,6 +1028,24 @@ public:
 	 */
 	bool setContentScale(int scale);
 
+	/** The factor of the lamp: the palette of the lamp is the palette of the
+	 * scene scaled by it, and the art of the factor 4 (the colours of the
+	 * upscale) is scaled by the same factor, so the art and the layer of the
+	 * indices are of the same brightness.
+	 *
+	 * @param factor  the factor of the scale of the lamp, in the 256ths
+	 */
+	void setLampFactor(int factor);
+
+	/** True when the art of the factor 4 is on the screen.
+	 *
+	 * The art of the factor 4 is the block of the true colour of a figure
+	 * of the pack that carries its own colour (the mask of the cell is 2).
+	 * The acceptance of the lamp needs it: the lamp of the level is lit
+	 * when the art is on the screen.
+	 */
+	bool tcArtOnScreen() const;
+
 	// refresh
 	int updateScreen();
 	void updateBackendScreen(bool force);
@@ -1540,6 +1558,22 @@ protected:
 	// palette of the screen, which is the ramped one already.
 	int _tcFadeDiff;
 	int _tcFadeSteps;
+
+	// The factors of the fade and of the lamp over the art of the factor 4:
+	// the colours of the picture of the factor 4 are the colours of the
+	// upscale, and they are not the entries of the palette of the screen,
+	// so the fade and the lamp are applied to them numerically.  The factors
+	// are in the 256ths of the colour.
+	int _tcArtSrcMul[3];
+	int _tcArtTgtMul[3];
+
+	// The factor of the lamp: 256 means that the lamp does not touch the art.
+	int _tcLampFactor;
+
+	// The lamp of the acceptance was lit already (LOL_LAMP_FACTOR).
+	bool _tcLampAcceptanceDone;
+
+	void resetArtFadeFactors();
 
 	// The flag of a fade: a palette that the game publishes and not a
 	// step of a fade is the palette of the scene.

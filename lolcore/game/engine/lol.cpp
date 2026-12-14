@@ -2597,12 +2597,33 @@ void LoLEngine::setPaletteBrightness(const Palette &srcPal, int brightness, int 
 	// decision of the operator of 17.11), so the numbers of the lamp are
 	// written down and the acceptance can measure that the lamp is off.
 	fprintf(stderr, "LAMP: brightness %d modifier %d\n", brightness, modifier);
-	generateBrightnessPalette(srcPal, _screen->getPalette(1), brightness, modifier);
+	// The factor of the lamp: the palette of the lamp is the palette of the
+	// scene scaled by it.  The art of the factor 4 carries a palette of its
+	// own (the colours of the upscale), so it is scaled by the factor of the
+	// lamp too: the art and the layer of the indices are of the same
+	// brightness.
+	const int factor = generateBrightnessPalette(srcPal, _screen->getPalette(1), brightness, modifier);
+	applyLampFactor(factor);
+}
+
+// The lamp of the level: the palette of the lamp is published and the frame
+// fades to it.  The factor of the lamp is told to the screen: the art of the
+// factor 4 carries a palette of its own (the colours of the upscale), and
+// it is scaled by the same factor, so the art and the layer of the indices
+// are of the same brightness.
+void LoLEngine::applyLampFactor(int factor) {
+	if (factor < 0)
+		factor = 0;
+	else if (factor > 256)
+		factor = 256;
+
+	_screen->setLampFactor(factor);
 	_screen->fadePalette(_screen->getPalette(1), 5, 0);
+	_screen->setLampFactor(256);
 	_screen->_fadeFlag = 0;
 }
 
-void LoLEngine::generateBrightnessPalette(const Palette &src, Palette &dst, int brightness, int16 modifier) {
+int LoLEngine::generateBrightnessPalette(const Palette &src, Palette &dst, int brightness, int16 modifier) {
 	dst.copy(src);
 	if (_flags.use16ColorMode) {
 		if (!brightness)
@@ -2616,6 +2637,8 @@ void LoLEngine::generateBrightnessPalette(const Palette &src, Palette &dst, int 
 
 		_blockBrightness = modifier << 4;
 		_sceneUpdateRequired = true;
+
+		return 256;
 
 	} else {
 		_screen->loadSpecialColors(dst);
@@ -2631,6 +2654,8 @@ void LoLEngine::generateBrightnessPalette(const Palette &src, Palette &dst, int 
 			uint16 c = (dst[i] * brightness) >> 8;
 			dst[i] = c & 0xFF;
 		}
+
+		return brightness;
 	}
 }
 

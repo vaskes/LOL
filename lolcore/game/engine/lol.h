@@ -1047,7 +1047,11 @@ private:
 	void fadeText();
 	void transformRegion(int x1, int y1, int x2, int y2, int w, int h, int srcPage, int dstPage);
 	void setPaletteBrightness(const Palette &srcPal, int brightness, int modifier);
-	void generateBrightnessPalette(const Palette &src, Palette &dst, int brightness, int16 modifier);
+	// The lamp of the level: the palette of the lamp is published and the
+	// frame fades to it.  The factor of the lamp is told to the screen: the
+	// art of the factor 4 is scaled by it.
+	void applyLampFactor(int factor);
+	int generateBrightnessPalette(const Palette &src, Palette &dst, int brightness, int16 modifier);
 	void generateFlashPalette(const Palette &src, Palette &dst, int colorFlags);
 	void createTransparencyTables();
 	void updateSequenceBackgroundAnimations();

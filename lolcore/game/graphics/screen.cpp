@@ -128,6 +128,9 @@ Screen::Screen(KyraEngine_v1 *vm, lol::Host *system, const ScreenDim *dimTable, 
 	_tcFadeSteps = 0;
 	_tcFadeNum = 0;
 	_tcFadeStep = 0;
+	_tcLampFactor = 256;
+	_tcLampAcceptanceDone = false;
+	resetArtFadeFactors();
 	memset(_tcFadeSrcPal8, 0, sizeof(_tcFadeSrcPal8));
 	memset(_tcFadeTgtPal8, 0, sizeof(_tcFadeTgtPal8));
 	_tcFadeFrame.clear();
@@ -1245,6 +1248,22 @@ bool Screen::drawPackFigureGeometry(int pageNum, const std::string &member, uint
 		return false;
 	}
 
+	// The index of the colour of the cell is taken from the picture of the
+	// factor 1: the colours of the picture of the factor 4 are the colours
+	// of the upscale, and the index of them is not found in the palette of
+	// the scene (the wave W42.41).  The block of the cell is taken from the
+	// picture of the factor 4: the art goes with its own colour.
+	const lol::PngImage *basePicture = nullptr;
+	if (scale > 1 && imgScale > 1) {
+		basePicture = tcBasePicture(cacheKey, entry);
+		if (basePicture &&
+			((int)basePicture->width != (int)image.width / imgScale ||
+			 (int)basePicture->height != (int)image.height / imgScale))
+			basePicture = nullptr;
+	}
+	const lol::PngImage &indexPicture = basePicture ? *basePicture : image;
+	const int indexScale = basePicture ? 1 : imgScale;
+
 	// The index of every pixel of the picture: the colour of the pixel is
 	// the colour of the entry of the palette of the scene, and the index of
 	// the entry is the index of the pixel.  -1: the pixel is transparent,
@@ -1257,8 +1276,7 @@ bool Screen::drawPackFigureGeometry(int pageNum, const std::string &member, uint
 			// The pixel of the picture that stands for the pixel of the source:
 			// the picture of the factor 4 holds four pixels for the pixel of the
 			// source.
-			const uint8 *src = &image.pixels[((size_t)(row * imgScale) * image.width +
-																																	(col * imgScale)) * 4];
+			const uint8 *src = &indexPicture.pixels[((size_t)(row * indexScale) * indexPicture.width + (col * indexScale)) * 4];
 			if (src[3] != 255)
 				// The transparent pixel of the pack: the run of the index 0
 				// is skipped by the draw of 1994, so the figure of the pack
@@ -1593,7 +1611,7 @@ bool Screen::drawPackFigureGeometry(int pageNum, const std::string &member, uint
 				out[0] = src[0];
 				out[1] = src[1];
 				out[2] = src[2];
-				out[3] = 255;
+				out[3] = (src[3] == 255) ? 255 : 0;
 			} else {
 				out[0] = _screenPalette8[idx * 3 + 0];
 				out[1] = _screenPalette8[idx * 3 + 1];
@@ -1887,7 +1905,38 @@ void Screen::copyTrueColour(int srcPage, int dstPage, int x1, int y1, int x2, in
 	}
 }
 
+// True when the palette is the black: the fade to the black and the fade
+// from the black are told by it.
+static bool paletteIsBlack(const Palette &pal) {
+	for (int i = 0; i < pal.getNumColors() * 3; i++)
+		if (pal[i] != 0)
+			return false;
+	return true;
+}
+
 void Screen::presentTrueColour() {
+	// The lamp of the acceptance: the environment lights the lamp with the
+	// factor F (LOL_LAMP_FACTOR), so the acceptance can measure the lamp on
+	// the art of the factor 4 without the lantern of the level.  The lamp is
+	// lit once, when the art of the factor 4 is on the screen, and the palette
+	// of the lamp is the palette of the screen scaled by the factor, the way
+	// the lamp of the level scales it.
+	if (!_tcLampAcceptanceDone) {
+		const char *env = getenv("LOL_LAMP_FACTOR");
+		if (env && *env && tcArtOnScreen() && !paletteIsBlack(*_screenPalette)) {
+			_tcLampAcceptanceDone = true;
+			const int factor = atoi(env);
+			fprintf(stderr, "LAMP: acceptance factor %d\n", factor);
+			Palette &pal = getPalette(1);
+			pal.copy(getPalette(0));
+			for (int i = 0; i < pal.getNumColors() * 3; i++)
+				pal[i] = (uint8)((pal[i] * factor) >> 8);
+			setLampFactor(factor);
+			fadePalette(pal, 5, 0);
+			setLampFactor(256);
+		}
+	}
+
 	// The frame of the true colour path is put on the surface of the host
 	// and the screen is presented.  The flags of the update are not
 	// touched: the 8 bit path does the same in the fade of the palette
@@ -2051,6 +2100,48 @@ int Screen::tcRgbIndexOf(const std::string &member, uint32 rgb) const {
 	return it->second;
 }
 
+// The art of the factor 4 does not go through the entries of the palette
+// of the screen: the colours of the picture of the factor 4 are the
+// colours of the upscale.  The fade and the lamp are applied to it
+// numerically: the art is scaled by the factor of the lamp, and the fade
+// takes it to the black and brings it back from it.
+//
+// The factors are in the 256ths of the colour.
+void Screen::resetArtFadeFactors() {
+	for (int ch = 0; ch < 3; ch++) {
+		_tcArtSrcMul[ch] = 256;
+		_tcArtTgtMul[ch] = 256;
+	}
+}
+
+// True when the art of the factor 4 is on the screen: the mask of the
+// cell is 2 when the figure of the pack carries its own colour (the art of
+// the factor 4).
+bool Screen::tcArtOnScreen() const {
+	const std::vector<uint8> &mask = _tcMask[0];
+	for (size_t i = 0; i < mask.size(); i++)
+		if (mask[i] == 2)
+			return true;
+	return false;
+}
+
+void Screen::setLampFactor(int factor) {
+	if (factor < 0)
+		factor = 0;
+	else if (factor > 256)
+		factor = 256;
+	_tcLampFactor = factor;
+}
+
+// One channel of the art of the factor 4 under the fade and the lamp: the
+// channel moves from the colour of the art towards the colour the fade
+// goes to, by the share of the fade that is done.
+static inline uint8 mixArt(int value8, int srcMul, int tgtMul, int num, int den) {
+	const int src = (value8 * srcMul) / 256;
+	const int tgt = (value8 * tgtMul) / 256;
+	return mixChannel(src, tgt, num, den);
+}
+
 void Screen::composeTrueColour(uint8 *dst, int pitch) {
 	const uint8 *page = getPagePtr(0);
 	const std::vector<uint8> &pixels = _tcPixels[0];
@@ -2139,7 +2230,16 @@ void Screen::composeTrueColour(uint8 *dst, int pitch) {
 						int r = pixel[0];
 						int g = pixel[1];
 						int b = pixel[2];
-						if (_tcFadeSteps != 0) {
+						if (_contentScale > 1) {
+							// The art of the factor 4: the colours of the picture
+							// are the colours of the upscale, and they are not the
+							// entries of the palette of the screen.  The fade and
+							// the lamp are applied to them numerically, with the
+							// share of the fade that the layer of the indices takes.
+							r = mixArt(r, _tcArtSrcMul[0], _tcArtTgtMul[0], mixNum, mixDen);
+							g = mixArt(g, _tcArtSrcMul[1], _tcArtTgtMul[1], mixNum, mixDen);
+							b = mixArt(b, _tcArtSrcMul[2], _tcArtTgtMul[2], mixNum, mixDen);
+						} else if (_tcFadeSteps != 0) {
 							const int off = _tcFadeSteps * _tcFadeDiff;
 							r = rampFigure(r, off, _tcFadeDir);
 							g = rampFigure(g, off, _tcFadeDir);
@@ -3112,6 +3212,33 @@ void Screen::fadePalette(const Palette &pal, int delay, const UpdateFunctor *upF
 		_tcFadeSteps = 0;
 		_tcFadeDiff = diff;
 
+		// The art of the factor 4 does not go through the entries of the
+		// palette of the screen: the colours of the picture of the factor 4
+		// are the colours of the upscale.  The fade and the lamp are applied
+		// to it numerically.
+		//
+		// The fade to the black takes the art to the black and the fade from
+		// the black brings it back from it, with the share of the fade that
+		// the layer of the indices takes.  The lamp is a scale of the palette
+		// of the screen: the art is scaled by the same factor, so the art and
+		// the layer of the indices are of the same brightness.  A palette of
+		// another scene leaves the art as it is: the art carries a palette of
+		// its own.
+		resetArtFadeFactors();
+		if (paletteIsBlack(*_screenPalette)) {
+			// The fade from the black.
+			for (int ch = 0; ch < 3; ch++)
+				_tcArtSrcMul[ch] = 0;
+		} else if (paletteIsBlack(pal)) {
+			// The fade to the black.
+			for (int ch = 0; ch < 3; ch++)
+				_tcArtTgtMul[ch] = 0;
+		} else if (_tcLampFactor != 256) {
+			// The lamp.
+			for (int ch = 0; ch < 3; ch++)
+				_tcArtTgtMul[ch] = _tcLampFactor;
+		}
+
 		// The frame of the start of the fade: the share of the fade
 		// that is done is zero.
 		dumpFadeFrame(fadeSeq, 0);
@@ -3193,6 +3320,7 @@ void Screen::fadePalette(const Palette &pal, int delay, const UpdateFunctor *upF
 	// The fade of the frame is over: the frames are composed with the
 	// palette of the screen again.
 	_tcFadeNum = 0;
+	resetArtFadeFactors();
 
 	_inFade = false;
 
