@@ -10,18 +10,24 @@ art is a GAN-SR, trained on the pixel art: the one pass models do not
 generate the sense, they restore the edges and the gradients, so the form
 and the sense of the sprite stay.
 
-## The two workflows
+## The workflows
 
 | the workflow | the model | the groups | the node of the upscale |
 | --- | --- | --- | --- |
 | `esrgan_pp4.json` | **4x PixelPerfectV4** (Mutin Choler) | CPS, WSA | `UpscaleImageWithAlphaModel` (the node of the tree) |
 | `esrgan_pocketmonsters.json` | **4x PocketMonsters-Alpha** (Joey) | SHP | `UpscaleImageWithAlphaModel` (the node of the tree) |
+| `esrgan_pocketmonsters_api.json` | **4x PocketMonsters-Alpha** (Joey) | SHP | `UpscaleImageWithAlphaModel` (the node of the tree), the alpha is glued back by the standard node of ComfyUI (`JoinImageWithAlpha`) |
 
 **4x PixelPerfectV4** is the sprite standard (the model of the HD
 restatement of the sprites of Golden Axe).  It takes three channels.
 
 **4x PocketMonsters-Alpha** is the model with the alpha in the box: the
 first layer of it takes four channels, so the RGBA goes through in one pass.
+
+The third workflow is the one of the operator (the note of the wave W42.39): it
+takes the standard node of ComfyUI and glues the alpha back to the RGB.  The
+picture comes the same one: 40 files of the group SHP compared, 0 differing
+pixels, the maximum of the difference of a channel is 0.
 
 ## The nodes of the tree
 
@@ -60,6 +66,7 @@ the result of the two ways:
 | --- | --- | --- |
 | the model with three channels, the alpha by the nearest neighbour | 0 of the 138240 | 0 |
 | the model with the alpha in the box (RGBA in one pass) | 7118 of the 77280 | 7077 (9.2 %) |
+| the same way over the group SHP (1384 files, 52382528 pixels) | 3677018 (7.02 %) | 3507428 (6.70 %) |
 
 The model with the alpha in the box gives the smooth edges and the halos
 (the pixels with a half alpha).  The pixel art of the game has no halos: it
@@ -95,21 +102,21 @@ HuggingFace is the same (the sha256 of it is the one of the OpenModelDB:
         --path=game/graphics/png/CPS \
         --model=4x-PixelPerfectV4.pth \
         --workflow=AssetsImprovementPipelines/ESRGAN/esrgan_pp4.json \
-        --output=game/graphics/gan_x4/CPS \
+        --output=game/graphics/png_x4/CPS \
         --server=http://127.0.0.1:8188 --skip_existing
 
     python3 -u AssetsImprovementPipelines/ESRGAN/upscale_gfx.py \
         --path=game/graphics/png/WSA \
         --model=4x-PixelPerfectV4.pth \
         --workflow=AssetsImprovementPipelines/ESRGAN/esrgan_pp4.json \
-        --output=game/graphics/gan_x4/WSA \
+        --output=game/graphics/png_x4/WSA \
         --server=http://127.0.0.1:8188 --skip_existing
 
     python3 -u AssetsImprovementPipelines/ESRGAN/upscale_gfx.py \
         --path=game/graphics/png/SHP \
         --model=4x-PocketMonsters-Alpha.pth \
         --workflow=AssetsImprovementPipelines/ESRGAN/esrgan_pocketmonsters.json \
-        --output=game/graphics/gan_x4/SHP \
+        --output=game/graphics/png_x4/SHP \
         --server=http://127.0.0.1:8188 --skip_existing
 
 The result of the pass is not a part of the pack that the game reads: the

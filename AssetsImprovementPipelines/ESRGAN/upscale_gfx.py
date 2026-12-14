@@ -19,7 +19,7 @@ pictures.
         --path=game/graphics/png/CPS \
         --model=4x-PixelPerfectV4.pth \
         --workflow=AssetsImprovementPipelines/ESRGAN/esrgan_pp4.json \
-        --output=game/graphics/gan_x4/CPS \
+        --output=game/graphics/png_x4/CPS \
         --server=http://127.0.0.1:8188 --skip_existing
 
 The models lie in the folder of the models of the server:

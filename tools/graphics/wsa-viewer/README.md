@@ -158,7 +158,7 @@ curl -s -o /dev/null -w '%{http_code}\n' 'http://127.0.0.1:8123/f/CPS/AK%27SHEL.
 |---|---|
 | `game/graphics/png` | оригинал (пак порта, 18 198 PNG) |
 | `game/graphics/png_x2` | ×2 (SeedVR2) |
-| `game/graphics/png_x4` | ×4 (×2, потом ещё ×2) |
+| `game/graphics/png_x4` | ×4 (ESRGAN 4x-PocketMonsters-Alpha; раньше ×2, потом ещё ×2) |
 | `game/graphics/png_x8` | ×8 (×2 → ×4 → ×8) |
 
 Структура внутри — как у пака (`CPS/`, `SHP/`, `WSA/`, член → кадры), поэтому
