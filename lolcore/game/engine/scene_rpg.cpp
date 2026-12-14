@@ -638,11 +638,23 @@ void KyraRpgEngine::drawMapArtPrimitives() {
 	if (scale <= 1)
 		return;
 
+	// The window of the scene: the room is bigger than the window, and
+	// the art of the room is the art of the window only.  The art that is
+	// outside the window is not on the screen: it was drawn over the
+	// interface of the game and it stayed in the frame buffer (the report
+	// of the operator of the 15th of December: after the dialogue of the
+	// guard the elements of the level were drawn over the interface).
+	// The art of the last frame is gone with the window: the scene is
+	// drawn again, and the art of the room of the last frame is not on the
+	// screen any more.
+	screen()->clearTrueColourRect(_sceneDrawPage1, _sceneXoffset, 0, 176, 120);
+
 	// The ground of the location: the map of the tiles of the ground.  The
 	// game lays it on the floor and on the ceiling, and it lays it mirrored
 	// when the flag of the level says it.
 	screen()->drawMapArtPart(_sceneDrawPage1, _sceneXoffset, 0, mapArtKey("F"),
-	                         0, 0, 176 * scale, 120 * scale, _wllProcessFlag != 0);
+	                         0, 0, 176 * scale, 120 * scale, _wllProcessFlag != 0,
+	                         _sceneXoffset, 0, 176, 120);
 
 	// The panels of the walls: the game lays them over the ground, in the
 	// order of the layout of the window of the scene.
@@ -653,7 +665,8 @@ void KyraRpgEngine::drawMapArtPrimitives() {
 		screen()->drawMapArtPart(_sceneDrawPage1, _sceneXoffset + panel.x * 8, panel.y * 8,
 		                         mapArtKey(kind), 0, 0,
 		                         panel.tilesX * 8 * scale, panel.tilesY * 8 * scale,
-		                         panel.flipped);
+		                         panel.flipped,
+		                         _sceneXoffset, 0, 176, 120);
 	}
 }
 

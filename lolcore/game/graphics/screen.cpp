@@ -574,7 +574,8 @@ bool Screen::drawMapArt(int pageNum, int x, int y, int w, int h, const std::stri
 // them stays (the ground of the location under the wall that has a hole in
 // it).
 bool Screen::drawMapArtPart(int pageNum, int cellX, int cellY, const std::string &key,
-                            int srcX, int srcY, int srcW, int srcH, bool flipped) {
+                            int srcX, int srcY, int srcW, int srcH, bool flipped,
+                            int clipX, int clipY, int clipW, int clipH) {
 	if (!_trueColour || _contentScale <= 1)
 		return false;
 
@@ -621,11 +622,47 @@ bool Screen::drawMapArtPart(int pageNum, int cellX, int cellY, const std::string
 	uint8 *page = getPagePtr(pageNum);
 	const size_t blockBytes = tcCellBytes();
 
-	for (int row = 0; row < h; row++) {
+	// The window of the scene: the art of the room is the art of the
+	// window of the scene only.  The room is bigger than the window, and
+	// the art that is outside the window is not on the screen: it was
+	// drawn over the interface of the game and it stayed in the frame
+	// buffer (the report of the operator of the 15th of December: after
+	// the dialogue of the guard the elements of the level were drawn over
+	// the interface).
+	int row0 = 0, row1 = h, col0 = 0, col1 = w;
+	if (clipH > 0) {
+		row0 = clipY - cellY;
+		row1 = clipY + clipH - cellY;
+		if (row0 < 0)
+			row0 = 0;
+		if (row0 > h)
+			row0 = h;
+		if (row1 < 0)
+			row1 = 0;
+		if (row1 > h)
+			row1 = h;
+	}
+	if (clipW > 0) {
+		col0 = clipX - cellX;
+		col1 = clipX + clipW - cellX;
+		if (col0 < 0)
+			col0 = 0;
+		if (col0 > w)
+			col0 = w;
+		if (col1 < 0)
+			col1 = 0;
+		if (col1 > w)
+			col1 = w;
+	}
+	if (row0 >= row1 || col0 >= col1)
+		// The part of the primitive is outside the window of the scene.
+		return true;
+
+	for (int row = row0; row < row1; row++) {
 		const int py = cellY + row;
 		if (py < 0 || py >= _screenHeight)
 			continue;
-		for (int col = 0; col < w; col++) {
+		for (int col = col0; col < col1; col++) {
 			const int px = cellX + col;
 			if (px < 0 || px >= SCREEN_W)
 				continue;
@@ -2039,12 +2076,18 @@ bool Screen::trueColourCellsDiffer(int srcPage, int dstPage, int cell, int count
 	const std::vector<uint8> &dstMask = _tcMask[dstBuffer];
 	const std::vector<uint8> &srcIndex = _tcIndex[srcBuffer];
 	const std::vector<uint8> &dstIndex = _tcIndex[dstBuffer];
+	const std::vector<uint8> &srcPixels = _tcPixels[srcBuffer];
+	const std::vector<uint8> &dstPixels = _tcPixels[dstBuffer];
 
 	if (srcMask.empty() || dstMask.empty())
 		return false;
 
 	if ((int)srcMask.size() < cell + count || (int)dstMask.size() < cell + count)
 		return false;
+
+	// The block of the cell: the pixels of the picture of the factor of 4
+	// that the cell holds.
+	const size_t blockBytes = tcCellBytes();
 
 	for (int i = 0; i < count; i++) {
 		if (srcMask[cell + i] != dstMask[cell + i])
@@ -2053,6 +2096,21 @@ bool Screen::trueColourCellsDiffer(int srcPage, int dstPage, int cell, int count
 		if (!srcIndex.empty() && !dstIndex.empty() &&
 		    srcIndex[cell + i] != dstIndex[cell + i])
 			return true;
+
+		// The mask and the index tell what the cell holds, and two cells
+		// can hold two different pictures with the same mask and the same
+		// index: the background of the screen is drawn on its own page, and
+		// the art of it must reach the visible page even when the index of
+		// the cell did not change (the report of the operator of the 15th of
+		// December: the intro and the prologue were half of the scale of 4
+		// and half of the scale of 1).
+		if (srcMask[cell + i] != 0 && !srcPixels.empty() && !dstPixels.empty()) {
+			const size_t at = (size_t)(cell + i) * blockBytes;
+			if (at + blockBytes <= srcPixels.size() && at + blockBytes <= dstPixels.size()) {
+				if (memcmp(&srcPixels[at], &dstPixels[at], blockBytes) != 0)
+					return true;
+			}
+		}
 	}
 
 	return false;
@@ -2061,6 +2119,105 @@ bool Screen::trueColourCellsDiffer(int srcPage, int dstPage, int cell, int count
 void Screen::repeatTrueColourPixel(int srcPage, int srcFrom, int dstPage, int dstTo, int count) {
 	for (int i = 0; i < count; i++)
 		copyTrueColourPixel(srcPage, srcFrom, dstPage, dstTo + i);
+}
+
+void Screen::zoomTrueColourRegion(int srcPage, int x1, int y1, int w1, int h1,
+                                  int dstPage, int x2, int y2, int w2, int h2) {
+	// The zoom of the scene stretches a picture of the pack into a run of
+	// cells, and the art of the factor of 4 is stretched with it: the
+	// pixels of the art are scaled, and not the cells of the game.
+	if (!_trueColour)
+		return;
+
+	if (w1 <= 0 || h1 <= 0 || w2 <= 0 || h2 <= 0)
+		return;
+
+	if (srcPage < 0 || srcPage >= SCREEN_PAGE_NUM || dstPage < 0 || dstPage >= SCREEN_PAGE_NUM)
+		return;
+
+	const int srcBuffer = _pageMapping[srcPage];
+	const int dstBuffer = _pageMapping[dstPage];
+	std::vector<uint8> &srcPixels = _tcPixels[srcBuffer];
+	std::vector<uint8> &srcMask = _tcMask[srcBuffer];
+	std::vector<uint8> &srcIndex = _tcIndex[srcBuffer];
+	std::vector<uint8> &srcArt = _tcArt[srcBuffer];
+	std::vector<int> &srcWriter = _tcWriter[srcBuffer];
+	if (srcMask.empty())
+		return;
+
+	std::vector<uint8> &dstPixels = _tcPixels[dstBuffer];
+	std::vector<uint8> &dstMask = _tcMask[dstBuffer];
+	std::vector<uint8> &dstIndex = _tcIndex[dstBuffer];
+	std::vector<uint8> &dstArt = _tcArt[dstBuffer];
+	std::vector<int> &dstWriter = _tcWriter[dstBuffer];
+	if (dstMask.empty()) {
+		dstPixels.assign(trueColourCells() * tcCellBytes(), 0);
+		dstMask.assign(trueColourCells(), 0);
+		dstIndex.assign(trueColourCells(), 0);
+		dstArt.assign(trueColourCells(), 0);
+		dstWriter.assign(trueColourCells(), -1);
+	}
+
+	const int scale = _contentScale > 0 ? _contentScale : 1;
+	const size_t blockBytes = tcCellBytes();
+
+	for (int row = 0; row < h2; row++) {
+		const int dy = y2 + row;
+		if (dy < 0 || dy >= _screenHeight)
+			continue;
+		for (int col = 0; col < w2; col++) {
+			const int dx = x2 + col;
+			if (dx < 0 || dx >= SCREEN_W)
+				continue;
+
+			// The cell of the source of the block of the cell of the
+			// destination: the pixels of the block are scaled with the
+			// cell, and the cell of the source is the cell that the
+			// first pixel of the block comes from.
+			const int srcPixX0 = x1 * scale + ((dx * scale - x2 * scale) * w1) / w2;
+			const int srcPixY0 = y1 * scale + ((dy * scale - y2 * scale) * h1) / h2;
+			const int srcCellX = srcPixX0 / scale;
+			const int srcCellY = srcPixY0 / scale;
+			if (srcCellX < 0 || srcCellX >= SCREEN_W || srcCellY < 0 || srcCellY >= _screenHeight)
+				continue;
+			const size_t srcCell = (size_t)srcCellY * SCREEN_W + srcCellX;
+			const size_t dstCell = (size_t)dy * SCREEN_W + dx;
+
+			// The block of the cell: the pixels of the picture of the
+			// factor of 4 are scaled with the cell.
+			for (int sy = 0; sy < scale; sy++) {
+				const int destPixY = dy * scale + sy;
+				const int srcPixY = y1 * scale + ((destPixY - y2 * scale) * h1) / h2;
+				const int cellY = srcPixY / scale;
+				const int subY = srcPixY % scale;
+				if (cellY < 0 || cellY >= _screenHeight)
+					continue;
+				for (int sx = 0; sx < scale; sx++) {
+					const int destPixX = dx * scale + sx;
+					const int srcPixX = x1 * scale + ((destPixX - x2 * scale) * w1) / w2;
+					const int cellX = srcPixX / scale;
+					const int subX = srcPixX % scale;
+					if (cellX < 0 || cellX >= SCREEN_W)
+						continue;
+					const size_t from = ((size_t)cellY * SCREEN_W + cellX) * blockBytes +
+					                    ((size_t)subY * scale + subX) * 4;
+					const size_t to = dstCell * blockBytes + ((size_t)sy * scale + sx) * 4;
+					if (from + 4 <= srcPixels.size() && to + 4 <= dstPixels.size())
+						memcpy(&dstPixels[to], &srcPixels[from], 4);
+				}
+			}
+
+			// The cell holds the art: the mask and the index of the
+			// colour go with it.
+			dstMask[dstCell] = srcMask[srcCell];
+			if (!srcIndex.empty() && !dstIndex.empty())
+				dstIndex[dstCell] = srcIndex[srcCell];
+			if (!srcArt.empty() && !dstArt.empty())
+				dstArt[dstCell] = srcArt[srcCell];
+			if (!srcWriter.empty() && !dstWriter.empty())
+				dstWriter[dstCell] = srcWriter[srcCell];
+		}
+	}
 }
 
 void Screen::censusPackRefusal(const char *why) {

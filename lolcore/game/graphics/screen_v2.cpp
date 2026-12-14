@@ -379,6 +379,13 @@ void Screen_v2::wsaFrameAnimationStep(int x1, int y1, int x2, int y2,
 		dst += 320;
 	} while (++nb < h2);
 
+	// The art of the factor of 4 goes with the zoom: the layer of the
+	// indices is scaled by the cells of the game, and the art of the pack
+	// is scaled by its pixels (the report of the operator of the 15th of
+	// December: the intro and the prologue were half of the scale of 4 and
+	// half of the scale of 1).
+	zoomTrueColourRegion(srcPage, x1, y1, w1, h1, dstPage, x2 + cdm.sx, y2 + cdm.sy, w2, h2);
+
 	if (!dstPage)
 		addDirtyRect(x2, y2, w2, h2);
 }

@@ -633,10 +633,17 @@ public:
 	 * @param key      the key of the primitive
 	 * @param srcX, srcY, srcW, srcH  the part of the picture of the factor 4
 	 * @param flipped  the part is drawn mirrored
+	 * @param clipX, clipY, clipW, clipH  the rectangle of the screen the art
+	 *        is drawn in.  The room is bigger than the window of the scene,
+	 *        and the art that is outside the window is not on the screen:
+	 *        it must not be in the frame of the true colour either (it was
+	 *        drawn over the interface of the game).  A size of 0 means the
+	 *        whole screen.
 	 * @return true when the art was drawn
 	 */
 	bool drawMapArtPart(int pageNum, int cellX, int cellY, const std::string &key,
-	                    int srcX, int srcY, int srcW, int srcH, bool flipped);
+	                    int srcX, int srcY, int srcW, int srcH, bool flipped,
+	                    int clipX = 0, int clipY = 0, int clipW = 0, int clipH = 0);
 
 	/**
 	 * Read the palettes the pack was baked with: a picture of the pack holds
@@ -910,6 +917,24 @@ public:
 	 * @param count    the number of pixels of the run
 	 */
 	void repeatTrueColourPixel(int srcPage, int srcFrom, int dstPage, int dstTo, int count);
+
+	/**
+	 * Scale the art of the true colour frame of a page.
+	 *
+	 * The zoom of the prologue scales the layer of the indices, and the art
+	 * of the factor of 4 must be scaled with it: the portrait of the king
+	 * and of the merchant is a picture of the pack, and the zoom of the
+	 * cells of the game scales the portrait the way of 1994, with the
+	 * pixels of the art (the report of the operator of the 15th of
+	 * December: the intro and the prologue were half of the scale of 4 and
+	 * half of the scale of 1).
+	 *
+	 * @param srcPage, dstPage  the pages of the copy
+	 * @param x1, y1, w1, h1    the rectangle of the source
+	 * @param x2, y2, w2, h2    the rectangle of the destination
+	 */
+	void zoomTrueColourRegion(int srcPage, int x1, int y1, int w1, int h1,
+	                          int dstPage, int x2, int y2, int w2, int h2);
 
 	/**
 	 * Record that a figure was not drawn out of the pack of the PNGs.

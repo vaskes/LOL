@@ -726,6 +726,13 @@ int TIMInterpreter::initAnimStruct(int index, const char *filename, int x, int y
 				                          : _vm->resource()->exists(file.c_str())) {
 				_screen->loadBitmap(file.c_str(), 3, 3, &_screen->getPalette(0));
 				_screen->copyRegion(0, 0, 0, 0, 320, 200, 2, _drawPage2, Screen::CR_NO_P_CHECK);
+				// The art of the factor of 4 of the background goes with the
+				// picture of the background: the copy of the page moves the
+				// layer of the indices of 1994, and the art of the pack of the
+				// background moves with it (the report of the operator of the
+				// 15th of December: the intro and the prologue were half of the
+				// scale of 4 and half of the scale of 1).
+				_screen->copyTrueColour(3, _drawPage2, 0, 0, 0, 0, 320, 200, false);
 				if (_drawPage2)
 					_screen->checkedPageUpdate(8, 4);
 				_screen->updateScreen();
@@ -757,6 +764,13 @@ int TIMInterpreter::initAnimStruct(int index, const char *filename, int x, int y
 			                          : _vm->resource()->exists(file.c_str())) {
 			_screen->loadBitmap(file.c_str(), 3, 3, &_screen->getPalette(0));
 			_screen->copyRegion(0, 0, 0, 0, 320, 200, 2, _drawPage2, Screen::CR_NO_P_CHECK);
+			// The art of the factor of 4 of the background goes with the
+			// picture of the background: the copy of the page moves the layer
+			// of the indices of 1994, and the art of the pack of the
+			// background moves with it (the report of the operator of the 15th
+			// of December: the intro and the prologue were half of the scale of
+			// 4 and half of the scale of 1).
+			_screen->copyTrueColour(3, _drawPage2, 0, 0, 0, 0, 320, 200, false);
 			if (_drawPage2)
 				_screen->checkedPageUpdate(8, 4);
 			_screen->updateScreen();
