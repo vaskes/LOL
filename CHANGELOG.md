@@ -18,6 +18,9 @@ The commits that are after the release v0.1.2.
 
 ### 2026-12-14
 
+- **docs(port)** — the note of the wave W42.30 holds the report of the tester about the animation of the spell Lightnint (`fe4f56ab`)
+  the report (14.12.2026, 06:04) as it came: a common bug, the animation of the spell Lightnint works on the level 3, but on the levels 1 and 2 there is no animation at all, the screen only flashes; the item is recorded as it came, nothing is measured, nothing is changed in the build and nothing is looked into during the wave of the tests (Mavis, 2026-12-14)
+
 - **docs(port)** — the note of the wave W42.29 holds the report of the tester about the Opinwood (`88ec67d3`)
   the report (14.12.2026, 05:58) as it came: the Opinwood is completed and no bugs are marked, but a second green skull comes out of the wood hollow, a rare thing but not impossible; the report gives the steps to reproduce it (get the first one from a chest in the upper Opinwood, kill a worm, complete the Opinwood -- the second green skull is there); the report is recorded as it came, nothing is measured, nothing is changed in the build and nothing is looked into during the wave of the tests (Mavis, 2026-12-14)
 

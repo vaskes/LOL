@@ -2178,8 +2178,37 @@ void Screen::copyWsaRect(int x, int y, int w, int h, int dimState, int plotFunc,
 			const int wsaDimX2 = wsaDimX1 + (wsaDim->w << 3);
 			const int wsaDimY1 = wsaDim->sy;
 			const int wsaDimY2 = wsaDimY1 + wsaDim->h;
-			const bool wholeFrame = x >= wsaDimX1 && x + w <= wsaDimX2 &&
-			                        y >= wsaDimY1 && y + h <= wsaDimY2;
+			// The screen cuts the frame the way the draw of 1994 cuts it:
+			// the part of the frame that is out of the screen is not
+			// drawn, the rest of it is drawn where it is.
+			//
+			// The frame of the spell of the lightning is cut by the right
+			// edge of the screen: the members LITNING1.WSA and
+			// LITNING2.WSA carry the offset 15 in their header, and the
+			// frame of them is 224 pixels wide, so the frame goes from
+			// the pixel 108 to the pixel 332, and the screen is 320
+			// pixels wide.  The frame of them was not drawn at all
+			// before, and the spell of the lightning had no animation on
+			// the first two levels of the spell.
+			int drawX = x, drawY = y, drawW = w, drawH = h;
+			int cutX = 0, cutY = 0;
+			if (drawX < wsaDimX1) {
+				cutX = wsaDimX1 - drawX;
+				drawW -= cutX;
+				drawX = wsaDimX1;
+			}
+			if (drawY < wsaDimY1) {
+				cutY = wsaDimY1 - drawY;
+				drawH -= cutY;
+				drawY = wsaDimY1;
+			}
+			if (drawX + drawW > wsaDimX2)
+				drawW = wsaDimX2 - drawX;
+			if (drawY + drawH > wsaDimY2)
+				drawH = wsaDimY2 - drawY;
+			const bool frameVisible = drawW > 0 && drawH > 0;
+			const bool wholeFrame = frameVisible && cutX == 0 && cutY == 0 &&
+			                        drawW == w && drawH == h;
 			// The plot 0 writes every pixel of the frame: the picture of
 			// the pack is opaque there, and the pixels of the index 0 are
 			// the colour of the index 0 of the palette of the screen.  The
@@ -2233,8 +2262,8 @@ void Screen::copyWsaRect(int x, int y, int w, int h, int dimState, int plotFunc,
 			char whyBuffer[128];
 			const char *why = "drawn out of the pack";
 			bool packDrawn = false;
-			if (!wholeFrame)
-				why = "the screen cuts the frame";
+			if (!frameVisible)
+				why = "the frame is out of the screen";
 			else if (!plainPlot) {
 				snprintf(whyBuffer, sizeof(whyBuffer),
 					"the draw of the frame is not a plain one (the plot %d)", plotFunc);
@@ -2251,12 +2280,17 @@ void Screen::copyWsaRect(int x, int y, int w, int h, int dimState, int plotFunc,
 					fprintf(stderr, "WSA: member %s frame %d plot %d at %d,%d %dx%d whole %d opaque %d page %d\n",
 					        _wsaMember.c_str(), _wsaFrame, plotFunc, x, y, w, h,
 					        wholeFrame ? 1 : 0, opaquePlot ? 1 : 0, _curPage);
+				// The picture of the pack holds the frame of the movie at
+				// the place of the composite of the scene, and the part of
+				// the frame that the screen cuts is at the place of the cut
+				// in the picture of the pack.
 				packDrawn = drawPackFigure(_curPage, _wsaComposite.empty() ? _wsaMember.c_str()
 				                                                 : _wsaComposite.c_str(),
-				                        _wsaFrame, x, y, w, h,
+				                        _wsaFrame, drawX, drawY, drawW, drawH,
 					opaquePlot, !opaquePlot, &why, packPlot, unkPtr1, unkPtr2,
-					_wsaComposite.empty() ? nullptr : _wsaComposite.c_str(),
-					_wsaSrcX, _wsaSrcY);
+					_wsaComposite.empty() ? _wsaMember.c_str() : _wsaComposite.c_str(),
+					(_wsaComposite.empty() ? 0 : _wsaSrcX) + cutX,
+					(_wsaComposite.empty() ? 0 : _wsaSrcY) + cutY);
 			}
 
 			// The frame that was drawn out of the pack is a change of the
@@ -2266,9 +2300,9 @@ void Screen::copyWsaRect(int x, int y, int w, int h, int dimState, int plotFunc,
 			// the same moments in the two paths.
 			if (packDrawn) {
 				if (_curPage == 0 || _curPage == 1)
-					addDirtyRect(x, y, w, h);
+					addDirtyRect(drawX, drawY, drawW, drawH);
 				if (!_use16ColorMode)
-					clearOverlayRect(_curPage, x, y, w, h);
+					clearOverlayRect(_curPage, drawX, drawY, drawW, drawH);
 			}
 
 			_packCensus[why]++;
