@@ -120,6 +120,13 @@ bool LoLEngine::snd_playCharacterSpeech(int id, int8 speaker, int) {
 			_activeVoiceFileTotalTime += (*i++)->getLength().msecs();
 	}
 
+	// The list of the speech can be empty: the files of the voice are
+	// not in the tree, and every stream of the list was a bad one.  The
+	// list must not be popped when it is empty (the pop of an empty list
+	// is a fault of the heap).
+	if (_speechList.empty())
+		return false;
+
 	_sound->playVoiceStream(*_speechList.begin(), &_speechHandle);
 	_speechList.pop_front();
 
