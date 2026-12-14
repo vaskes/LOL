@@ -18,6 +18,9 @@ The commits that are after the release v0.1.2.
 
 ### 2026-12-14
 
+- **fix(screen)** — the frame of an animation that the screen cuts is drawn the way of 1994 (`92efd8e5`)
+  the spell of the lightning had no animation on the first two levels of the spell: the members LITNING1.WSA and LITNING2.WSA carry the offset 15 in their header, the frame of them is 224 pixels wide and it is drawn at x=108, so it goes past the right edge of the screen (320 pixels), and the path of true colour refused such a frame instead of cutting it the way the path of 8 bit of 1994 does; the frame of the pack is now drawn with the cut of the screen and the source of the figure of the pack is moved by the cut (Mavis, 2026-12-14)
+
 - **docs(port)** — the note of the wave W42.30 holds the report of the tester about the animation of the spell Lightnint (`fe4f56ab`)
   the report (14.12.2026, 06:04) as it came: a common bug, the animation of the spell Lightnint works on the level 3, but on the levels 1 and 2 there is no animation at all, the screen only flashes; the item is recorded as it came, nothing is measured, nothing is changed in the build and nothing is looked into during the wave of the tests (Mavis, 2026-12-14)
 
