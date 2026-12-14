@@ -18,6 +18,9 @@ The commits that are after the release v0.1.2.
 
 ### 2026-12-14
 
+- **docs(port)** — the note of the wave W42.32 holds the places of the green skull, the clarification of the operator (`06910d09`)
+  the item of the report of the wave W42.29 (the second green skull out of the wood hollow of the Opinwood) is closed: in the Opinwood the green skull is in a tree trunk and it spawns randomly, in the upper Opinwood it is in a chest, and the second green skull of the chest is not a bug but a rare second drop of the item; the note of the wave W42.29 and the section of the human tests of the release 0.1.2 point to the note of the wave, nothing is measured, nothing is changed in the build (Mavis, 2026-12-14)
+
 - **fix(screen)** — the frame of an animation that the screen cuts is drawn the way of 1994 (`92efd8e5`)
   the spell of the lightning had no animation on the first two levels of the spell: the members LITNING1.WSA and LITNING2.WSA carry the offset 15 in their header, the frame of them is 224 pixels wide and it is drawn at x=108, so it goes past the right edge of the screen (320 pixels), and the path of true colour refused such a frame instead of cutting it the way the path of 8 bit of 1994 does; the frame of the pack is now drawn with the cut of the screen and the source of the figure of the pack is moved by the cut (Mavis, 2026-12-14)
 
