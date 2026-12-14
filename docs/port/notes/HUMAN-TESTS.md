@@ -1,9 +1,10 @@
-# W42.23 -- the log of the human tests of the build 0.1.2
+# The log of the human tests
 
-The reports of the tester of the wave of the tests of the build 0.1.2.
-The log is kept out of the note of the release
-(`W42.23-RELEASE-0.1.2.md`): the log is already long and it grows with
-every report of the tester, the note of the release points here.
+The reports of the tester of the wave of the tests (the releases 0.1.1
+and 0.1.2).  The log is kept out of the notes of the releases
+(`W42.17-RELEASE-0.1.1.md` and `W42.23-RELEASE-0.1.2.md`): the log is
+already long and it grows with every report of the tester, the notes of
+the releases point here.
 
 The reports are in the notes of the waves as they came:
 `W42.27-HUMAN-TEST-GORKHA-SWAMP.md`,
@@ -20,6 +21,17 @@ The report of the tester (14.12.2026, 00:45), as it came:
     Item on ground pickup bug tested and fixed.
     Buck's Hut have minor animation missed (expected after depalletization).
     Total results: fully completed.
+
+The waves of the report: the segfault of the load of the last autosave
+(`75db77ef`, the wave W42.19), the segfault of the tavern of the Southland
+Forest (`8c8686832`, the wave W42.20), the item on the ground
+(`8365643b2`, the wave W42.21).  The level is finished: the port goes from
+the title screen through the Southland Forest to its end without a crash.
+
+The known item of the report: the minor animation of the hut of the hunter
+(the scene `LEVEL3.INF`, the movies BUCK1..BUCK4 over the background of the
+hut).  It is open and it is a task of its own (the resolver of the
+backgrounds of the scripts); it is not a regression of the three waves.
 
 The next report of the tester (14.12.2026, 01:05), as it came:
 

@@ -18,6 +18,9 @@ The commits that are after the release v0.1.2.
 
 ### 2026-12-14
 
+- **docs(port)** — the log of the human tests of the build 0.1.2 is moved into the file of its own (`81c2ff0b`)
+  the log of the reports of the tester is already long and it grows with every report, so it is kept out of the note of the release: the note of the release W42.23-RELEASE-0.1.2.md keeps the section of the human tests as a link to the new file W42.23-HUMAN-TESTS-0.1.2.md, which holds all of the log (the note goes from 9777 to 4425 bytes, the log holds 122 lines), the notes of the waves keep the reports as they came, nothing of the log is lost, nothing is changed in the build (Mavis, 2026-12-14)
+
 - **docs(port)** — the note of the wave W42.32 holds the places of the green skull, the clarification of the operator (`06910d09`)
   the item of the report of the wave W42.29 (the second green skull out of the wood hollow of the Opinwood) is closed: in the Opinwood the green skull is in a tree trunk and it spawns randomly, in the upper Opinwood it is in a chest, and the second green skull of the chest is not a bug but a rare second drop of the item; the note of the wave W42.29 and the section of the human tests of the release 0.1.2 point to the note of the wave, nothing is measured, nothing is changed in the build (Mavis, 2026-12-14)
 
