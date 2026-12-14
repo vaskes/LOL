@@ -875,6 +875,29 @@ public:
 	void copyTrueColourCells(int srcPage, int dstPage, int srcCell, int dstCell, int count);
 
 	/**
+	 * True when the cells of the true colour frame of two pages hold
+	 * different things.
+	 *
+	 * The layer of the indices and the layer of the true colour are two
+	 * layers, and the copy of the page moves them apart: the copy of the
+	 * index layer moves the words that changed, and the true colour frame
+	 * moves with them.  The cells whose index did not change keep the art
+	 * that they had, and the art of the source page never reaches them.
+	 * The background of a scene is drawn on its own page, and the art of
+	 * it must reach the visible page even when the index of the cell did
+	 * not change (the report of the operator of the 15th of December: the
+	 * intro and the prologue were half of the scale of 4 and half of the
+	 * scale of 1).
+	 *
+	 * @param srcPage  the page of the screen the cells come from
+	 * @param dstPage  the page of the screen the cells go to
+	 * @param cell     the place of the first cell in the pages
+	 * @param count    the number of the cells of the comparison
+	 * @return true when the cells hold different things
+	 */
+	bool trueColourCellsDiffer(int srcPage, int dstPage, int cell, int count);
+
+	/**
 	 * Write one pixel of the true colour frame of a page N times.
 	 *
 	 * The zoom of the scene stretches a pixel of the page into a run of

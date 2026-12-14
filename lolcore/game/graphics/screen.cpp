@@ -2018,6 +2018,46 @@ void Screen::copyTrueColourCells(int srcPage, int dstPage, int srcCell, int dstC
 	}
 }
 
+// True when the cells of the true colour frame of two pages hold
+// different things.
+//
+// The mask of the cell tells the art that it holds: the mask 0 is the
+// layer of the indices alone, the mask 1 is a figure with a palette of
+// the scene, and the mask 2 is a figure with a palette of its own (the
+// art of the factor of 4).  The index of the cell is the index of the
+// colour of the picture of the factor of 1 of the figure.
+bool Screen::trueColourCellsDiffer(int srcPage, int dstPage, int cell, int count) {
+	if (!_trueColour)
+		return false;
+
+	if (srcPage < 0 || srcPage >= SCREEN_PAGE_NUM || dstPage < 0 || dstPage >= SCREEN_PAGE_NUM)
+		return false;
+
+	const int srcBuffer = _pageMapping[srcPage];
+	const int dstBuffer = _pageMapping[dstPage];
+	const std::vector<uint8> &srcMask = _tcMask[srcBuffer];
+	const std::vector<uint8> &dstMask = _tcMask[dstBuffer];
+	const std::vector<uint8> &srcIndex = _tcIndex[srcBuffer];
+	const std::vector<uint8> &dstIndex = _tcIndex[dstBuffer];
+
+	if (srcMask.empty() || dstMask.empty())
+		return false;
+
+	if ((int)srcMask.size() < cell + count || (int)dstMask.size() < cell + count)
+		return false;
+
+	for (int i = 0; i < count; i++) {
+		if (srcMask[cell + i] != dstMask[cell + i])
+			return true;
+
+		if (!srcIndex.empty() && !dstIndex.empty() &&
+		    srcIndex[cell + i] != dstIndex[cell + i])
+			return true;
+	}
+
+	return false;
+}
+
 void Screen::repeatTrueColourPixel(int srcPage, int srcFrom, int dstPage, int dstTo, int count) {
 	for (int i = 0; i < count; i++)
 		copyTrueColourPixel(srcPage, srcFrom, dstPage, dstTo + i);
@@ -2042,6 +2082,11 @@ void Screen::clearTrueColour(int pageNum) {
 	std::fill(_tcMask[buffer].begin(), _tcMask[buffer].end(), 0);
 	std::fill(_tcIndex[buffer].begin(), _tcIndex[buffer].end(), 0);
 	std::fill(_tcWriter[buffer].begin(), _tcWriter[buffer].end(), -1);
+	// The art of the room (the ground of the location and the panels of
+	// the walls) is a part of the frame of the true colour too.
+	std::fill(_tcArt[buffer].begin(), _tcArt[buffer].end(), 0);
+	if (!_tcArtPixels[buffer].empty())
+		std::fill(_tcArtPixels[buffer].begin(), _tcArtPixels[buffer].end(), 0);
 }
 
 void Screen::copyTrueColour(int srcPage, int dstPage, int x1, int y1, int x2, int y2,
@@ -3090,6 +3135,13 @@ void Screen::clearPage(int pageNum) {
 	if (getPagePtr(pageNum) != nullptr)
 		memset(getPagePtr(pageNum), 0, _screenPageSize);
 	clearOverlayPage(pageNum);
+	// The true colour frame is the frame of the page: the figures of the
+	// pack and the art of the room that the page held are gone with the
+	// page.  Without this the figures of the level stayed in the frame
+	// buffer over the interface of the game (the report of the operator
+	// of the 15th of December: after the dialogue of the guard the
+	// elements of the level were drawn over the interface).
+	clearTrueColour(pageNum);
 }
 
 int Screen::setCurPage(int pageNum) {

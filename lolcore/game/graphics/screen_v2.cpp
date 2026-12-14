@@ -480,21 +480,32 @@ void Screen_v2::checkedPageUpdate(int srcPage, int dstPage) {
 
 	for (int y = 0; y < 200; ++y) {
 		for (int x = 0; x < 80; ++x, ++src, ++dst, ++page0) {
-			if (*src != *dst) {
+			const int cell = y * 320 + x * 4;
+			const bool indexChanged = (*src != *dst);
+			if (indexChanged) {
 				updated = true;
 				*dst = *page0 = *src;
+			}
 
-				// The figures of the pack are the pixels of the page:
-				// the copy of the page moves them with the pixels of
-				// 1994.  The word of the copy holds four cells of the
-				// page (the page of the true colour path is a page of
-				// 8 bit indices), and the blocks of the cells go with
-				// the word.
-				if (trueColour() && _internalBytesPerPixel == 1) {
-					const int cell = y * 320 + x * 4;
-					copyTrueColourCells(srcPage, dstPage, cell, cell, 4);
-					copyTrueColourCells(srcPage, 0, cell, cell, 4);
-				}
+			// The figures of the pack are the pixels of the page:
+			// the copy of the page moves them with the pixels of
+			// 1994.  The word of the copy holds four cells of the
+			// page (the page of the true colour path is a page of
+			// 8 bit indices), and the blocks of the cells go with
+			// the word.
+			//
+			// The blocks of the cells go with the word that changed
+			// and with the word that holds another art: the background
+			// of a scene is drawn on its own page, and the art of it
+			// must reach the visible page even when the index of the
+			// cell did not change (the report of the operator of the
+			// 15th of December: the intro and the prologue were half of
+			// the scale of 4 and half of the scale of 1).
+			if (trueColour() && _internalBytesPerPixel == 1 &&
+			    (indexChanged || trueColourCellsDiffer(srcPage, dstPage, cell, 4) ||
+			     trueColourCellsDiffer(srcPage, 0, cell, 4))) {
+				copyTrueColourCells(srcPage, dstPage, cell, cell, 4);
+				copyTrueColourCells(srcPage, 0, cell, cell, 4);
 			}
 		}
 	}
