@@ -76,14 +76,6 @@ OP_EVAL = 17
 OP_SETRETANDJMP = 18
 
 # The calls of the engine that read a list of the values out of the stack
-# of the EMC: the list ends with the marker of the end of it (-1).  The
-# signature of the call (the tool tools/script_ids.py reads it out of the
-# body of the call) cannot say how long the list is: the body of the call
-# reads the stack with a variable index, and the tool sees the index of
-# the trace of the call only.
-CALLS_WITH_A_LIST = ("olol_countSpecificMonsters",)
-
-
 def eval_expr(op, top, under):
     """The expression of the operation of the EMC (op_eval).
 
@@ -582,7 +574,8 @@ class Translator(object):
                 need = cells - arity
                 if need < 0:
                     need = 0
-                if name in CALLS_WITH_A_LIST:
+                kind = sig.get("list") if sig else None
+                if kind == "marker":
                     # The list of the values of the call ends with the
                     # marker of the end of it (-1), and the cells of the
                     # list are taken up to the marker (the marker itself is
@@ -597,6 +590,25 @@ class Translator(object):
                         need += 1
                         if under[i][1] == ("c", -1):
                             break
+                elif kind == "frames":
+                    # The list of the frames of the animation: the engine
+                    # reads the frame of the current state at the index
+                    # 4 + the number of the frame, and the number of the
+                    # frames is the fourth argument of the call.  The
+                    # frames are the values that the script has pushed
+                    # under the arguments of the call, and the engine reads
+                    # them in the order of the stack: the last one that the
+                    # script pushed is the first one of the list.
+                    need = 0
+                    if len(args) >= 4 and args[3][1][0] == "c":
+                        need = int(args[3][1][1])
+                    if need <= 0:
+                        # The number of the frames is not a constant: every
+                        # value that the script has pushed under the
+                        # arguments is a cell of the list.
+                        need = len(stack) - arity
+                    if need < 0:
+                        need = 0
                 self.invalidate("RET", state, out)
                 out.append("ctx = {}")
                 for i in range(min(need, len(under))):

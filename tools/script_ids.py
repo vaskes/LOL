@@ -260,6 +260,19 @@ def tim_calls(path):
 
 
 RE_FUNC = re.compile(r"^int LoLEngine::(olol_[A-Za-z0-9_]+)\(EMCState \*script\)")
+# The calls of the engine that read a list of the values of the stack of
+# the EMC.  The signature of a call comes out of the body of the call, and
+# the body reads such a list with a variable index: the tool sees the
+# constant indexes of the body only, and the rest of the list is lost in
+# the translation.  The table says how the length of the list is known:
+#
+#   "marker"  the list ends with the marker of the end of it (-1)
+#   "frames"  the length of the list is the fourth argument of the call
+CALLS_WITH_A_LIST = {
+    "olol_countSpecificMonsters": "marker",
+    "olol_updateBlockAnimations2": "frames",
+}
+
 RE_STACKPOS = re.compile(r"stackPos\((\d+)\)")
 RE_STACKPOSSTR = re.compile(r"stackPosString\((\d+)\)")
 RE_SAFESTACKPOS = re.compile(r"safeStackPos\((\d+)\)")
@@ -328,7 +341,7 @@ def engine_signatures(repo, names):
     out = []
     for ident, name in enumerate(names):
         info = {"id": ident, "name": name, "arity": 0, "cells": 0, "args": [],
-                "stops": False}
+                "stops": False, "list": CALLS_WITH_A_LIST.get(name)}
         fn = name if name.startswith("olol_") else None
         if fn and fn in bodies:
             roles = {}
