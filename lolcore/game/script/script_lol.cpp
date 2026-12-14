@@ -631,8 +631,16 @@ int LoLEngine::olol_loadDoorShapes(EMCState *script) {
 
 int LoLEngine::olol_initAnimStruct(EMCState *script) {
 	debugC(3, kDebugLevelScriptFuncs, "LoLEngine::olol_initAnimStruct(%p) (%s, %d, %d, %d, %d, %d)", (const void *)script, stackPosString(0), stackPos(1), stackPos(2), stackPos(3), stackPos(4), stackPos(5));
-	if (_tim->initAnimStruct(stackPos(1), stackPosString(0), stackPos(2), stackPos(3), stackPos(4), 0, stackPos(5)))
+	if (_tim->initAnimStruct(stackPos(1), stackPosString(0), stackPos(2), stackPos(3), stackPos(4), 0, stackPos(5))) {
+		// The composite of the scene: the movie of the scene is played over
+		// the background of the scene, and the pack holds the picture of
+		// the background with the frames of the movie over it.  The script
+		// of the game creates the movies of the scene before it loads the
+		// background of it, so the binding is done again when the
+		// background is loaded.
+		bindSceneComposite(stackPos(1));
 		return 1;
+	}
 	return 0;
 }
 
@@ -726,9 +734,6 @@ int LoLEngine::olol_startBackgroundAnimation(EMCState *script) {
 // game creates the movies of the scene before it loads the background of it
 // (the dra of the level 8 is created before the puddle is loaded).
 void LoLEngine::bindSceneComposite(int animIndex) {
-	if (_sceneBackground.empty())
-		return;
-
 	Movie *movie = _tim->animator()->getWsa(animIndex);
 	if (!movie)
 		return;
@@ -739,16 +744,28 @@ void LoLEngine::bindSceneComposite(int animIndex) {
 	if (member.empty())
 		return;
 
-	const int x = _tim->animator()->getAnimX(animIndex);
-	const int y = _tim->animator()->getAnimY(animIndex);
-	const lol::SceneEntry *scene = lol::GraphicsIndex::instance().scene(
-		_sceneBackground, member, x, y);
+	// The place of the movie on the screen: the place of the animation of
+	// the script of the game and the offset of the header of the member
+	// (the engine adds the two).  The table of the scenes knows the place
+	// of the movie on the screen, and the lookup of the scene needs it.
+	const int x = _tim->animator()->getAnimX(animIndex) + movie->xAdd();
+	const int y = _tim->animator()->getAnimY(animIndex) + movie->yAdd();
+
+	// The background of the scene is not known yet: the script of the game
+	// creates the movies of the scene before it loads the background of it.
+	// The binding is done again when the background is loaded.
+	const lol::SceneEntry *scene = _sceneBackground.empty()
+	                               ? nullptr
+	                               : lol::GraphicsIndex::instance().scene(
+	                                     _sceneBackground, member, x, y);
 
 	// The trace of the scenes: the background of the scene, the movie of it
 	// and the composite of the pack that the runtime draws it out of.
 	if (getenv("LOL_TRACE_SCENES"))
 		fprintf(stderr, "SCENE: the background %s the movie %s at %d,%d: %s\n",
-		        _sceneBackground.c_str(), member.c_str(), x, y,
+		        _sceneBackground.empty() ? "no background of the scene yet"
+		                                : _sceneBackground.c_str(),
+		        member.c_str(), x, y,
 		        scene ? scene->member.c_str() : "no composite of the scene");
 
 	if (scene)
@@ -792,6 +809,16 @@ int LoLEngine::olol_loadBitmap(EMCState *script) {
 	// of every movie is gone.  The composite of the old background would
 	// draw the wrong picture over the screen.
 	_tim->animator()->clearSceneComposites();
+
+	// The composite of the scene: the movies of the scene are played over
+	// the background of it, and the pack holds the picture of the
+	// background with the frames of the movies over it.  The script of the
+	// game creates the movies of the scene before it loads the background
+	// of it, so the binding of the composite could not be done when the
+	// movie was created: it is done now, when the background is known.
+	for (int i = 0; i < TIM::kWSASlots; i++)
+		bindSceneComposite(i);
+
 	return 1;
 }
 
@@ -2779,6 +2806,22 @@ int LoLEngine::tlol_fadeInScene(const TIM *tim, const uint16 *param) {
 
 	lol::String filename = lol::String(sceneFile) + ".CPS";
 	_screen->loadBitmap(filename.c_str(), 7, 5, &_screen->getPalette(0));
+
+	// The background of the scene: the movies of the scene are played over
+	// it, and the pack holds the picture of the background with the frames
+	// of the movies over it (the composite of the scene).  The scene of the
+	// finale is loaded here and not by the script of the game (the opcode
+	// of the load of a bitmap), so the background of the scene is set here.
+	_sceneBackground = filename.c_str();
+	for (size_t i = 0; i < _sceneBackground.size(); i++)
+		_sceneBackground[i] = (char)toupper((unsigned char)_sceneBackground[i]);
+
+	// The composite of the scene: the movies of the scene are played over
+	// the background of it, and the pack holds the picture of the
+	// background with the frames of the movies over it.  The binding is
+	// done again when the background is known.
+	for (int i = 0; i < TIM::kWSASlots; i++)
+		bindSceneComposite(i);
 
 	uint8 *overlay = 0;
 	if (!_flags.use16ColorMode) {

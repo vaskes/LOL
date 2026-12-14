@@ -292,6 +292,16 @@ def main(argv=None):
     # place of the animation inside the picture of the background, and the
     # geometry of the composite.
     scenes = {}
+    # The geometry of every movie: the size of the frame of the movie and
+    # the offset of the header of it.  The composite of a scene does not
+    # change it: the movie of the scene is the movie of the file, and the
+    # runtime draws its frame out of the composite of the scene (the wave
+    # W42.6).  The copy is made before the scenes are read, because the
+    # table of the scenes holds a movie twice (the creation of it and the
+    # play of it), and the second time the movie must not be the composite.
+    movie_geometry = dict((name, (entry["width"], entry["height"],
+                                  entry["x_add"], entry["y_add"]))
+                          for name, entry in animations.items())
     if args.scenes and os.path.exists(args.scenes):
         with open(args.scenes) as handle:
             header = handle.readline().rstrip("\n").split("\t")
@@ -347,25 +357,18 @@ def main(argv=None):
                 movie = animations.get(member)
                 if movie is None:
                     continue
+                width, height, _x_add, _y_add = movie_geometry.get(
+                    member, (0, 0, 0, 0))
                 scenes[key] = {
                     "member": name,
                     "ax": ax - bg_src_x,
                     "ay": ay - bg_src_y,
-                    "width": movie["width"],
-                    "height": movie["height"],
+                    "width": width,
+                    "height": height,
                     "canvas_x": bg_dst_x,
                     "canvas_y": bg_dst_y,
                     "canvas_width": bg_w,
                     "canvas_height": bg_h,
-                }
-                animations[name] = {
-                    "frames": movie["frames"],
-                    "width": bg_w,
-                    "height": bg_h,
-                    "x_add": 0,
-                    "y_add": 0,
-                    "flags": movie["flags"],
-                    "delta": movie["delta"],
                 }
 
     document = {"version": 1, "shapes": shapes, "animations": animations,

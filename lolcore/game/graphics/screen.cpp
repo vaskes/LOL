@@ -911,6 +911,17 @@ bool Screen::drawPackFigure(int pageNum, const std::string &member, uint32 frame
 	} else if (image.width != w * picScale || image.height != h * picScale)
 		return false;
 
+	// The trace of the composite of a scene: the frame of the animation is
+	// the part of the composite of the scene that the animation covers,
+	// and the picture of the composite is the picture of the background of
+	// the scene with the frame of the animation over it.  The frame is
+	// read at the place of the animation inside the composite (the wave
+	// W42.6), and the scale of the picture is the scale of the manifest.
+	if (srcMember && *srcMember && getenv("LOL_TRACE_SCENES"))
+		fprintf(stderr, "COMPOSITE: the member %s the frame %d the picture %dx%d the source %d,%d %dx%d the scale %d\n",
+		        source.c_str(), (int)frame, (int)image.width, (int)image.height,
+		        srcX, srcY, w, h, picScale);
+
 	// The frame of the page: the picture of the pack and the mask of the
 	// pixels that it covers.  The pages that share their buffer (the even
 	// and the odd ones) share the true colour frame too.
@@ -938,15 +949,20 @@ bool Screen::drawPackFigure(int pageNum, const std::string &member, uint32 frame
 	// (the fallback of the member that has no picture of the factor 4) has
 	// one pixel for the cell.
 	//
-	// The picture of the composite of the scene is the picture of the whole
-	// screen, and the picture of the member is the picture of the frame:
-	// the width of the picture tells which one of them it is.  The rule of
-	// the composite alone took the picture of the member for the picture of
-	// the composite, and the frame was drawn out of the wrong corner of it
-	// (the garbled portrait of the wave W42.41).
-	const int imgScale = (scale > 1 && ((int)image.width == w * scale ||
-	                                    (int)image.width == SCREEN_W * scale))
-	                     ? scale : 1;
+	// The manifest tells the size of the picture of the factor 4, and the
+	// picture that is decoded tells its own size: the two tell the scale of
+	// the picture together.  The width of the picture alone does not tell
+	// it: the picture of the composite of a scene is the picture of the
+	// background of the scene, and it is wider than the frame of the
+	// animation (the scene of the king, the wave W42.6).  The rule of the
+	// width alone took the picture of the factor 4 for the picture of the
+	// factor 1, and the frame of the animation was read out of the wrong
+	// corner of the composite (the bricks instead of the face, the report
+	// of the operator of the 14th of December).
+	const int imgScale = (scale > 1 && (int)image.width == picWidth &&
+	                      (int)image.height == picHeight)
+	                     ? picScale
+	                     : 1;
 	const size_t blockBytes = tcCellBytes();
 
 	// The picture of the factor 1 of the member: the colours of the palette
@@ -1271,8 +1287,25 @@ bool Screen::drawPackFigureGeometry(int pageNum, const std::string &member, uint
 	// four times the pixels of the source, and the picture of the factor 1
 	// (the fallback of the member that has no picture of the factor 4) has
 	// one pixel for the pixel of the source.
+	//
+	// The manifest tells the size of the picture of the factor 4, and the
+	// picture that is decoded tells its own size: the two tell the scale of
+	// the picture together.  The width of the picture alone does not tell
+	// it: the source of the shape is the content of the shape, and the
+	// picture of the pack is the content of the shape with the frame of it
+	// cut away.  The rule of the width alone took the picture of the factor
+	// 4 for the picture of the factor 1, and the walls of the level were
+	// drawn at the scale of 1 (the walls of the level without the upscale,
+	// the report of the operator of the 14th of December).
 	const int scale = _contentScale;
-	const int imgScale = (scale > 1 && (int)image.width == geo.srcW * scale) ? scale : 1;
+	const int picWidth = (scale > 1 && entry->widthX4 != 0) ? (int)entry->widthX4
+	                                                          : (int)entry->width;
+	const int picHeight = (scale > 1 && entry->heightX4 != 0) ? (int)entry->heightX4
+	                                                            : (int)entry->height;
+	const int imgScale = (scale > 1 && (int)image.width == picWidth &&
+	                      (int)image.height == picHeight)
+	                     ? scale
+	                     : 1;
 	const size_t blockBytes = tcCellBytes();
 
 	if (image.width != geo.srcW * imgScale || image.height != geo.srcH * imgScale) {
@@ -3790,7 +3823,14 @@ bool Screen::applyPackComposite(int pageNum, const std::string &member, uint32 f
 	// and the picture of the factor 1 (the fallback of the member that has
 	// no picture of the factor 4) has one pixel for the cell.
 	const int scale = _contentScale;
-	const int picScale = (scale > 1 && (int)image.width == SCREEN_W * scale) ? scale : 1;
+	const int picWidth = (scale > 1 && entry->widthX4 != 0) ? (int)entry->widthX4
+	                                                          : (int)entry->width;
+	const int picHeight = (scale > 1 && entry->heightX4 != 0) ? (int)entry->heightX4
+	                                                            : (int)entry->height;
+	const int picScale = (scale > 1 && (int)image.width == picWidth &&
+	                      (int)image.height == picHeight)
+	                     ? scale
+	                     : 1;
 	if ((int)image.width < SCREEN_W * picScale || (int)image.height < _screenHeight * picScale)
 		return false;
 
@@ -6865,8 +6905,19 @@ bool Screen::loadBitmapFromPack(const char *filename, int tempPage, int dstPage,
 	// four times the pixels of the cell, and the picture of the factor 1
 	// (the fallback of the member that has no picture of the factor 4) has
 	// one pixel for the cell.
+	//
+	// The manifest tells the size of the picture of the factor 4, and the
+	// picture that is decoded tells its own size: the two tell the scale of
+	// the picture together.
 	const int scale = _contentScale;
-	const int imgScale = (scale > 1 && (int)image.width == (int)entry->width * scale) ? scale : 1;
+	const int picWidth = (scale > 1 && entry->widthX4 != 0) ? (int)entry->widthX4
+	                                                          : (int)entry->width;
+	const int picHeight = (scale > 1 && entry->heightX4 != 0) ? (int)entry->heightX4
+	                                                            : (int)entry->height;
+	const int imgScale = (scale > 1 && (int)image.width == picWidth &&
+	                      (int)image.height == picHeight)
+	                     ? scale
+	                     : 1;
 
 	// The frame of the true colour path: at the scale of 4 the picture of the
 	// factor 4 is the picture of the background, and its pixels go into the
