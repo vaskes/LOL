@@ -18,6 +18,9 @@ The commits that are after the release v0.1.2.
 
 ### 2026-12-14
 
+- **docs(port)** — the notes of the releases 0.1.1 and 0.1.2 keep no notes of the testing (`00fb2e3f`)
+  the log of the reports of the tester is moved into the file of its own, HUMAN-TESTS.md, which both notes of the releases point to: the note of the release 0.1.1 (W42.17-RELEASE-0.1.1.md) keeps a link instead of the section of the human tests (the waves of the report and the known item of the report move into the log), the note of the release 0.1.2 (W42.23-RELEASE-0.1.2.md) points to the new name of the log, the log holds 141 lines, nothing of the reports is lost, nothing is changed in the build (Mavis, 2026-12-14)
+
 - **docs(port)** — the log of the human tests of the build 0.1.2 is moved into the file of its own (`81c2ff0b`)
   the log of the reports of the tester is already long and it grows with every report, so it is kept out of the note of the release: the note of the release W42.23-RELEASE-0.1.2.md keeps the section of the human tests as a link to the new file W42.23-HUMAN-TESTS-0.1.2.md, which holds all of the log (the note goes from 9777 to 4425 bytes, the log holds 122 lines), the notes of the waves keep the reports as they came, nothing of the log is lost, nothing is changed in the build (Mavis, 2026-12-14)
 
