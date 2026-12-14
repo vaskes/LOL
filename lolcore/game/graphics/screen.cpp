@@ -762,6 +762,59 @@ const lol::PngImage *Screen::tcPicture(const std::string &key, const lol::PackEn
 	return &it->second.image;
 }
 
+// The picture of the factor 1 of a member of the pack: the picture whose
+// colours are the colours of the palette of the scene.
+//
+// At the scale of 4 the legacy layer of the screen (the page of the indices)
+// holds the indices of this picture, and the true colour frame holds the
+// picture of the factor 4: the colours of the picture of the factor 4 are the
+// colours of the upscale, and they are not the colours of the palette of the
+// scene.  The index of such a colour is not found in the palette, and the
+// cell of the page keeps the colour that was under it: the black pixels of
+// the wave W42.41.
+const lol::PngImage *Screen::tcBasePicture(const std::string &key, const lol::PackEntry *entry) {
+	const std::string cacheKey = key + ";base";
+
+	std::map<std::string, TcPicture>::iterator it = _tcPictures.find(cacheKey);
+	if (it != _tcPictures.end()) {
+		// The picture is in the cache: it is the picture that the game
+		// draws now, so it is the newest one of the cache.
+		_tcPictureOrder.splice(_tcPictureOrder.begin(), _tcPictureOrder, it->second.order);
+		it->second.order = _tcPictureOrder.begin();
+		return &it->second.image;
+	}
+
+	// The picture is not in the cache: it is read from the disk of the
+	// pack and decoded now.
+	lol::PngImage image;
+	std::string error;
+	if (!_pack.loadPixelsBase(*entry, image, &error)) {
+		fprintf(stderr, "PACK: the picture of %s could not be read: %s\n",
+		        entry->key().c_str(), error.c_str());
+		return nullptr;
+	}
+	_tcPicturesDecoded++;
+
+	const size_t bytes = image.pixels.size();
+	if (bytes > _tcCacheLimit) {
+		// The picture is too big for the cache: it is kept for the time
+		// of the draw only.
+		_tcScratchBase = image;
+		return &_tcScratchBase;
+	}
+
+	// The cache forgets the oldest pictures, until it has room for this
+	// one.
+	tcCacheTrim(bytes);
+
+	it = _tcPictures.insert(std::make_pair(cacheKey, TcPicture())).first;
+	it->second.image = image;
+	_tcPictureOrder.push_front(cacheKey);
+	it->second.order = _tcPictureOrder.begin();
+	_tcPictureBytes += bytes;
+	return &it->second.image;
+}
+
 void Screen::tcCacheTrim(size_t extra) {
 	while (_tcPictureBytes + extra > _tcCacheLimit && !_tcPictureOrder.empty()) {
 		// The oldest picture of the cache is the one that is forgotten.
@@ -873,13 +926,36 @@ bool Screen::drawPackFigure(int pageNum, const std::string &member, uint32 frame
 	// The scale of the picture of the pack: the picture of the factor 4 has
 	// four times the pixels of the cell, and the picture of the factor 1
 	// (the fallback of the member that has no picture of the factor 4) has
-	// one pixel for the cell.  The composite of the scene is the picture of
-	// the whole screen, so it is the width of the screen that counts.
-	const int imgScale = (srcMember && *srcMember)
-	                     ? ((scale > 1 && (int)image.width == SCREEN_W * scale) ? scale : 1)
-	                     : ((scale > 1 && (int)image.width == w * scale) ? scale : 1);
+	// one pixel for the cell.
+	//
+	// The picture of the composite of the scene is the picture of the whole
+	// screen, and the picture of the member is the picture of the frame:
+	// the width of the picture tells which one of them it is.  The rule of
+	// the composite alone took the picture of the member for the picture of
+	// the composite, and the frame was drawn out of the wrong corner of it
+	// (the garbled portrait of the wave W42.41).
+	const int imgScale = (scale > 1 && ((int)image.width == w * scale ||
+	                                    (int)image.width == SCREEN_W * scale))
+	                     ? scale : 1;
 	const size_t blockBytes = tcCellBytes();
 
+	// The picture of the factor 1 of the member: the colours of the palette
+	// of the scene.  The index of the colour of the cell and the rules of
+	// the draw of 1994 (the index 0, the table of the overlay) are the rules
+	// of the picture of the factor 1: the colours of the picture of the
+	// factor 4 are the colours of the upscale, and they are not the colours
+	// of the palette of the scene, so the index of them is not found and the
+	// page keeps the colour that was under the cell (the black pixels of the
+	// wave W42.41).
+	const lol::PngImage *basePicture = nullptr;
+	if (scale > 1 && imgScale > 1) {
+		basePicture = tcBasePicture(cacheKey, entry);
+		if (basePicture &&
+			((int)basePicture->width != (int)image.width / imgScale ||
+			 (int)basePicture->height != (int)image.height / imgScale))
+			basePicture = nullptr;
+	}
+	const lol::PngImage &legacyImage = basePicture ? *basePicture : image;
 	for (int row = 0; row < h; row++) {
 		const int py = y + row;
 		if (py < 0 || py >= _screenHeight)
@@ -907,75 +983,142 @@ bool Screen::drawPackFigure(int pageNum, const std::string &member, uint32 frame
 			int cellIndex = -1;
 			bool written = false;
 
-			for (int sy = 0; sy < scale; sy++) {
-				for (int sx = 0; sx < scale; sx++) {
-					// The pixel of the picture of the pack that goes into this
-					// pixel of the block.
-					const int ix = (srcX + col) * imgScale + (imgScale == scale ? sx : 0);
-					const int iy = (srcY + row) * imgScale + (imgScale == scale ? sy : 0);
-					if (ix < 0 || iy < 0 || ix >= (int)image.width || iy >= (int)image.height)
+			if (basePicture) {
+				// The index of the colour of the cell: the index of the
+				// colour of the picture of the factor 1 in the palette of
+				// the scene.
+				const int lx = srcX + col;
+				const int ly = srcY + row;
+				if (lx < 0 || ly < 0 || lx >= (int)legacyImage.width ||
+					ly >= (int)legacyImage.height)
+					continue;
+				const uint8 *lsrc = &legacyImage.pixels[((size_t)ly * legacyImage.width + lx) * 4];
+				int idx;
+				if (lsrc[3] != 255) {
+					// The transparent pixel of the pack: the pixel of the
+					// index 0 of the figure of 1994.
+					if (skipTransparent)
+						continue;
+					idx = 0;
+				} else {
+					const uint32 rgb = ((uint32)lsrc[0] << 16) | ((uint32)lsrc[1] << 8) |
+									   (uint32)lsrc[2];
+					idx = tcRgbIndexOf(source, rgb);
+					if (idx == 0 && !opaque)
+						// The plot of the draw does not write the pixels of
+						// the index 0: the page keeps what was under them.
+						continue;
+				}
+
+				// The table of the transparency of the draw of 1994: it can
+				// change the index of the pixel (the plot 1, 4 and 5).  The
+				// index of the picture is the index of 1994, and the table is
+				// applied to it the way the draw of 1994 applies it.
+				if (unkPtr1 && idx >= 0 && (plotFunc == 1 || plotFunc == 5)) {
+					const uint8 t = unkPtr1[idx];
+					if (t != 0xFF) {
+						const uint8 dest = page ? page[at] : 0;
+						idx = unkPtr2[dest + (t << 8)];
+					}
+				}
+				cellIndex = idx;
+				written = true;
+
+				// The block of the cell: the pixels of the picture of the
+				// factor 4.  The art goes with its own colour: the colour
+				// of the upscale is the colour of the picture of the pack,
+				// and the entry of the palette of the screen is not used
+				// for it.  The transparent pixel of the picture keeps the
+				// colour of the cell.
+				for (int sy = 0; sy < scale; sy++) {
+					for (int sx = 0; sx < scale; sx++) {
+						const int ix = lx * imgScale + (imgScale == scale ? sx : 0);
+						const int iy = ly * imgScale + (imgScale == scale ? sy : 0);
+						uint8 *out = dst + ((size_t)sy * scale + sx) * 4;
+						if (ix < 0 || iy < 0 || ix >= (int)image.width ||
+							iy >= (int)image.height) {
+							out[0] = out[1] = out[2] = 0;
+							out[3] = 0;
+							continue;
+						}
+						const uint8 *src = &image.pixels[((size_t)iy * image.width + ix) * 4];
+						out[0] = src[0];
+						out[1] = src[1];
+						out[2] = src[2];
+						out[3] = (src[3] == 255) ? 255 : 0;
+					}
+				}
+			} else {
+				for (int sy = 0; sy < scale; sy++) {
+					for (int sx = 0; sx < scale; sx++) {
+						// The pixel of the picture of the pack that goes into this
+						// pixel of the block.
+						const int ix = (srcX + col) * imgScale + (imgScale == scale ? sx : 0);
+						const int iy = (srcY + row) * imgScale + (imgScale == scale ? sy : 0);
+						if (ix < 0 || iy < 0 || ix >= (int)image.width || iy >= (int)image.height)
+							continue;
+
+						const uint8 *src = &image.pixels[((size_t)iy * image.width + ix) * 4];
+
+						// The index of the colour of the pixel: the picture of the
+						// pack holds the colour and not the index, and the index is
+						// found with the palette the picture was baked with.
+						int idx;
+						if (src[3] != 255) {
+							// The transparent pixel of the pack: the pixel of the index
+							// 0 of the figure of 1994.  The draw of 1994 writes it or
+							// does not write it, and the draw of the pack must do the
+							// same: the run of the index 0 of a shape is a run of
+							// skipped pixels, and the plot 4 and the plot 5 of a WSA
+							// write the pixels that are not transparent.
+							if (skipTransparent)
 								continue;
+							// The plot that writes every pixel writes it too, with
+							// the colour of the index 0 of the palette of the screen.
+							idx = 0;
+						} else {
+							const uint32 rgb = ((uint32)src[0] << 16) | ((uint32)src[1] << 8) |
+											   (uint32)src[2];
+							idx = tcRgbIndexOf(source, rgb);
+							if (idx == 0 && !opaque)
+								// The plot of the draw does not write the pixels of the
+								// index 0: the page keeps what was under them.
+								continue;
+						}
 
-					const uint8 *src = &image.pixels[((size_t)iy * image.width + ix) * 4];
+						// The table of the transparency of the draw of 1994: it can
+						// change the index of the pixel (the plot 1, 4 and 5).  The
+						// index of the picture is the index of 1994, and the table is
+						// applied to it the way the draw of 1994 applies it.
+						if (unkPtr1 && idx >= 0 && (plotFunc == 1 || plotFunc == 5)) {
+							const uint8 t = unkPtr1[idx];
+							if (t != 0xFF) {
+								const uint8 dest = page ? page[at] : 0;
+								idx = unkPtr2[dest + (t << 8)];
+							}
+						}
 
-					// The index of the colour of the pixel: the picture of the
-					// pack holds the colour and not the index, and the index is
-					// found with the palette the picture was baked with.
-					int idx;
-					if (src[3] != 255) {
-								// The transparent pixel of the pack: the pixel of the index
-								// 0 of the figure of 1994.  The draw of 1994 writes it or
-								// does not write it, and the draw of the pack must do the
-								// same: the run of the index 0 of a shape is a run of
-								// skipped pixels, and the plot 4 and the plot 5 of a WSA
-								// write the pixels that are not transparent.
-								if (skipTransparent)
-									continue;
-								// The plot that writes every pixel writes it too, with
-								// the colour of the index 0 of the palette of the screen.
-								idx = 0;
-					} else {
-								const uint32 rgb = ((uint32)src[0] << 16) | ((uint32)src[1] << 8) |
-																									(uint32)src[2];
-								idx = tcRgbIndexOf(source, rgb);
-								if (idx == 0 && !opaque)
-									// The plot of the draw does not write the pixels of the
-									// index 0: the page keeps what was under them.
-									continue;
+						// The colour of the pixel.  The picture of the pack is in
+						// true colour: the colour of the picture is the colour of
+						// the picture.
+						//
+						// At the scale of 4 the art goes with its own colour: the
+						// colour of the picture of the factor 4 is the colour of the
+						// upscale, and the entry of the palette of the screen is not
+						// used for it.  The index of the colour is still found and the
+						// table of the overlay (the lamp) is still applied to it, so the
+						// index of the cell is the index that the lamp names: the lamp
+						// for the art of the scale of 4 is a piece of work of its own.
+						uint8 *out = dst + ((size_t)sy * scale + sx) * 4;
+						out[0] = src[0];
+						out[1] = src[1];
+						out[2] = src[2];
+						out[3] = 255;
+
+						written = true;
+						if (cellIndex < 0)
+							cellIndex = idx;
 					}
-
-					// The table of the transparency of the draw of 1994: it can
-					// change the index of the pixel (the plot 1, 4 and 5).  The
-					// index of the picture is the index of 1994, and the table is
-					// applied to it the way the draw of 1994 applies it.
-					if (unkPtr1 && idx >= 0 && (plotFunc == 1 || plotFunc == 5)) {
-								const uint8 t = unkPtr1[idx];
-								if (t != 0xFF) {
-									const uint8 dest = page ? page[at] : 0;
-									idx = unkPtr2[dest + (t << 8)];
-								}
-					}
-
-					// The colour of the pixel.  The picture of the pack is in
-					// true colour: the colour of the pixel is the colour of the
-					// picture.
-					//
-					// At the scale of 4 the art goes with its own colour: the
-					// colour of the picture of the factor 4 is the colour of the
-					// upscale, and the entry of the palette of the screen is not
-					// used for it.  The index of the colour is still found and the
-					// table of the overlay (the lamp) is still applied to it, so the
-					// index of the cell is the index that the lamp names: the lamp
-					// for the art of the scale of 4 is a piece of work of its own.
-					uint8 *out = dst + ((size_t)sy * scale + sx) * 4;
-					out[0] = src[0];
-					out[1] = src[1];
-					out[2] = src[2];
-					out[3] = 255;
-
-					written = true;
-					if (cellIndex < 0)
-								cellIndex = idx;
 				}
 			}
 
@@ -1000,7 +1143,6 @@ bool Screen::drawPackFigure(int pageNum, const std::string &member, uint32 frame
 			writers[at] = writerId;
 		}
 	}
-
 	// The figure is remembered: the index of the colour of a figure is
 	// found in the palette of the scene, and the figures are drawn again
 	// when the palette of the scene changes.
@@ -3273,7 +3415,7 @@ bool Screen::packServesComposite(const std::string &member) const {
 // with (tcRgbIndexOf).  The values of the delta are XORed over the page of the
 // indices, and the picture of the page is under the frame.
 bool Screen::applyPackDelta(int pageNum, const std::string &member, uint32 frame,
-																int x, int y, int w, int h, bool write) {
+							int x, int y, int w, int h, bool write) {
 	if (!_trueColour)
 		return false;
 
@@ -3296,23 +3438,41 @@ bool Screen::applyPackDelta(int pageNum, const std::string &member, uint32 frame
 	if (picWidth != w * picScale || picHeight != h * picScale)
 		return false;
 
-	// The picture of the pack is decoded once and kept: the animation that
-	// is drawn again and again must not decode its picture again.
+	// The picture of the factor 1 of the member: the page of the indices
+	// holds its indices, the way it holds them at the scale of 1.  The
+	// colours of the picture of the factor 4 are the colours of the
+	// upscale, and they are not the colours of the palette of the scene:
+	// the index of such a colour is not found, and the cell of the page
+	// keeps the colour that was under it (the black pixels of the wave
+	// W42.41).
+	//
+	// The picture of the factor 4 of a movie that is drawn into the page is
+	// not drawn at all: the deltas of the frames are laid over the page the
+	// way of 1994, and the XOR of two colours is not a colour.
 	const std::string cacheKey = entry->key() + ";" + entry->pak;
-	const lol::PngImage *picture = tcPicture(cacheKey, entry);
+	const lol::PngImage *picture = nullptr;
+	int imgScale = 1;
+	if (scale > 1) {
+		picture = tcBasePicture(cacheKey, entry);
+		if (picture && ((int)picture->width != w || (int)picture->height != h))
+			picture = nullptr;
+	}
 	if (!picture) {
-		return false;
+		picture = tcPicture(cacheKey, entry);
+		if (!picture)
+			return false;
+		imgScale = (scale > 1 && (int)picture->width == w * scale) ? scale : 1;
 	}
 
 	const lol::PngImage &image = *picture;
-	if (image.width != w * picScale || image.height != h * picScale)
+	if (image.width != w * imgScale || image.height != h * imgScale)
 		return false;
 
 	// The rectangle of the frame is the rectangle of the draw of 1994: the
-	// page is asked for the way the runtime of 1994 asks for it, and
-	// the rectangle is dirty (the estimate of the time of the update of
-	// the screen counts it, and the clock of the game must count the
-	// same moments in the two paths).
+	// page is asked for the way the runtime of 1994 asks for it, and the
+	// rectangle is dirty (the estimate of the time of the update of the
+	// screen counts it, and the clock of the game must count the same
+	// moments in the two paths).
 	uint8 *page = getPageRect(pageNum, x, y, w, h);
 	if (!page)
 		return false;
@@ -3328,8 +3488,8 @@ bool Screen::applyPackDelta(int pageNum, const std::string &member, uint32 frame
 
 			// The picture of the factor 4 is taken back to the cells of the
 			// game: the page of 1994 holds one index for the cell.
-			const uint8 *src = &image.pixels[((size_t)(row * picScale) * image.width +
-									(col * picScale)) * 4];
+			const uint8 *src = &image.pixels[((size_t)(row * imgScale) * image.width +
+											(col * imgScale)) * 4];
 			// The transparent pixel of the pack is the pixel the program of
 			// the frame does not write: the page keeps the picture it has.
 			if (src[3] != 255)
@@ -3339,7 +3499,7 @@ bool Screen::applyPackDelta(int pageNum, const std::string &member, uint32 frame
 			// holds the colour of the value, and the index is found with the
 			// palette the picture was baked with.
 			const uint32 rgb = ((uint32)src[0] << 16) | ((uint32)src[1] << 8) |
-														(uint32)src[2];
+			                   (uint32)src[2];
 			const int idx = tcRgbIndexOf(member, rgb);
 			if (idx < 0)
 				continue;
@@ -3361,22 +3521,8 @@ bool Screen::applyPackDelta(int pageNum, const std::string &member, uint32 frame
 	return true;
 }
 
-// The pack of the PNGs: the whole frame of the screen.
-//
-// A movie that is drawn over the background of the full screen (the CPS
-// of the same name) is a full screen animation: the pack holds the
-// whole frame of the screen for every frame of the movie, the
-// background with the frame of the movie over it.  The runtime writes
-// the part of the frame that the rectangle of the movie covers into the
-// page of the indices, the way of 1994: the background is on the page
-// already (the runtime draws the CPS), and the frame of the movie is
-// over it.
-//
-// The colour of a pixel of the picture of the pack is the colour of the
-// entry of the palette of the background, and the index of the colour is
-// found with the palette the picture was baked with (tcRgbIndexOf).
 bool Screen::applyPackComposite(int pageNum, const std::string &member, uint32 frame,
-													int x, int y, int w, int h, bool write) {
+								int x, int y, int w, int h, bool write) {
 	if (!_trueColour)
 		return false;
 
@@ -3391,9 +3537,8 @@ bool Screen::applyPackComposite(int pageNum, const std::string &member, uint32 f
 	// is drawn again and again must not decode its picture again.
 	const std::string cacheKey = entry->key() + ";" + entry->pak;
 	const lol::PngImage *picture = tcPicture(cacheKey, entry);
-	if (!picture) {
+	if (!picture)
 		return false;
-	}
 
 	const lol::PngImage &image = *picture;
 
@@ -3409,6 +3554,21 @@ bool Screen::applyPackComposite(int pageNum, const std::string &member, uint32 f
 	if ((int)image.width < SCREEN_W * picScale || (int)image.height < _screenHeight * picScale)
 		return false;
 
+	// The picture of the factor 1 of the member: the page of the indices
+	// holds its indices, the way it holds them at the scale of 1.  The
+	// colours of the picture of the factor 4 are the colours of the upscale,
+	// and they are not the colours of the palette of the scene: the index of
+	// such a colour is not found, and the cell of the page keeps the colour
+	// that was under it (the black pixels of the wave W42.41).
+	const lol::PngImage *base = nullptr;
+	if (scale > 1 && picScale == scale) {
+		base = tcBasePicture(cacheKey, entry);
+		if (base && ((int)base->width != SCREEN_W || (int)base->height < _screenHeight))
+			base = nullptr;
+	}
+	const lol::PngImage &legacyImage = base ? *base : image;
+	const int legacyScale = base ? 1 : picScale;
+
 	// The rectangle of the frame is the rectangle of the draw of 1994: the
 	// page is asked for the way the runtime of 1994 asks for it, and the
 	// rectangle is dirty (the estimate of the time of the update of the
@@ -3420,13 +3580,31 @@ bool Screen::applyPackComposite(int pageNum, const std::string &member, uint32 f
 
 	if (!write) {
 		// The first draw of the movie is the draw of the base picture of
-		// the member into the page of the visible screen: the picture of
-		// the page is not written (the base picture of the corpus is empty,
+		// the member into the page of the visible screen: the picture of the
+		// page is not written (the base picture of the corpus is empty,
 		// and the whole frame of the screen is the picture of the page of
 		// the draw), and the rectangle is dirty all the same.
 		clearTrueColourRect(pageNum, x, y, w, h);
 		return true;
 	}
+
+	// The frame of the true colour path: at the scale of 4 the picture of
+	// the factor 4 goes into the blocks of the cells, the way the picture of
+	// the background goes into them.
+	const int buffer = _pageMapping[pageNum];
+	std::vector<uint8> &tcPixels = _tcPixels[buffer];
+	std::vector<uint8> &tcMask = _tcMask[buffer];
+	std::vector<uint8> &tcIndex = _tcIndex[buffer];
+	if (scale > 1 && tcPixels.empty()) {
+		tcPixels.assign(trueColourCells() * tcCellBytes(), 0);
+		tcMask.assign(trueColourCells(), 0);
+		tcIndex.assign(trueColourCells(), 0);
+	}
+	const size_t blockBytes = tcCellBytes();
+
+	// The movie covers the figures of the pack that the page held under the
+	// rectangle of the frame: the clear is before the draw of the picture.
+	clearTrueColourRect(pageNum, x, y, w, h);
 
 	for (int row = 0; row < h; row++) {
 		const int py = y + row;
@@ -3437,34 +3615,54 @@ bool Screen::applyPackComposite(int pageNum, const std::string &member, uint32 f
 			if (px < 0 || px >= SCREEN_W)
 				continue;
 
-			// The picture of the factor 4 is taken back to the cells of the
-			// game: the page of 1994 holds one index for the cell.
-			const uint8 *src = &image.pixels[((size_t)(py * picScale) * image.width +
-									(px * picScale)) * 4];
+			// The colour of the cell: the colour of the picture of the
+			// factor 1 (the colours of the palette of the scene).
+			const uint8 *src = &legacyImage.pixels[((size_t)(py * legacyScale) * legacyImage.width +
+													(px * legacyScale)) * 4];
 			// The transparent pixel of the pack is the pixel the frame does
 			// not hold: the page keeps the picture it has.
 			if (src[3] != 255)
 				continue;
 
 			// The index of the colour of the pixel: the picture of the pack
-			// holds the colour and not the index, and the index is found
-			// with the palette the picture was baked with.
+			// holds the colour of the pixel, and the index is found with the
+			// palette the picture was baked with.
 			const uint32 rgb = ((uint32)src[0] << 16) | ((uint32)src[1] << 8) |
-										(uint32)src[2];
+			                   (uint32)src[2];
 			const int idx = tcRgbIndexOf(member, rgb);
 			if (idx < 0)
 				continue;
 
 			const size_t at = (size_t)row * SCREEN_W + col;
 			page[at] = (uint8)idx;
+
+			// The block of the cell: the pixels of the picture of the factor
+			// 4.  The art goes with its own colour: the colour of the
+			// upscale is the colour of the picture of the pack, and the
+			// entry of the palette of the screen is not used for it.
+			if (scale > 1 && picScale == scale) {
+				const int bx = px * scale;
+				const int by = py * scale;
+				if (bx + scale > (int)image.width || by + scale > (int)image.height)
+					continue;
+				const size_t abs = (size_t)py * SCREEN_W + px;
+				uint8 *dst = &tcPixels[abs * blockBytes];
+				memset(dst, 0, blockBytes);
+				for (int sy = 0; sy < scale; sy++) {
+					for (int sx = 0; sx < scale; sx++) {
+						const size_t p = ((size_t)(by + sy) * image.width + (bx + sx)) * 4;
+						uint8 *out = dst + ((size_t)sy * scale + sx) * 4;
+						out[0] = image.pixels[p + 0];
+						out[1] = image.pixels[p + 1];
+						out[2] = image.pixels[p + 2];
+						out[3] = 255;
+					}
+				}
+				tcMask[abs] = 2;
+				tcIndex[abs] = (uint8)idx;
+			}
 		}
 	}
-
-	// The frame went straight into the page: the picture of the page is
-	// the picture of the frame now.  The composition of the screen in true
-	// colour must take the page and not the figure of the pack that was
-	// under the rectangle of the frame.
-	clearTrueColourRect(pageNum, x, y, w, h);
 
 	return true;
 }
@@ -6492,8 +6690,9 @@ bool Screen::loadBitmapFromPack(const char *filename, int tempPage, int dstPage,
 			const uint32 rgb = ((uint32)legacyImage.pixels[i + 0] << 16) |
 							((uint32)legacyImage.pixels[i + 1] << 8) |
 							(uint32)legacyImage.pixels[i + 2];
-			// The palette the picture was baked with is the palette of the
-			// bitmap: it is the palette of the pack.
+			// The index of the colour of the pixel: the picture of the
+			// factor 1 holds the colours of the palette of the bitmap, and
+			// the index of the colour is the index of the entry of it.
 			int index = _pack.paletteIndex(member, rgb, packContainer(member));
 			if (index < 0) {
 				std::map<uint32, int>::const_iterator it = bitmapIndex.find(rgb);

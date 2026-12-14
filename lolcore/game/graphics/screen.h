@@ -891,6 +891,16 @@ public:
 	const lol::PngImage *tcPicture(const std::string &key, const lol::PackEntry *entry);
 
 	/**
+	 * The picture of the factor 1 of a member of the pack.
+	 *
+	 * The colours of the picture of the factor 1 are the colours of the
+	 * palette of the scene: the legacy layer of the screen (the page of the
+	 * indices) holds the indices of this picture, and the true colour frame
+	 * holds the picture of the factor 4.
+	 */
+	const lol::PngImage *tcBasePicture(const std::string &key, const lol::PackEntry *entry);
+
+	/**
 	 * Forget the oldest pictures of the cache, until the cache has room
 	 * for the given number of bytes more.
 	 *
@@ -1475,6 +1485,7 @@ protected:
 	size_t _tcPictureBytes;
 	size_t _tcCacheLimit;
 	lol::PngImage _tcScratch;
+	lol::PngImage _tcScratchBase;
 	uint32 _tcPicturesDecoded;
 
 	// The number of the figures that were drawn out of the pack.
