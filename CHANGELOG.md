@@ -18,6 +18,9 @@ The commits that are after the release v0.1.2.
 
 ### 2026-12-14
 
+- **docs(port)** — the note of the wave W42.33 holds the decision of the operator: the direct pass of SeedVR2 is stopped (`7f5f1c3f`)
+  the diffusion upscalers lean on the prior knowledge of the normal pictures and paint the details, and at 56x96 (the most common size of the sprites of the pack: 56x95 in 2048 pictures, 56x96 in 1664) the prior rewrites the sense of the picture, the Lanczos before it only harms, the diffusion class starts at 256-512 px of the input; the class of the tasks of the pixel art is a GAN-SR trained on the pixel art (4x PixelPerfectV4, 4x PocketMonsters-Alpha, 4x Skyrim Alpha, 2x Gen5 Alpha, 8x Sphax Alpha NN, the models that know the dithering) and the deterministic filters (xBRZ, NXbrz, ScaleFX, HQnx) with the hybrid of the nearest x2 and a light GAN pass; the process of the upscaler is killed, the runner is killed, the queue is cleared, the container of the server is stopped, the state of the run is recorded (png_x2 6215 pictures, png_x4 137, png_x8 136), nothing of the build is changed (Mavis, 2026-12-14)
+
 - **docs(port)** — the notes of the releases 0.1.1 and 0.1.2 keep no notes of the testing (`00fb2e3f`)
   the log of the reports of the tester is moved into the file of its own, HUMAN-TESTS.md, which both notes of the releases point to: the note of the release 0.1.1 (W42.17-RELEASE-0.1.1.md) keeps a link instead of the section of the human tests (the waves of the report and the known item of the report move into the log), the note of the release 0.1.2 (W42.23-RELEASE-0.1.2.md) points to the new name of the log, the log holds 141 lines, nothing of the reports is lost, nothing is changed in the build (Mavis, 2026-12-14)
 
