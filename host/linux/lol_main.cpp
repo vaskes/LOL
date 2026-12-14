@@ -73,6 +73,7 @@ int main(int argc, char *argv[]) {
 	std::string dumpAudio;
 	int windowWidth = 320;
 	int windowHeight = 200;
+	std::string contentScale;
 	std::vector<uint16_t> keys;
 
 	for (int i = 1; i < argc; ++i) {
@@ -106,6 +107,8 @@ int main(int argc, char *argv[]) {
 			scriptRuntime = argv[i] + 17;
 		else if (!strncmp(argv[i], "--saves=", 8))
 			savesDir = argv[i] + 8;
+		else if (!strncmp(argv[i], "--content-scale=", 16))
+			contentScale = argv[i] + 16;
 		else if (!strcmp(argv[i], "--virtual-clock"))
 			virtualClock = true;
 		else if (!strcmp(argv[i], "--interactive"))
@@ -130,7 +133,7 @@ int main(int argc, char *argv[]) {
 		} else {
 			printf("usage: lolcore --path=DIR [--lang=en|fr|de] [--quit-frames=N] "
 			       "[--quit-iterations=N] [--key=CODE] [--screenshot=PATH] "
-			       "[--no-pack] "
+			       "[--no-pack] [--content-scale=1|4] "
 			       "[--screenshot-iteration=N] [--virtual-clock] [--interactive] "
 			       "[--window=WxH] [--trace-input] [--verify-text] "
 			       "[--dump-palette=PATH] [--outro=N] "
@@ -160,6 +163,12 @@ int main(int argc, char *argv[]) {
 		host.setRuntimeSetting("pack", "off");
 	if (!savesDir.empty())
 		host.setRuntimeSetting("saves", savesDir);
+	// The scale of the content of the screen: the run asks for the scale of
+	// 1 (the game of 1994) or for the scale of 4 (the pictures of the pack
+	// of the factor 4).  The scale is a setting of the run: the game does
+	// not change it while it runs.
+	if (!contentScale.empty())
+		host.setRuntimeSetting("content-scale", contentScale);
 	// The check of the wave W14: the text of the port against the text of
 	// 1994.  The check reads the file of 1994 as well, so it is a run of
 	// its own.

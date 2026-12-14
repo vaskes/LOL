@@ -51,6 +51,7 @@
 #include "game/lol_game.h"
 #include "game/lol_compat.h"
 
+#include <list>
 #include <map>
 #include <vector>
 
@@ -767,6 +768,18 @@ public:
 	size_t trueColourCells() const;
 
 	/**
+	 * The number of the bytes of the block of a cell of the true colour
+	 * frame.
+	 *
+	 * The block of a cell holds the pixels of the cell at the scale of the
+	 * content: a cell of the game is a block of 4x4 pixels at the scale of
+	 * 4, and a block of one pixel at the scale of 1.
+	 *
+	 * @return the number of the bytes of the block of a cell
+	 */
+	size_t tcCellBytes() const;
+
+	/**
 	 * Copy one pixel of the true colour frame of a page.
 	 *
 	 * The figures of the pack are the pixels of the screen: when the page
@@ -790,6 +803,21 @@ public:
 	 * @param w        the number of pixels of the row
 	 */
 	void copyTrueColourRow(int srcPage, int srcFrom, int dstPage, int dstTo, int w);
+
+	/**
+	 * Copy a run of the cells of the true colour frame of a page.
+	 *
+	 * The copy of the pixels of 1994 is made word by word, and the true
+	 * colour frame moves with the words that changed: this is the copy of
+	 * the run of the cells of such a word.
+	 *
+	 * @param srcPage  the page of the screen the cells come from
+	 * @param dstPage  the page of the screen the cells go to
+	 * @param srcCell  the place of the first cell in the source page
+	 * @param dstCell  the place the first cell goes to
+	 * @param count    the number of the cells of the copy
+	 */
+	void copyTrueColourCells(int srcPage, int dstPage, int srcCell, int dstCell, int count);
 
 	/**
 	 * Write one pixel of the true colour frame of a page N times.
@@ -847,6 +875,28 @@ public:
 	 * the wave W9): the name of the figure is the member and the frame.
 	 */
 	int tcWriterId(const std::string &member, uint32 frame);
+
+	/**
+	 * The picture of the pack, decoded and ready to be drawn.
+	 *
+	 * The picture is read from the disk of the pack and decoded, and it
+	 * is kept in the cache of the pictures: the picture that the cache
+	 * forgets is decoded again the next time it is drawn.  The pointer is
+	 * good until the next call of this method.
+	 *
+	 * @param key    the key of the picture in the cache
+	 * @param entry  the member of the pack that holds the picture
+	 * @return the picture, or null when the picture could not be read
+	 */
+	const lol::PngImage *tcPicture(const std::string &key, const lol::PackEntry *entry);
+
+	/**
+	 * Forget the oldest pictures of the cache, until the cache has room
+	 * for the given number of bytes more.
+	 *
+	 * @param extra  the number of bytes that the cache must have room for
+	 */
+	void tcCacheTrim(size_t extra);
 
 	/**
 	 * Put the frame of the true colour path on the surface of the host and
@@ -938,6 +988,35 @@ public:
 
 	/** True when the screen draws the figures out of the pack of the PNGs. */
 	bool trueColour() const { return _trueColour; }
+
+	/**
+	 * The scale of the content of the screen.
+	 *
+	 * The scale is the number of the pixels of the frame of the host that
+	 * one cell of the game takes: the cell is the pixel of the game of
+	 * 1994, and the game of 1994 is 320x200.  A scale of 4 means that the
+	 * frame of the host is 1280x800 and that every cell of the game is a
+	 * block of 4x4 pixels: the logic of the game, its scripts and its
+	 * coordinates stay 320x200, and the pictures of the pack of the factor
+	 * 4 are drawn into the blocks of the cells.
+	 *
+	 * The scale is a setting of the run: it is read before the pack is
+	 * read and it is not changed while the game runs.
+	 */
+	int contentScale() const { return _contentScale; }
+
+	/**
+	 * Set the scale of the content of the screen.
+	 *
+	 * The scale can be 1 (the game of 1994) or 4 (the pictures of the pack
+	 * of the factor 4).  The scale is a setting of the run: it is set
+	 * before the pack is read and the game does not change it while it
+	 * runs.
+	 *
+	 * @param scale  the scale of the content: 1 or 4
+	 * @return true when the scale was set
+	 */
+	bool setContentScale(int scale);
 
 	// refresh
 	int updateScreen();
@@ -1353,6 +1432,12 @@ protected:
 	// the pack of the PNGs in true colour
 	lol::Pack _pack;
 	bool _trueColour;
+	// The scale of the content: the number of the pixels of the frame of the
+	// host that one cell of the game takes.  It is 1 (the game of 1994) or
+	// 4 (the pictures of the pack of the factor 4).  The scale is a setting
+	// of the run: it is set before the pack is read and the game does not
+	// change it while it runs.
+	int _contentScale;
 	int _hostWidth;
 	int _hostHeight;
 	uint8 _screenPalette8[256 * 3];
@@ -1373,7 +1458,24 @@ protected:
 	std::vector<int> _tcWriter[SCREEN_PAGE_NUM];
 	std::vector<std::string> _tcWriterNames;
 	std::vector<uint8> _tcSurface;
-	std::map<std::string, lol::PngImage> _tcPictures;
+
+	// The cache of the pictures of the pack (the wave W42.40): the
+	// pictures of the factor 4 are read from the disk of the pack and
+	// decoded on the demand, and the whole set of them does not fit into
+	// the memory of a play.  The cache keeps the pictures that the game
+	// draws again and again, and it forgets the oldest ones when it grows
+	// over its limit: the picture that is forgotten is decoded again the
+	// next time it is drawn.
+	struct TcPicture {
+		lol::PngImage image;
+		std::list<std::string>::iterator order;
+	};
+	std::map<std::string, TcPicture> _tcPictures;
+	std::list<std::string> _tcPictureOrder;
+	size_t _tcPictureBytes;
+	size_t _tcCacheLimit;
+	lol::PngImage _tcScratch;
+	uint32 _tcPicturesDecoded;
 
 	// The number of the figures that were drawn out of the pack.
 	// The census counts the draws that the pack did not serve.

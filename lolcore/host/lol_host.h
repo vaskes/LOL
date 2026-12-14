@@ -567,6 +567,13 @@ struct Surface {
 	int height = 0;
 	int pitch = 0;
 	int bytesPerPixel = 1;
+	/**
+	 * The number of the pixels of the frame that one cell of the game
+	 * takes: 1 (the game of 1994) or 4 (the scale of the content of 4).
+	 * The host needs it to give the mouse of the player the coordinates
+	 * of the game (the cells), and not the coordinates of the frame.
+	 */
+	int cellScale = 1;
 	PixelFormat format = PixelFormat::createFormatCLUT8();
 	std::vector<uint8_t> pixels; // width*height*bytesPerPixel
 

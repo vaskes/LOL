@@ -541,6 +541,18 @@ bool LoLEngine::showPackFrame(std::string *error) {
 		       "/game/graphics/png/manifest.tsv";
 	}
 
+	// The scale of the content of the screen: 1 (the game of 1994) or 4
+	// (the pictures of the pack of the factor 4).  The scale is a setting
+	// of the run: it is read before the pack is read, and the game does
+	// not change it while it runs.
+	const int contentScale = lol::Settings::getInt("content-scale");
+	if (contentScale != 1 && contentScale != 4) {
+		fprintf(stderr, "PACK: the scale of the content must be 1 or 4 (%d): the scale of 1 is used\n",
+		        contentScale);
+	} else {
+		screen()->setContentScale(contentScale);
+	}
+
 	std::string packError;
 	if (!screen()->loadPack(path.c_str(), &packError)) {
 		if (asked) {
@@ -1547,6 +1559,10 @@ void LoLEngine::registerDefaultSettings() {
 	lol::Settings::registerDefault("monster_difficulty", 1);
 	lol::Settings::registerDefault("auto_savenames", false);
 	lol::Settings::registerDefault("autosave", false);
+	// The scale of the content of the screen: 1 (the game of 1994) or 4
+	// (the pictures of the pack of the factor 4).  It is a setting of the
+	// run: the game does not change it while it runs.
+	lol::Settings::registerDefault("content-scale", 1);
 }
 
 void LoLEngine::writeSettings() {

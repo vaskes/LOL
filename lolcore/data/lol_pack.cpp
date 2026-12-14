@@ -199,6 +199,9 @@ bool Pack::load(ReadStream &stream, const std::string &root, std::string *error)
 		entry.png = columnText(columns, columnIndex(header, "png"));
 		entry.width = columnUint(columns, columnIndex(header, "width"));
 		entry.height = columnUint(columns, columnIndex(header, "height"));
+		entry.pngX4 = columnText(columns, columnIndex(header, "png_x4"));
+		entry.widthX4 = columnUint(columns, columnIndex(header, "width_x4"));
+		entry.heightX4 = columnUint(columns, columnIndex(header, "height_x4"));
 		entry.sha256Png = columnText(columns, columnIndex(header, "sha256_png"));
 		entry.scene = columnText(columns, columnIndex(header, "scene"));
 		entry.x = columnInt(columns, columnIndex(header, "x"));
@@ -373,19 +376,40 @@ const PackEntry *Pack::firstOf(const std::string &member, const std::string &pak
 }
 
 bool Pack::loadPixels(const PackEntry &entry, PngImage &image, std::string *error) const {
+	// The picture of the scale of the content: the picture of the factor 4
+	// when the scale is 4 and the member has one, and the picture of the
+	// factor 1 otherwise (the fallback of the members that have no picture
+	// of the factor 4).
+	std::string name = entry.png;
+	if (_scale > 1 && !entry.pngX4.empty())
+		name = entry.pngX4;
+
+	return loadPixelsFile(name, image, error);
+}
+
+bool Pack::loadPixelsBase(const PackEntry &entry, PngImage &image, std::string *error) const {
+	// The picture of the factor 1: the picture of the legacy path of the
+	// screen, the picture whose colours are the colours of the palette of
+	// the scene.  At the scale of 4 the page of the indices of 1994 holds
+	// the indices of this picture, and the true colour frame holds the
+	// picture of the factor 4.
+	return loadPixelsFile(entry.png, image, error);
+}
+
+bool Pack::loadPixelsFile(const std::string &name, PngImage &image, std::string *error) const {
 	Path root(_root.c_str());
-	Path path = root.join(Path(entry.png.c_str()));
+	Path path = root.join(Path(name.c_str()));
 
 	std::vector<uint8_t> bytes;
 	if (!hostOpenFile(path, bytes) || bytes.empty()) {
 		if (error)
-			*error = "the picture " + entry.png + " could not be opened";
+			*error = "the picture " + name + " could not be opened";
 		return false;
 	}
 
 	if (!decodePngRGBA(bytes.data(), (uint32)bytes.size(), image)) {
 		if (error)
-			*error = "the picture " + entry.png + " could not be read";
+			*error = "the picture " + name + " could not be read";
 		return false;
 	}
 

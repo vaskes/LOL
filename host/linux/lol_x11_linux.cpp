@@ -56,6 +56,10 @@ struct X11Window::State {
 	int gameWidth = 0;
 	int gameHeight = 0;
 
+	/** The number of the pixels of the frame that one cell of the game
+	 *  takes: 1 (the game of 1994) or 4 (the scale of the content of 4). */
+	int cellScale = 1;
+
 	/** The size of the window on the screen. */
 	int windowWidth = 0;
 	int windowHeight = 0;
@@ -449,6 +453,11 @@ void X11Window::present(const Surface &screen, const Palette &palette) {
 		st->gameHeight = screen.height;
 	}
 
+	// The scale of the content: the mouse of the player is given the
+	// coordinates of the cells of the game, and not the coordinates of the
+	// pixels of the frame.
+	st->cellScale = screen.cellScale > 0 ? screen.cellScale : 1;
+
 	// The scale of the frame is known now, so the cursor can be made at the
 	// size it has on the screen.
 	applyCursor();
@@ -549,7 +558,10 @@ void X11Window::applyCursor() {
 	if (!st->display || !st->window || st->cursorImage.empty())
 		return;
 
-	const int scale = this->scale();
+	// The cursor of the game is a shape of the cells of the game: the
+	// scale of the frame of the window is multiplied by the scale of the
+	// content, so that the cursor is as big as the cells of the game are.
+	const int scale = this->scale() * st->cellScale;
 	if (scale == st->cursorScale && st->cursor)
 		return;
 
@@ -720,8 +732,11 @@ void X11Window::pump(LinuxHost &host) {
 			default:
 				continue;
 			}
-			evt.mouse.x = (int)((int64_t)xevent.xbutton.x * st->gameWidth / st->windowWidth);
-			evt.mouse.y = (int)((int64_t)xevent.xbutton.y * st->gameHeight / st->windowHeight);
+			// The mouse is given the coordinates of the cells of the game:
+			// the frame of the game is as big as the scale of the content
+			// asks, and the cell is a block of the frame.
+			evt.mouse.x = (int)((int64_t)xevent.xbutton.x * st->gameWidth / st->windowWidth) / st->cellScale;
+			evt.mouse.y = (int)((int64_t)xevent.xbutton.y * st->gameHeight / st->windowHeight) / st->cellScale;
 			host.warpMouse(evt.mouse.x, evt.mouse.y);
 			host.pushEvent(evt);
 		} break;
@@ -729,8 +744,11 @@ void X11Window::pump(LinuxHost &host) {
 		case MotionNotify: {
 			Event evt;
 			evt.type = kEventMouseMove;
-			evt.mouse.x = (int)((int64_t)xevent.xmotion.x * st->gameWidth / st->windowWidth);
-			evt.mouse.y = (int)((int64_t)xevent.xmotion.y * st->gameHeight / st->windowHeight);
+			// The mouse is given the coordinates of the cells of the game:
+			// the frame of the game is as big as the scale of the content
+			// asks, and the cell is a block of the frame.
+			evt.mouse.x = (int)((int64_t)xevent.xmotion.x * st->gameWidth / st->windowWidth) / st->cellScale;
+			evt.mouse.y = (int)((int64_t)xevent.xmotion.y * st->gameHeight / st->windowHeight) / st->cellScale;
 			host.warpMouse(evt.mouse.x, evt.mouse.y);
 			host.pushEvent(evt);
 		} break;

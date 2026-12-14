@@ -49,6 +49,41 @@ struct PackEntry {
 	uint32 width = 0;
 	uint32 height = 0;
 
+	/**
+	 * The path of the picture of the factor 4, relative to the root of the
+	 * pack.
+	 *
+	 * The picture of the factor 4 is the picture of the factor 1 with four
+	 * times the pixels: it is the picture of the pack that the scale of the
+	 * content of 4 draws.  The column is optional: the member that has no
+	 * picture of the factor 4 is drawn out of the picture of the factor 1.
+	 */
+	std::string pngX4;
+
+	/** The size of the picture of the factor 4, as the manifest says it. */
+	uint32 widthX4 = 0;
+	uint32 heightX4 = 0;
+
+	/**
+	 * The width of the picture of this member at this scale of the content.
+	 *
+	 * @param scale  the scale of the content: 1 or 4
+	 * @return the width of the picture that the scale reads
+	 */
+	uint32 widthAt(int scale) const {
+		return (scale > 1 && widthX4 != 0) ? widthX4 : width;
+	}
+
+	/**
+	 * The height of the picture of this member at this scale of the content.
+	 *
+	 * @param scale  the scale of the content: 1 or 4
+	 * @return the height of the picture that the scale reads
+	 */
+	uint32 heightAt(int scale) const {
+		return (scale > 1 && heightX4 != 0) ? heightX4 : height;
+	}
+
 	/** The digest of the picture. */
 	std::string sha256Png;
 
@@ -144,12 +179,54 @@ public:
 	 *
 	 * The picture is read through the host and is given in RGBA, four bytes
 	 * per pixel, row by row from the top left.
+	 *
+	 * The scale of the pack is the scale of the content of the screen: at
+	 * the scale of 4 the picture of the factor 4 of the member is read, and
+	 * the member that has no picture of the factor 4 is read out of the
+	 * picture of the factor 1.
 	 */
 	bool loadPixels(const PackEntry &entry, PngImage &image, std::string *error = nullptr) const;
+
+	/**
+	 * Read the picture of the factor 1 of a member of the pack.
+	 *
+	 * The picture of the factor 1 is the picture of the legacy path of the
+	 * screen: its colours are the colours of the palette of the scene, and
+	 * the page of the indices of 1994 holds their indices.  At the scale of
+	 * 4 the page of the indices holds the indices of this picture, and the
+	 * true colour frame holds the picture of the factor 4.
+	 *
+	 * @param entry  the member of the pack
+	 * @param image  the picture that is read
+	 * @param error  the message of the failure
+	 * @return true when the picture was read
+	 */
+	bool loadPixelsBase(const PackEntry &entry, PngImage &image, std::string *error = nullptr) const;
+
+	/**
+	 * Read a picture of the pack by its name.
+	 *
+	 * @param name   the name of the picture, relative to the root of the pack
+	 * @param image  the picture that is read
+	 * @param error  the message of the failure
+	 * @return true when the picture was read
+	 */
+	bool loadPixelsFile(const std::string &name, PngImage &image, std::string *error = nullptr) const;
+
+	/**
+	 * Set the scale of the content that the pack reads the pictures of.
+	 *
+	 * @param scale  the scale of the content: 1 or 4
+	 */
+	void setScale(int scale) { _scale = scale; }
+
+	/** The scale of the content that the pack reads the pictures of. */
+	int scale() const { return _scale; }
 
 private:
 	std::string _root;
 	std::vector<PackEntry> _entries;
+	int _scale = 1;
 
 	/** The palette of every member of the pack: the name of the palette. */
 	std::map<std::string, std::string> _memberPalette;

@@ -483,6 +483,18 @@ void Screen_v2::checkedPageUpdate(int srcPage, int dstPage) {
 			if (*src != *dst) {
 				updated = true;
 				*dst = *page0 = *src;
+
+				// The figures of the pack are the pixels of the page:
+				// the copy of the page moves them with the pixels of
+				// 1994.  The word of the copy holds four cells of the
+				// page (the page of the true colour path is a page of
+				// 8 bit indices), and the blocks of the cells go with
+				// the word.
+				if (trueColour() && _internalBytesPerPixel == 1) {
+					const int cell = y * 320 + x * 4;
+					copyTrueColourCells(srcPage, dstPage, cell, cell, 4);
+					copyTrueColourCells(srcPage, 0, cell, cell, 4);
+				}
 			}
 		}
 	}
