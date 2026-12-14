@@ -130,6 +130,8 @@ Screen::Screen(KyraEngine_v1 *vm, lol::Host *system, const ScreenDim *dimTable, 
 	_tcFadeStep = 0;
 	_tcLampFactor = 256;
 	_tcLampAcceptanceDone = false;
+	_tcFadeSeq = 0;
+	_tcGeometryDrawn = 0;
 	resetArtFadeFactors();
 	memset(_tcFadeSrcPal8, 0, sizeof(_tcFadeSrcPal8));
 	memset(_tcFadeTgtPal8, 0, sizeof(_tcFadeTgtPal8));
@@ -210,6 +212,11 @@ Screen::~Screen() {
 	for (std::map<std::string, uint32>::const_iterator i = _packCensus.begin();
 	     i != _packCensus.end(); ++i)
 		fprintf(stderr, "PACKCENSUS: %-46s %u\n", i->first.c_str(), (unsigned)i->second);
+
+	// The number of the figures that the path of the geometry of the figures
+	// of the pack has drawn (the wave W42.43).
+	fprintf(stderr, "PACKGEOM: the figures drawn by the path of the geometry: %u\n",
+	        (unsigned)_tcGeometryDrawn);
 
 	// The census of the fonts (the wave W12): the glyphs of the run came
 	// out of the atlas of the port or out of the font of 1994.
@@ -1182,6 +1189,32 @@ bool Screen::drawPackFigure(int pageNum, const std::string &member, uint32 frame
 
 
 
+// The trace of the path of the geometry of the figures of the pack: it is
+// asked for with the environment (LOL_GEOM_TRACE), so that the log of a run
+// does not grow out of proportion: the figures of the level are drawn at
+// every frame.
+static bool geometryTraceAsked() {
+	static int trace = -1;
+	if (trace < 0) {
+		const char *env = getenv("LOL_GEOM_TRACE");
+		trace = (env && *env && strcmp(env, "0") != 0) ? 1 : 0;
+	}
+	return trace != 0;
+}
+
+// A pixel of the figure of the pack is written when it is not transparent:
+// the transparent pixel is the index -1, and the pixel of a figure that
+// carries a palette of its own is the index -2 (it is written with the
+// colour of the picture of the pack).
+//
+// The two loops of the margin and of the columns of the figure must not
+// take the pixel of the index -2 for a transparent one: the run of the
+// transparent pixels of such a pixel is empty (the run array holds the run
+// of the transparent pixels only), and the loop would never go on.
+static inline bool geoPixelOpaque(int index) {
+	return index >= 0 || index == -2;
+}
+
 // The pack of the PNGs: the figure of the pack is drawn with the geometry
 // of the draw of 1994.
 //
@@ -1199,7 +1232,7 @@ bool Screen::drawPackFigure(int pageNum, const std::string &member, uint32 frame
 // tell the entries of the same colour apart, and the table of the overlay
 // is a table of colours, so the colour of the figure is the colour of the
 // game of 1994 all the same.
-//
+
 // The draw of 1994 scales the shape column by column and row by row: the
 // scale is a counter of 8 bits, every column of the source adds the scale
 // to the counter, and every 256 of the counter is a column of the figure.
@@ -1425,7 +1458,7 @@ bool Screen::drawPackFigureGeometry(int pageNum, const std::string &member, uint
 		int cnt = geo.marginX;
 		int col = 0;
 		while (cnt > 0 && col < geo.srcW) {
-			if (pixelIndex[(size_t)srcRow * geo.srcW + col] >= 0) {
+			if (geoPixelOpaque(pixelIndex[(size_t)srcRow * geo.srcW + col])) {
 				--cnt;
 				++col;
 			} else {
@@ -1468,7 +1501,7 @@ bool Screen::drawPackFigureGeometry(int pageNum, const std::string &member, uint
 		const int step = geo.flipX ? -1 : 1;
 		int c = col;
 		while (dcol >= 0 && dcol < geo.destW && c < geo.srcW) {
-			if (pixelIndex[(size_t)srcRow * geo.srcW + c] >= 0) {
+			if (geoPixelOpaque(pixelIndex[(size_t)srcRow * geo.srcW + c])) {
 				const int s = state + geo.scaleW;
 				const int n = s >> 8;
 				state = s & 0xFF;
@@ -1629,6 +1662,11 @@ bool Screen::drawPackFigureGeometry(int pageNum, const std::string &member, uint
 	}
 
 	_tcFiguresDrawn++;
+	_tcGeometryDrawn++;
+	if (geometryTraceAsked())
+		fprintf(stderr, "GEOM: member %s frame %d plot %d src %dx%d dest %dx%d img %d\n",
+		        member.c_str(), (int)frame, geo.plotType, geo.srcW, geo.srcH,
+		        geo.destW, geo.destH, imgScale);
 	return true;
 }
 
@@ -1961,6 +1999,13 @@ void Screen::presentTrueColour() {
 		_tcSurface.assign((size_t)frameWidth * frameHeight * 4, 0);
 	composeTrueColour(_tcSurface.data(), frameWidth * 4);
 
+	// The acceptance of the art of the factor 4 under the fade: the art
+	// must go to the black with the fade to the black, and it must come
+	// back from the black with the fade from the black.
+	if (_tcFadeNum > 0)
+		artFadeAcceptance(_tcFadeSeq, _tcFadeStep, _tcFadeNum, _tcFadeStep, _tcFadeNum,
+		                   _tcSurface.data(), frameWidth * 4);
+
 	// host after the composition.
 
 	// The dump of the region is the state of the frame that is presented
@@ -2131,6 +2176,66 @@ void Screen::setLampFactor(int factor) {
 	else if (factor > 256)
 		factor = 256;
 	_tcLampFactor = factor;
+}
+
+// The acceptance of the art of the factor 4 under the fade: the brightness
+// of the pixels of the art that the frame carries is measured and written.
+//
+// The art of the factor 4 must go to the black with the fade to the black,
+// and it must come back from the black with the fade from the black, with
+// the share of the fade that the layer of the indices takes.  The measure
+// is written when the environment asks for it (LOL_ART_FADE): a run of a
+// level has many fades, and the log of a run must not grow out of
+// proportion.
+void Screen::artFadeAcceptance(uint32 seq, int step, int num, int mixNum, int mixDen,
+                                const uint8 *surface, int pitch) {
+	const char *env = getenv("LOL_ART_FADE");
+	if (!env || !*env)
+		return;
+
+	const std::vector<uint8> &mask = _tcMask[0];
+	const std::vector<uint8> &pixels = _tcPixels[0];
+	if (mask.empty() || pixels.empty() || !surface || pitch <= 0)
+		return;
+	if ((size_t)pitch * _screenHeight * _contentScale > _tcSurface.size())
+		return;
+
+	const int scale = _contentScale;
+	const size_t blockBytes = tcCellBytes();
+	long sum = 0;
+	int maxValue = 0;
+	int cells = 0;
+	int artPixels = 0;
+
+	for (int y = 0; y < _screenHeight; y++) {
+		for (int x = 0; x < SCREEN_W; x++) {
+			const size_t index = (size_t)y * SCREEN_W + x;
+			if (mask[index] != 2)
+				// The cell is not a cell of the art of the factor 4.
+				continue;
+			cells++;
+			const uint8 *src = &pixels[index * blockBytes];
+			for (int sy = 0; sy < scale; sy++) {
+				for (int sx = 0; sx < scale; sx++) {
+					const uint8 *px = &src[((size_t)sy * scale + sx) * 4];
+					if (px[3] != 255)
+						// The transparent pixel of the picture of the pack
+						// is not a pixel of the art.
+						continue;
+					const uint8 *out = surface + ((size_t)(y * scale + sy)) * pitch +
+					                   ((size_t)(x * scale + sx)) * 4;
+					const int value = (out[0] + out[1] + out[2]) / 3;
+					sum += value;
+					if (value > maxValue)
+						maxValue = value;
+					artPixels++;
+				}
+			}
+		}
+	}
+
+	fprintf(stderr, "ARTFADE: seq=%u step=%d of %d mix=%d/%d cells=%d pix=%d sum=%ld max=%d\n",
+	        seq, step, num, mixNum, mixDen, cells, artPixels, sum, maxValue);
 }
 
 // One channel of the art of the factor 4 under the fade and the lamp: the
@@ -3242,6 +3347,13 @@ void Screen::fadePalette(const Palette &pal, int delay, const UpdateFunctor *upF
 		// The frame of the start of the fade: the share of the fade
 		// that is done is zero.
 		dumpFadeFrame(fadeSeq, 0);
+
+		// The acceptance of the art of the factor 4: the frame of the start
+		// of the fade is the frame that the fade goes from, and the art of
+		// it is the art of the factor 4 before the fade.
+		_tcFadeSeq = fadeSeq;
+		artFadeAcceptance(fadeSeq, 0, _tcFadeNum, 0, 1, _tcSurface.data(),
+		                   SCREEN_W * _contentScale * 4);
 	}
 
 	int delayAcc = 0;

@@ -1573,7 +1573,36 @@ protected:
 	// The lamp of the acceptance was lit already (LOL_LAMP_FACTOR).
 	bool _tcLampAcceptanceDone;
 
+	// The sequence of the fade of the moment: the acceptance of the art of
+	// the factor 4 under the fade reads it.
+	uint32 _tcFadeSeq;
+
+	// The number of the figures that the path of the geometry of the figures
+	// of the pack has drawn (the wave W42.43).
+	int _tcGeometryDrawn;
+
 	void resetArtFadeFactors();
+
+	/**
+	 * The acceptance of the art of the factor 4 under the fade: the
+	 * brightness of the pixels of the art of the factor 4 that the frame
+	 * carries is measured and written, so the acceptance can tell that the
+	 * art goes to the black with the fade to the black and that it comes
+	 * back from it with the fade from the black.
+	 *
+	 * The measure is written when the environment asks for it
+	 * (LOL_ART_FADE).
+	 *
+	 * @param seq      the sequence of the fade
+	 * @param step     the step of the fade
+	 * @param num      the number of the steps of the fade
+	 * @param mixNum   the share of the fade that is done (the numerator)
+	 * @param mixDen   the share of the fade that is done (the denominator)
+	 * @param surface  the frame of the host that the fade composed
+	 * @param pitch    the number of the bytes of a row of the frame
+	 */
+	void artFadeAcceptance(uint32 seq, int step, int num, int mixNum, int mixDen,
+	                        const uint8 *surface, int pitch);
 
 	// The flag of a fade: a palette that the game publishes and not a
 	// step of a fade is the palette of the scene.
