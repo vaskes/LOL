@@ -18,6 +18,15 @@ The commits that are after the release v0.1.2.
 
 ### 2026-12-14
 
+- **docs(port)** — the note of the wave W42.25 tells the frames of the animation that the translation of the scripts lost (`2924edf7`)
+  the call olol_updateBlockAnimations2 reads the frames of the animation at the cell 4 + the number of the frame, and the number of the frames is the fourth argument of the call, so the signature of the call (the constant indexes of the body only) left the frames out of the context of the call; the measure: the translations before the fix warn 14361 times (the line 1890) in one run of the swamp, the translations after the fix warn 0 times, the oracle of the EMC of 1994 warns 0 times, and the gate of the trace of the runtime is ok (5 scripts, 986 runs, 3602288 calls of the engine) (Mavis, 2026-12-14)
+
+- **fix(script)** — the translation of the scripts keeps the list of the frames of the animation (`661b0da6`)
+  the signature of the call of the engine counts the cells of the stack by the constant indexes of the body of the call, and the body of olol_updateBlockAnimations2 reads the frames with a variable index (the cell 4 + the number of the frame), so the frames of the animation were left out of the context of the call and the engine read them past the end of the stack (the warning of the line 1890, 14361 times in one run of the swamp, and the wrong type of the wall of the block); the table CALLS_WITH_A_LIST of the tool tools/script_ids.py names the calls of the engine that read a list and says how the length of the list is known (the marker of the end of the list for olol_countSpecificMonsters, the fourth argument of the call for olol_updateBlockAnimations2), and the translator counts the cells of such a call (Mavis, 2026-12-14)
+
+- **docs(repo)** — the changelog holds the new commits (`8eb1c7c2`)
+  the file is made by the tool tools/make_changelog.py out of the history of the repository, and the fix of the hang of the swamp (the wave W42.24) is in it now: the translation of the scripts keeps the marker of the end of the list of the types of the monsters, and the engine stops the read of the list at the top of the stack (Mavis, 2026-12-14)
+
 - **docs(port)** — the note of the wave W42.24 tells the cause of the hang of the swamp and the measure of it (`676b4611`)
   the call olol_countSpecificMonsters reads the list of the types of the monsters up to the marker of the end of the list (-1), and the translation of the scripts lost the marker, so the engine read past the top of the stack and spun for ever; the probe of the check puts the call of the engine into the translation of the level (LEVEL11.INF, the function 1024) with a context of one cell (as the broken translation made it) or of two cells (as the EMC of 1994 made it): the binary without the guard hangs with the broken translation (236724236 warnings of the lines 1868 and 1869 in 90 seconds), and the three other runs go on without a warning of the lines 1868 and 1869 (Mavis, 2026-12-14)
 
