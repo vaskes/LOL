@@ -5580,9 +5580,11 @@ void LoLEngine::printMapExitButtonText() {
 // the game (getLangString()).  The text is drawn by the font of the game
 // (Screen::drawPanelText()), the strings and the font are not changed.
 //
-// The window of the map shows the map of the level from the top when the
-// map is no wider than the window (9x9 blocks) and the part of it around
-// the party when the map is wider.
+// The window of the map shows the map of the level from the top left
+// corner of the viewport (the cells (17,37)-(79,90) of the panel, 9x9
+// blocks) when the map is no wider than the window, and the part of it
+// around the party when the map is wider.  The viewport is the white
+// rectangle of the report of the operator of the 16th of December.
 
 namespace {
 
@@ -5895,9 +5897,13 @@ void LoLEngine::updatePanelOverlay() {
 			const int spanY = row1 - row0 + 1;
 			const int pc = _currentBlock & 0x1F;
 			const int pr = (_currentBlock >> 5) & 0x1F;
+			// The report of the operator of the 16th of December: the map is drawn
+			// from the top left corner of the viewport and not centred in it --
+			// the viewport is the cells (17,37)-(79,90) of the panel, 9x9 blocks
+			// (63x54 cells) inside the big square of the plaque.
 			if (spanX <= visCols) {
 				startCol = col0;
-				originX = marginX + ((visCols - spanX) >> 1) * 7;
+				originX = marginX;
 			} else {
 				startCol = pc - visCols / 2;
 				if (startCol < col0) startCol = col0;
@@ -5905,7 +5911,7 @@ void LoLEngine::updatePanelOverlay() {
 			}
 			if (spanY <= visRows) {
 				startRow = row0;
-				originY = marginY + ((visRows - spanY) >> 1) * 6;
+				originY = marginY;
 			} else {
 				startRow = pr - visRows / 2;
 				if (startRow < row0) startRow = row0;
