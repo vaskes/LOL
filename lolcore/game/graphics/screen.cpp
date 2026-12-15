@@ -118,6 +118,11 @@ Screen::Screen(KyraEngine_v1 *vm, lol::Host *system, const ScreenDim *dimTable, 
 	_wideField = false;
 	_frameIndexReady = false;
 	_frameDirty = true;
+	// The panel of the atlas (wave W42.56): the layer of the panel is not
+	// there until the engine gives the picture of the panel.
+	_panelOverlayWidth = 0;
+	_panelOverlayHeight = 0;
+	_panelOverlayReady = false;
 	_packFramePending = false;
 	_packFrameNo = 0;
 	_packFrameX = 0;
@@ -673,6 +678,167 @@ void Screen::setWideField(bool on) {
 		publishPalette(palette, 0, 256);
 	}
 	_forceFullUpdate = true;
+}
+
+// The live picture of the panel of the atlas (wave W42.56).
+//
+// The panel of the frame (the columns 320..415 of the rows 17..216) is the
+// panel of the atlas: the map of the level, the legend of the map and the
+// button of the inventory.  The engine draws the picture of the panel in
+// RGBA at the scale of the content and gives it to the screen; the screen
+// keeps it and puts it on the frame: at the scale of 4 the picture goes on
+// the frame of the factor 4 with the lamp and the fade applied to it
+// numerically, at the scale of 1 it goes to the indices of the frame in the
+// palette of the screen the way the picture of the frame does.  The pixel
+// with the alpha 0 is not part of the picture: the stone of the frame shows
+// there (the stone around the window of the map and the stone of the panel).
+void Screen::setPanelOverlay(const uint8 *rgba, int width, int height) {
+	const int wantW = kPanelWidth * _contentScale;
+	const int wantH = _screenHeight * _contentScale;
+	if (!rgba || width != wantW || height != wantH) {
+		clearPanelOverlay();
+		return;
+	}
+
+	const size_t bytes = (size_t)width * height * 4;
+	if (_panelOverlayReady && _panelOverlayWidth == width &&
+	    _panelOverlayHeight == height && _panelOverlay.size() == bytes &&
+	    memcmp(_panelOverlay.data(), rgba, bytes) == 0)
+		return;
+
+	_panelOverlay.assign(rgba, rgba + bytes);
+	_panelOverlayWidth = width;
+	_panelOverlayHeight = height;
+	_panelOverlayReady = true;
+	_frameIndexReady = false;
+	_frameDirty = true;
+	_forceFullUpdate = true;
+}
+
+void Screen::clearPanelOverlay() {
+	if (!_panelOverlayReady && _panelOverlay.empty())
+		return;
+	_panelOverlay.clear();
+	_panelOverlayWidth = 0;
+	_panelOverlayHeight = 0;
+	_panelOverlayReady = false;
+	_frameIndexReady = false;
+	_frameDirty = true;
+	_forceFullUpdate = true;
+}
+
+// The picture of a frame of the pack of the PNGs at the scale of the
+// content.  The true colour path reads the pack of the PNGs of the game;
+// the path of 8 bit reads the pack of the panel (game/graphics/wide),
+// where the tool of the panel put the same pictures (the frames of
+// AUTOBUT.SHP of the atlas and of the legend and the frame 17 of GAMESHP.SHP
+// of the button of the inventory).
+bool Screen::packPicture(const char *member, int frame, std::vector<uint8> &rgba,
+                         int &width, int &height) {
+	rgba.clear();
+	width = 0;
+	height = 0;
+	if (!member || !*member || frame < 0)
+		return false;
+
+	lol::PngImage image;
+	std::string message;
+	bool read = false;
+
+	if (_trueColour && _pack.size() > 0) {
+		const std::string name(member);
+		const lol::PackEntry *entry = _pack.find(name, (uint32)frame, packContainer(name));
+		if (!entry)
+			entry = _pack.find(name, (uint32)frame);
+		if (entry && _pack.loadPixels(*entry, image, &message))
+			read = true;
+	}
+
+	if (!read && _wideFrame.size() > 0) {
+		const lol::PackEntry *entry = _wideFrame.find(std::string(member), (uint32)frame);
+		if (entry && _wideFrame.loadPixels(*entry, image, &message))
+			read = true;
+	}
+
+	if (!read || image.width <= 0 || image.height <= 0)
+		return false;
+	if (image.pixels.size() < (size_t)image.width * image.height * 4)
+		return false;
+
+	rgba.swap(image.pixels);
+	width = image.width;
+	height = image.height;
+	return true;
+}
+
+// One line of the text of the panel: the glyphs of the font of the game,
+// drawn at the cell of the game and put into the picture of the panel as a
+// block of scale x scale pixels (the text of the levels of the game lives
+// in the page of the cells at any scale of the content).  The font is not
+// touched: the glyphs are the glyphs of the atlas of the port and the map
+// of the colours of the text is set for the line and put back afterwards.
+int Screen::drawPanelText(const char *text, FontId fontId, std::vector<uint8> &rgba,
+                          int picW, int picH, int scale, int x, int y,
+                          uint8 r, uint8 g, uint8 b) {
+	if (!text || scale < 1 || picW <= 0 || picH <= 0)
+		return 0;
+	if (rgba.size() < (size_t)picW * picH * 4)
+		return 0;
+	if (fontId < 0 || fontId >= FID_NUM || !_fonts[fontId])
+		return 0;
+	Font *fnt = _fonts[fontId];
+	const int cellH = fnt->getHeight();
+	if (cellH <= 0)
+		return 0;
+
+	const FontId oldFont = _currentFont;
+	uint8 oldMap[16];
+	memcpy(oldMap, _textColorsMap, sizeof(oldMap));
+	uint8 inkMap[16];
+	inkMap[0] = 0;
+	for (int i = 1; i < 16; i++)
+		inkMap[i] = 1;
+	_currentFont = fontId;
+	setTextColor(inkMap, 0, 15);
+
+	const int startX = x;
+	const char *s = text;
+	while (true) {
+		const uint16 c = fetchChar(s);
+		if (!c)
+			break;
+		const int cw = getCharWidth(c);
+		if (cw <= 0)
+			continue;
+		std::vector<uint8> glyph((size_t)cw * cellH, 0);
+		fnt->drawChar(c, glyph.data(), cw, 1);
+		for (int row = 0; row < cellH; row++) {
+			for (int col = 0; col < cw; col++) {
+				if (!glyph[(size_t)row * cw + col])
+					continue;
+				for (int dy = 0; dy < scale; dy++) {
+					const int py = y + row * scale + dy;
+					if (py < 0 || py >= picH)
+						continue;
+					for (int dx = 0; dx < scale; dx++) {
+						const int px = x + col * scale + dx;
+						if (px < 0 || px >= picW)
+							continue;
+						uint8 *p = &rgba[((size_t)py * picW + px) * 4];
+						p[0] = r;
+						p[1] = g;
+						p[2] = b;
+						p[3] = 255;
+					}
+				}
+			}
+		}
+		x += cw * scale;
+	}
+
+	setTextColor(oldMap, 0, 15);
+	_currentFont = oldFont;
+	return x - startX;
 }
 
 // The art of the factor of 4 of the background of a location: the window of
@@ -3324,6 +3490,27 @@ void Screen::composeFrame(uint8 *dst, int pitch) {
 				out += 4;
 			}
 		}
+
+		// The live panel of the atlas (wave W42.56): the picture of the
+		// panel goes on the frame of the factor 4 with the lamp and the
+		// fade applied to it numerically.
+		if (_panelOverlayReady && _panelOverlayWidth == kPanelWidth * scale &&
+		    _panelOverlayHeight == _screenHeight * scale) {
+			const int px0 = SCREEN_W * scale;
+			const int py0 = kPadY * scale;
+			const uint8 *ov = _panelOverlay.data();
+			for (int py = 0; py < _panelOverlayHeight; py++) {
+				uint8 *out = dst + (size_t)(py0 + py) * pitch + (size_t)px0 * 4;
+				for (int px = 0; px < _panelOverlayWidth; px++, ov += 4, out += 4) {
+					if (!ov[3])
+						continue;
+					out[0] = mixArt(ov[0], _tcArtSrcMul[0], _tcArtTgtMul[0], mixNum, mixDen);
+					out[1] = mixArt(ov[1], _tcArtSrcMul[1], _tcArtTgtMul[1], mixNum, mixDen);
+					out[2] = mixArt(ov[2], _tcArtSrcMul[2], _tcArtTgtMul[2], mixNum, mixDen);
+					out[3] = 255;
+				}
+			}
+		}
 		return;
 	}
 
@@ -3399,6 +3586,44 @@ void Screen::updateFrameIndices() {
 		}
 		nearest[rgb] = (uint8)best;
 		_frameIndex[at] = (uint8)best;
+	}
+
+	// The live panel of the atlas (wave W42.56): the colours of the panel
+	// go to the entries of the palette of the screen the way the colours of
+	// the frame do, and the pixel with the alpha 0 leaves the frame of the
+	// panel under it.
+	if (_panelOverlayReady && _panelOverlayWidth == kPanelWidth &&
+	    _panelOverlayHeight == _screenHeight) {
+		const uint8 *ov = _panelOverlay.data();
+		for (int py = 0; py < _screenHeight; py++) {
+			uint8 *row = &_frameIndex[(size_t)(kPadY + py) * kFrameWidth + SCREEN_W];
+			for (int px = 0; px < kPanelWidth; px++, ov += 4) {
+				if (!ov[3])
+					continue;
+				const uint32 rgb = ((uint32)ov[0] << 16) | ((uint32)ov[1] << 8) | (uint32)ov[2];
+				std::map<uint32, uint8>::const_iterator it = nearest.find(rgb);
+				if (it != nearest.end()) {
+					row[px] = it->second;
+					continue;
+				}
+				int best = 0;
+				int bestDistance = 0x7FFFFFFF;
+				for (int i = 0; i < 256; i++) {
+					const int dr = (int)pal[i * 3 + 0] - (int)ov[0];
+					const int dg = (int)pal[i * 3 + 1] - (int)ov[1];
+					const int db = (int)pal[i * 3 + 2] - (int)ov[2];
+					const int distance = dr * dr + dg * dg + db * db;
+					if (distance < bestDistance) {
+						bestDistance = distance;
+						best = i;
+						if (distance == 0)
+							break;
+					}
+				}
+				nearest[rgb] = (uint8)best;
+				row[px] = (uint8)best;
+			}
+		}
 	}
 
 	_frameIndexReady = true;

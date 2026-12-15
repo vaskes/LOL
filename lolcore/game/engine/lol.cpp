@@ -158,6 +158,10 @@ LoLEngine::LoLEngine(lol::Host *host, const GameFlags &flags) : KyraRpgEngine(ho
 	_lastCharInventory = -1;
 	_emcLastItem = -1;
 
+	// the panel of the atlas (wave W42.56)
+	_panelHash = 0;
+	_panelHashValid = false;
+
 	_itemIconShapes = _itemShapes = _gameShapes = _thrownShapes = _effectShapes = _fireballShapes = _healShapes = _healiShapes = 0;
 	_levelShpList = _levelDatList = 0;
 	_gameShapeMap = 0;
@@ -1880,6 +1884,9 @@ void LoLEngine::update() {
 		_displayLoraPaulsonWorkaroundMsg = false;
 		_txt->printMessage(4, "%s", msg[CLIP<int>(_langIntern ? _langIntern + 2 : _lang, 0, ARRAYSIZE(msg) - 1)]);
 	}
+
+	// the panel of the atlas (wave W42.56)
+	updatePanelOverlay();
 
 	updateInput();
 	_screen->updateScreen();
@@ -5529,6 +5536,502 @@ void LoLEngine::printMapExitButtonText() {
 	_screen->fprintString("%s", 295, 182, _flags.use16ColorMode ? 0xBB : 172, 0, 5, getLangString(0x4033));
 	_screen->setFont(of);
 	_screen->setCurPage(cp);
+}
+
+// ---------------------------------------------------------------------------
+// The panel of the atlas (wave W42.56)
+// ---------------------------------------------------------------------------
+//
+// The operator of the 15th of December: the panel of the frame is the panel
+// of the atlas.  The window of the plaque (the cells (22,42)-(74,85) of the
+// panel, 53x44 cells) is the live map of the level of the party, the stone
+// below the plaque (the rows 106..175 of the panel) is the legend of the
+// map, and the bottom of the panel (the cells (36,176)-(59,190)) is the
+// button of the inventory.  The panel is the picture of the live layer of
+// the screen (Screen::setPanelOverlay()): RGBA at the scale of the content,
+// the alpha 0 leaves the stone of the frame.  While the party has no Magic
+// Atlas the panel has no map and no legend: the panel of the frame shows
+// the stone plaque, and the only part of the layer is the button.
+//
+// The map is the map of the original game: the blocks the party has seen
+// (the flags of the block), the walls and the marks of the shapes of
+// AUTOBUT.SHP at the grid of 7x6 cells of a block, the marks of the legend
+// of the level (levelN.xxx) on their blocks and the cursor of the party.
+// The legend is the legend of the original map: the lines of the level
+// (levelN.xxx) and the entries of the default legend the party has found
+// on the level, each one with the mark of AUTOBUT.SHP and the string of
+// the game (getLangString()).  The text is drawn by the font of the game
+// (Screen::drawPanelText()), the strings and the font are not changed.
+//
+// The map of the window shows the map of the level from the top when the
+// map is no wider than the window (7x7 blocks) and the part of it around
+// the party when the map is wider.
+
+const PanelPicture *LoLEngine::panelPicture(const char *member, int frame) {
+	if (!member || frame < 0)
+		return nullptr;
+
+	std::string name(member);
+	for (size_t i = 0; i < name.size(); i++) {
+		if (name[i] >= 'a' && name[i] <= 'z')
+			name[i] = (char)(name[i] - 'a' + 'A');
+	}
+
+	PanelPicture *slot = nullptr;
+	if (name == "AUTOBUT.SHP" && frame < 128)
+		slot = &_panelPicturesAuto[frame];
+	else if (name == "GAMESHP.SHP" && frame == 17)
+		slot = &_panelPictureButton;
+	else
+		return nullptr;
+
+	if (!slot->loaded) {
+		slot->loaded = true;
+		int w = 0, h = 0;
+		if (_screen->packPicture(name.c_str(), frame, slot->rgba, w, h) && w > 0 && h > 0) {
+			slot->width = w;
+			slot->height = h;
+		} else {
+			slot->rgba.clear();
+			slot->width = 0;
+			slot->height = 0;
+		}
+	}
+	if (slot->width <= 0 || slot->height <= 0)
+		return nullptr;
+	return slot;
+}
+
+void LoLEngine::panelFill(std::vector<uint8> &canvas, int cw, int ch, int scale,
+                          int cellX, int cellY, int cellW, int cellH,
+                          uint8 r, uint8 g, uint8 b,
+                          int clipX0, int clipY0, int clipX1, int clipY1) const {
+	int x0 = cellX * scale;
+	int y0 = cellY * scale;
+	int x1 = (cellX + cellW) * scale;
+	int y1 = (cellY + cellH) * scale;
+	if (x0 < clipX0) x0 = clipX0;
+	if (y0 < clipY0) y0 = clipY0;
+	if (x1 > clipX1) x1 = clipX1;
+	if (y1 > clipY1) y1 = clipY1;
+	if (x0 < 0) x0 = 0;
+	if (y0 < 0) y0 = 0;
+	if (x1 > cw) x1 = cw;
+	if (y1 > ch) y1 = ch;
+	for (int y = y0; y < y1; y++) {
+		uint8 *p = &canvas[((size_t)y * cw + x0) * 4];
+		for (int x = x0; x < x1; x++, p += 4) {
+			p[0] = r;
+			p[1] = g;
+			p[2] = b;
+			p[3] = 255;
+		}
+	}
+}
+
+void LoLEngine::panelBlit(std::vector<uint8> &canvas, int cw, int ch, int scale,
+                          const uint8 *rgba, int w, int h, int cellX, int cellY,
+                          int clipX0, int clipY0, int clipX1, int clipY1) const {
+	if (!rgba || w <= 0 || h <= 0)
+		return;
+	const int dx0 = cellX * scale;
+	const int dy0 = cellY * scale;
+	for (int y = 0; y < h; y++) {
+		const int py = dy0 + y;
+		if (py < clipY0 || py >= clipY1 || py < 0 || py >= ch)
+			continue;
+		for (int x = 0; x < w; x++) {
+			const uint8 *s = &rgba[((size_t)y * w + x) * 4];
+			if (s[3] < 128)
+				continue;
+			const int px = dx0 + x;
+			if (px < clipX0 || px >= clipX1 || px < 0 || px >= cw)
+				continue;
+			uint8 *d = &canvas[((size_t)py * cw + px) * 4];
+			d[0] = s[0];
+			d[1] = s[1];
+			d[2] = s[2];
+			d[3] = 255;
+		}
+	}
+}
+
+// The legend of the level out of levelN.xxx, the way loadMapLegendData()
+// reads it, but in the buffer of the caller: the panel does not change the
+// legend of the window of the atlas of the game.
+void LoLEngine::panelLegendData(std::vector<uint16> &legend) {
+	legend.assign(32 * 6, 0xFFFF);
+	if (!_res)
+		return;
+
+	lol::String file = lol::String::format("level%d.xxx", _currentLevel);
+	uint32 size = 0;
+	uint8 *data = _res->fileData(file.c_str(), &size);
+	if (!data)
+		return;
+	const uint32 count = MIN<uint32>(size / 12, 32);
+	const uint8 *pos = data;
+	for (uint32 i = 0; i < count; i++) {
+		uint16 *l = &legend[i * 6];
+		l[3] = READ_LE_UINT16(pos);
+		pos += 2;
+		l[4] = READ_LE_UINT16(pos);
+		pos += 2;
+		l[5] = READ_LE_UINT16(pos);
+		pos += 2;
+		l[0] = READ_LE_UINT16(pos);
+		pos += 2;
+		l[1] = READ_LE_UINT16(pos);
+		pos += 2;
+		l[2] = READ_LE_UINT16(pos);
+		pos += 2;
+	}
+	delete[] data;
+}
+
+void LoLEngine::updatePanelOverlay() {
+	if (!_screen->wideField())
+		return;
+
+	// The state the picture of the panel depends on: the Magic Atlas, the
+	// level, the block and the direction of the party and the blocks the
+	// party has seen on the level (the flags and the walls of the blocks).
+	const bool atlas = (_flagsTable[31] & 0x10) != 0;
+	uint32 hash = 0x811C9DC5;
+	hash = (hash ^ (atlas ? 1u : 0u)) * 0x01000193;
+	hash = (hash ^ (uint32)_currentLevel) * 0x01000193;
+	hash = (hash ^ (uint32)_currentBlock) * 0x01000193;
+	hash = (hash ^ (uint32)_currentDirection) * 0x01000193;
+	for (int i = 0; i < 1024; i++) {
+		const LevelBlockProperty &b = _levelBlockProperties[i];
+		uint32 v = ((uint32)b.flags << 16) | ((uint32)b.walls[0] << 8) | (uint32)b.walls[1];
+		v ^= ((uint32)b.walls[2] << 16) | ((uint32)b.walls[3] << 8);
+		hash = (hash ^ v) * 0x01000193;
+	}
+	if (_panelHashValid && hash == _panelHash && _screen->panelOverlayReady())
+		return;
+	_panelHash = hash;
+	_panelHashValid = true;
+
+	const int scale = _screen->contentScale();
+	const int cw = Screen::kPanelWidth * scale;
+	const int ch = _screen->gameHeight() * scale;
+	std::vector<uint8> canvas((size_t)cw * ch * 4, 0);
+	bool any = false;
+
+	// The geometry of the panel, in the cells of the panel (the columns
+	// 320..415 and the rows 17..216 of the frame).
+	const int kAtlasX = 22, kAtlasY = 42, kAtlasW = 53, kAtlasH = 44;
+	const int kLegendX = 8, kLegendTextX = 24, kLegendTextOnlyX = 6;
+	const int kLegendY = 106, kLegendStep = 8, kLegendMax = 8;
+	const int kButtonX = 36, kButtonY = 176;
+	const uint8 kPaper[3] = { 207, 165, 76 };
+	const uint8 kFloor[3] = { 174, 121, 60 };
+	const uint8 kInk[3] = { 222, 182, 97 };
+
+	// The button of the inventory: the frame 17 of GAMESHP.SHP, 24x15 cells
+	// (the picture of the scale of the content: 24x15 at the scale of 1 and
+	// 96x60 at the scale of 4).
+	{
+		const PanelPicture *pic = panelPicture("GAMESHP.SHP", 17);
+		if (pic) {
+			panelBlit(canvas, cw, ch, scale, pic->rgba.data(), pic->width, pic->height,
+			          kButtonX, kButtonY, 0, 0, cw, ch);
+			any = true;
+		}
+	}
+
+	if (atlas) {
+		// --- the map of the level in the window of the plaque ---
+		const int clipX0 = kAtlasX * scale;
+		const int clipY0 = kAtlasY * scale;
+		const int clipX1 = (kAtlasX + kAtlasW) * scale;
+		const int clipY1 = (kAtlasY + kAtlasH) * scale;
+		panelFill(canvas, cw, ch, scale, kAtlasX, kAtlasY, kAtlasW, kAtlasH,
+		          kPaper[0], kPaper[1], kPaper[2], clipX0, clipY0, clipX1, clipY1);
+		any = true;
+
+		// The bounds of the map the party has seen: the columns and the
+		// rows of the blocks that have the flags of the map.
+		int col0 = 0, col1 = 31, row0 = 0, row1 = 31;
+		bool anyBlock = false;
+		for (int x = 0; x < 32; x++) {
+			bool found = false;
+			for (int y = 0; y < 32; y++) {
+				if (_levelBlockProperties[(y << 5) + x].flags) {
+					found = true;
+					break;
+				}
+			}
+			if (found) {
+				if (!anyBlock) {
+					col0 = x;
+					anyBlock = true;
+				}
+				col1 = x;
+			}
+		}
+		if (anyBlock) {
+			bool first = true;
+			for (int y = 0; y < 32; y++) {
+				bool found = false;
+				for (int x = 0; x < 32; x++) {
+					if (_levelBlockProperties[(y << 5) + x].flags) {
+						found = true;
+						break;
+					}
+				}
+				if (found) {
+					if (first) {
+						row0 = y;
+						first = false;
+					}
+					row1 = y;
+				}
+			}
+		}
+
+		// The window of 53x44 cells holds 7x7 blocks of 7x6 cells.
+		const int visCols = 7, visRows = 7;
+		const int marginX = (kAtlasW - visCols * 7) / 2;
+		const int marginY = (kAtlasH - visRows * 6) / 2;
+		int startCol = col0, startRow = row0;
+		int originX = marginX, originY = marginY;
+		if (anyBlock) {
+			const int spanX = col1 - col0 + 1;
+			const int spanY = row1 - row0 + 1;
+			const int pc = _currentBlock & 0x1F;
+			const int pr = (_currentBlock >> 5) & 0x1F;
+			if (spanX <= visCols) {
+				startCol = col0;
+				originX = marginX + ((visCols - spanX) >> 1) * 7;
+			} else {
+				startCol = pc - visCols / 2;
+				if (startCol < col0) startCol = col0;
+				if (startCol > col1 - visCols + 1) startCol = col1 - visCols + 1;
+			}
+			if (spanY <= visRows) {
+				startRow = row0;
+				originY = marginY + ((visRows - spanY) >> 1) * 6;
+			} else {
+				startRow = pr - visRows / 2;
+				if (startRow < row0) startRow = row0;
+				if (startRow > row1 - visRows + 1) startRow = row1 - visRows + 1;
+			}
+		}
+
+		// The legend entries the map of the level enables: the mark of
+		// AUTOBUT.SHP and the string of the game.
+		struct PanelLegendEntry {
+			int frame;
+			uint16 stringId;
+			int y;
+		};
+		std::vector<PanelLegendEntry> entries;
+		bool enabled[11];
+		for (int i = 0; i < 11; i++)
+			enabled[i] = false;
+		auto includeLegend = [&](int type) {
+			type &= 0x7F;
+			for (int i = 0; i < 11; i++) {
+				if (_defaultLegendData[i].shapeIndex == type)
+					enabled[i] = true;
+			}
+		};
+
+		auto drawBlockWall = [&](uint16 block, uint8 wall, int bx, int by, int direction) {
+			if (((1 << direction) & _levelBlockProperties[block].flags) ||
+			    ((_wllAutomapData[wall] & 0x1F) != 13))
+				return;
+			panelFill(canvas, cw, ch, scale,
+			          bx + _mapCoords[0][direction], by + _mapCoords[1][direction],
+			          _mapCoords[2][direction], _mapCoords[3][direction],
+			          kFloor[0], kFloor[1], kFloor[2], clipX0, clipY0, clipX1, clipY1);
+			panelFill(canvas, cw, ch, scale,
+			          bx + _mapCoords[4][direction], by + _mapCoords[5][direction],
+			          _mapCoords[8][direction], _mapCoords[9][direction],
+			          kFloor[0], kFloor[1], kFloor[2], clipX0, clipY0, clipX1, clipY1);
+			panelFill(canvas, cw, ch, scale,
+			          bx + _mapCoords[6][direction], by + _mapCoords[7][direction],
+			          _mapCoords[8][direction], _mapCoords[9][direction],
+			          kFloor[0], kFloor[1], kFloor[2], clipX0, clipY0, clipX1, clipY1);
+		};
+
+		auto drawMapShapeP = [&](uint8 wall, int bx, int by, int direction) {
+			const int l = _wllAutomapData[wall] & 0x1F;
+			if (l == 0x1F)
+				return;
+			const PanelPicture *pic = panelPicture("AUTOBUT.SHP", 11 + (l << 2) + direction);
+			if (pic)
+				panelBlit(canvas, cw, ch, scale, pic->rgba.data(), pic->width, pic->height,
+				          bx + _mapCoords[10][direction] - 2,
+				          by + _mapCoords[11][direction] - 2,
+				          clipX0, clipY0, clipX1, clipY1);
+			includeLegend(l);
+		};
+
+		if (anyBlock) {
+			for (int row = 0; row < visRows; row++) {
+				for (int col = 0; col < visCols; col++) {
+					const int gc = startCol + col;
+					const int gr = startRow + row;
+					if (gc < 0 || gc > 31 || gr < 0 || gr > 31)
+						continue;
+					const uint16 bl = (uint16)((gr << 5) + gc);
+					if ((_levelBlockProperties[bl].flags & 7) != 7)
+						continue;
+					const LevelBlockProperty &bp = _levelBlockProperties[bl];
+					if ((_wllAutomapData[bp.walls[0]] & 0xC0) || (_wllAutomapData[bp.walls[2]] & 0xC0) ||
+					    (_wllAutomapData[bp.walls[1]] & 0xC0) || (_wllAutomapData[bp.walls[3]] & 0xC0))
+						continue;
+
+					const int bx = kAtlasX + originX + (gc - startCol) * 7;
+					const int by = kAtlasY + originY + (gr - startRow) * 6;
+					panelFill(canvas, cw, ch, scale, bx, by, 7, 6,
+					          kFloor[0], kFloor[1], kFloor[2], clipX0, clipY0, clipX1, clipY1);
+
+					const uint16 b0 = calcNewBlockPosition(bl, 0);
+					const uint16 b2 = calcNewBlockPosition(bl, 2);
+					const uint16 b1 = calcNewBlockPosition(bl, 1);
+					const uint16 b3 = calcNewBlockPosition(bl, 3);
+					const uint8 w02 = _levelBlockProperties[b0].walls[2];
+					const uint8 w20 = _levelBlockProperties[b2].walls[0];
+					const uint8 w13 = _levelBlockProperties[b1].walls[3];
+					const uint8 w31 = _levelBlockProperties[b3].walls[1];
+
+					// north wall (direction 3)
+					drawBlockWall(b3, w31, bx, by, 3);
+					drawMapShapeP(w31, bx, by, 3);
+					if (_wllAutomapData[w31] & 0xC0)
+						panelFill(canvas, cw, ch, scale, bx, by, 1, 6,
+						          kFloor[0], kFloor[1], kFloor[2], clipX0, clipY0, clipX1, clipY1);
+
+					// west wall (direction 1)
+					drawBlockWall(b1, w13, bx, by, 1);
+					drawMapShapeP(w13, bx, by, 1);
+					if (_wllAutomapData[w13] & 0xC0)
+						panelFill(canvas, cw, ch, scale, bx + 6, by, 1, 6,
+						          kFloor[0], kFloor[1], kFloor[2], clipX0, clipY0, clipX1, clipY1);
+
+					// east wall (direction 0)
+					drawBlockWall(b0, w02, bx, by, 0);
+					drawMapShapeP(w02, bx, by, 0);
+					if (_wllAutomapData[w02] & 0xC0)
+						panelFill(canvas, cw, ch, scale, bx, by, 7, 1,
+						          kFloor[0], kFloor[1], kFloor[2], clipX0, clipY0, clipX1, clipY1);
+
+					// south wall (direction 2)
+					drawBlockWall(b2, w20, bx, by, 2);
+					drawMapShapeP(w20, bx, by, 2);
+					if (_wllAutomapData[w20] & 0xC0)
+						panelFill(canvas, cw, ch, scale, bx, by + 5, 7, 1,
+						          kFloor[0], kFloor[1], kFloor[2], clipX0, clipY0, clipX1, clipY1);
+				}
+			}
+
+			// The cursor of the party: the shape of the direction on the
+			// block of the party.
+			const int pc = _currentBlock & 0x1F;
+			const int pr = (_currentBlock >> 5) & 0x1F;
+			const int bx = kAtlasX + originX + (pc - startCol) * 7;
+			const int by = kAtlasY + originY + (pr - startRow) * 6;
+			const PanelPicture *cursor = panelPicture("AUTOBUT.SHP", 59 + _currentDirection);
+			if (cursor)
+				panelBlit(canvas, cw, ch, scale, cursor->rgba.data(), cursor->width, cursor->height,
+				          bx - 3, by - 2, clipX0, clipY0, clipX1, clipY1);
+		}
+
+		// The marks of the legend of the level on the map and the entries
+		// of the level in the legend, the way drawMapPage() draws them.
+		std::vector<uint16> legend;
+		panelLegendData(legend);
+		for (int i = 0; i < 32; i++) {
+			const uint16 *l = &legend[i * 6];
+			if (l[0] == 0xFFFF)
+				break;
+			const uint16 cbl = (uint16)(l[0] + (l[1] << 5));
+			if ((_levelBlockProperties[cbl].flags & 7) != 7)
+				continue;
+			if (l[2] == 0xFFFF)
+				continue;
+
+			PanelLegendEntry e;
+			e.frame = (l[5] == 0xFFFF || l[5] > 27) ? -1 : (11 + (l[5] << 2));
+			e.stringId = l[2];
+			e.y = 0;
+			entries.push_back(e);
+
+			if (e.frame < 0 || !anyBlock)
+				continue;
+			const int gc2 = l[3];
+			const int gr2 = l[4];
+			if (gc2 > 31 || gr2 > 31)
+				continue;
+			const PanelPicture *pic = panelPicture("AUTOBUT.SHP", e.frame);
+			if (pic) {
+				const int mx = kAtlasX + originX + (gc2 - startCol) * 7 - 3;
+				const int my = kAtlasY + originY + (gr2 - startRow) * 6 - 3;
+				panelBlit(canvas, cw, ch, scale, pic->rgba.data(), pic->width, pic->height,
+				          mx, my, clipX0, clipY0, clipX1, clipY1);
+			}
+		}
+
+		// The entries of the default legend the level has enabled.
+		for (int i = 0; i < 11; i++) {
+			if (!enabled[i])
+				continue;
+			PanelLegendEntry e;
+			e.frame = 11 + (_defaultLegendData[i].shapeIndex << 2);
+			e.stringId = _defaultLegendData[i].stringId;
+			e.y = _defaultLegendData[i].y;
+			entries.push_back(e);
+		}
+
+		// --- the legend below the window of the plaque ---
+		for (size_t i = 0; i < entries.size() && (int)i < kLegendMax; i++) {
+			const int rowY = kLegendY + (int)i * kLegendStep;
+			if (entries[i].frame >= 0) {
+				const PanelPicture *pic = panelPicture("AUTOBUT.SHP", entries[i].frame);
+				if (pic)
+					panelBlit(canvas, cw, ch, scale, pic->rgba.data(), pic->width, pic->height,
+					          kLegendX, rowY - 4 + entries[i].y, 0, 0, cw, ch);
+			}
+			const char *str = getLangString(entries[i].stringId);
+			if (str && *str) {
+				const int tx = entries[i].frame >= 0 ? kLegendTextX : kLegendTextOnlyX;
+				_screen->drawPanelText(str, Screen::FID_6_FNT, canvas, cw, ch, scale,
+				                       tx * scale, rowY * scale, kInk[0], kInk[1], kInk[2]);
+			}
+		}
+	}
+
+	if (any)
+		_screen->setPanelOverlay(canvas.data(), cw, ch);
+	else
+		_screen->clearPanelOverlay();
+}
+
+// The click on the panel of the frame (wave W42.56): the button of the
+// inventory.  The cells (36,176)-(59,190) of the panel are the columns
+// 356..379 of the frame; the host gives the row of the panel (the row of
+// the frame minus the stone band above the field of the game).  The button
+// opens the inventory of the hero (the way the left button of the portrait
+// of the hero does) and closes it when it is open.
+void LoLEngine::frameClicked(int x, int y, bool down) {
+	if (!down || !_screen->wideField())
+		return;
+	if (x < Screen::SCREEN_W + 36 || x >= Screen::SCREEN_W + 60 || y < 176 || y >= 191)
+		return;
+
+	Button button;
+	button.arg = (uint16)_selectedCharacter;
+	if (_updateFlags & 0x08) {
+		clickedExitCharInventory(&button);
+		return;
+	}
+	if (!isInField())
+		return;
+	clickedPortraitLeft(&button);
 }
 
 

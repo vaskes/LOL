@@ -92,6 +92,17 @@ FRAME = 0
 PNG = "FRAME.CPS/frame_000.png"
 PNG_X4 = "FRAME.CPS/frame_000_x4.png"
 
+# The pictures of the panel of the atlas (wave W42.56): the frames of
+# AUTOBUT.SHP (the walls and the marks of the map, the cursor of the party
+# and the marks of the legend) and the frame 17 of GAMESHP.SHP (the button
+# of the inventory).  The frames are copied from the pack of the PNGs of
+# the game next to the frame of the wide field, so that the path of 8 bit
+# reads the same pictures out of the pack of the frame.
+PANEL_SHP = (
+    ("AUTOBUT.SHP", range(11, 120)),
+    ("GAMESHP.SHP", (17,)),
+)
+
 # The columns of the manifest: the manifest of a pack (the reader of the
 # pack reads member, frame and png, and the columns of the factor 4).
 HEADER = ["pak", "member", "frame", "png", "width", "height", "sha256_png",
@@ -230,6 +241,50 @@ def build_scale4(frame1, art_x4):
     return frame
 
 
+def add_panel_pictures(out, root, lines):
+    # The frames of the panel of the atlas into the pack of the frame.
+    for member, frames in PANEL_SHP:
+        for frame in frames:
+            rel = "%s/frame_%03d.png" % (member, frame)
+            src1 = os.path.join(root, "game/graphics/png/SHP", rel)
+            if not os.path.exists(src1):
+                continue
+            size1 = png_size(src1)
+            if size1 is None:
+                sys.exit("the picture of the panel is not a PNG: %s" % src1)
+            dst1 = os.path.join(out, rel)
+            if not os.path.isdir(os.path.dirname(dst1)):
+                os.makedirs(os.path.dirname(dst1), exist_ok=True)
+            with open(src1, "rb") as handle:
+                data = handle.read()
+            with open(dst1, "wb") as handle:
+                handle.write(data)
+            sha = hashlib.sha256(data).hexdigest()
+
+            rel4 = "%s/frame_%03d_x4.png" % (member, frame)
+            src4 = os.path.join(root, "game/graphics/png_x4/SHP", rel)
+            size4 = None
+            if os.path.exists(src4):
+                size4 = png_size(src4)
+                if size4 is None:
+                    sys.exit("the picture of the panel of the factor 4 is not a PNG: %s" % src4)
+                dst4 = os.path.join(out, rel4)
+                if not os.path.isdir(os.path.dirname(dst4)):
+                    os.makedirs(os.path.dirname(dst4), exist_ok=True)
+                with open(src4, "rb") as handle:
+                    data4 = handle.read()
+                with open(dst4, "wb") as handle:
+                    handle.write(data4)
+            else:
+                rel4 = ""
+            line = ["WIDE", member, str(frame), rel, str(size1[0]), str(size1[1]), sha,
+                    rel4,
+                    str(size4[0]) if size4 else "",
+                    str(size4[1]) if size4 else ""]
+            lines.append("\t".join(line))
+    return len(lines) - 1
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--root", default="/home/vaskes/loltest/LOL",
@@ -273,11 +328,13 @@ def main():
 
     sha1 = sha256(os.path.join(out, PNG))
     sha4 = sha256(os.path.join(out, PNG_X4))
-    line = ["WIDE", MEMBER, str(FRAME), PNG, str(FRAME_W), str(FRAME_H), sha1,
-            PNG_X4, str(FRAME_W * 4), str(FRAME_H * 4)]
+    lines = ["\t".join(HEADER)]
+    lines.append("\t".join(["WIDE", MEMBER, str(FRAME), PNG, str(FRAME_W), str(FRAME_H), sha1,
+                              PNG_X4, str(FRAME_W * 4), str(FRAME_H * 4)]))
+    panel = add_panel_pictures(out, args.root, lines)
     manifest = os.path.join(out, "manifest.tsv")
     with open(manifest, "w", encoding="utf-8") as handle:
-        handle.write("\t".join(HEADER) + "\n" + "\t".join(line) + "\n")
+        handle.write("\n".join(lines) + "\n")
 
     print("the frame of the wide field: the field 320x200, the panel 96 cells on the right "
           "(the strip %s), the stone band %d cells above and below" % (source, PAD_Y))
@@ -287,6 +344,7 @@ def main():
           % (os.path.join(out, PNG), FRAME_W, FRAME_H, sha1))
     print("  the scale of 4: %s  %dx%d  sha256 %s"
           % (os.path.join(out, PNG_X4), FRAME_W * 4, FRAME_H * 4, sha4))
+    print("  the pictures of the panel (AUTOBUT.SHP, GAMESHP.SHP): %d" % panel)
     print("  the manifest: %s" % manifest)
 
 

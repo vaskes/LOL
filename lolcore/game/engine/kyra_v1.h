@@ -265,6 +265,15 @@ protected:
 	// input
 	void setupKeyMap();
 	virtual void updateInput();
+	/**
+	 * A click on the frame of the wide field (wave W42.56): the stone band
+	 * above and below the field of the game and the panel of the atlas on
+	 * the right of it are not the screen of the game, and the click on them
+	 * does not reach the game.  The panel of the atlas takes the click of
+	 * its own button here (the button of the inventory and the map itself);
+	 * the engine without such a panel does nothing.
+	 */
+	virtual void frameClicked(int x, int y, bool down) { (void)x; (void)y; (void)down; }
 	int checkInput(Button *buttonList, bool mainLoop = false, int eventFlag = 0x8000);
 	void removeInputTop();
 

@@ -688,6 +688,73 @@ public:
 	 */
 	void setWideField(bool on);
 
+	// --- the panel of the atlas (wave W42.56) ---
+	//
+	// The panel of the frame (the columns 320..415 of the rows 17..216) is the
+	// place of the live picture of the panel: the atlas of the map, the legend
+	// of the map and the button of the inventory.  The picture is our own
+	// layer on the frame: RGBA at the scale of the content, the panel is
+	// kPanelWidth cells by _screenHeight cells, and the pixel with the alpha 0
+	// leaves the picture of the frame under it.  At the scale of 1 the colours
+	// of the layer go to the entries of the palette of the screen the way the
+	// colours of the picture of the frame do; at the scale of 4 the layer is
+	// put on the frame with the lamp and the fade applied to it numerically.
+
+	/**
+	 * The live picture of the panel: RGBA at the scale of the content.
+	 *
+	 * @param rgba    the picture, four bytes per pixel, the alpha 0 is the
+	 *                cell of the frame under it
+	 * @param width   the width of the picture: kPanelWidth * the scale
+	 * @param height  the height of the picture: _screenHeight * the scale
+	 */
+	void setPanelOverlay(const uint8 *rgba, int width, int height);
+
+	/** The panel has no live picture: the frame shows the stone of the panel. */
+	void clearPanelOverlay();
+
+	/** True when the panel has a live picture. */
+	bool panelOverlayReady() const { return _panelOverlayReady; }
+
+	/**
+	 * The picture of a frame of the pack of the PNGs at the scale of the
+	 * content: the marks of the legend of the map (AUTOBUT.SHP) and the button
+	 * of the inventory (GAMESHP.SHP).  The true colour path reads the pack of
+	 * the PNGs of the game; the path of 8 bit reads the pack of the panel,
+	 * where the tool of the panel put the same pictures.
+	 *
+	 * @param member  the member of the game, e.g. "AUTOBUT.SHP"
+	 * @param frame   the number of the frame of the member
+	 * @param rgba    the picture: RGBA, four bytes per pixel, from the top left
+	 * @param width   the width of the picture
+	 * @param height  the height of the picture
+	 * @return true when the picture was read
+	 */
+	bool packPicture(const char *member, int frame, std::vector<uint8> &rgba, int &width, int &height);
+
+	/**
+	 * One line of the text of the panel: the glyphs of the font of the port
+	 * at the cell of the game, in one colour of the panel.  The text of the
+	 * panel is the text of the game (the strings of getLangString()) and the
+	 * font is the font of the game (the glyphs of the atlas of the port at
+	 * the cell of the game, the way the text of the levels goes to the page
+	 * of the indices at any scale of the content).
+	 *
+	 * @param text    the string
+	 * @param fontId  the font of the game
+	 * @param rgba    the picture of the panel: RGBA at the scale of the content
+	 * @param picW    the width of the picture
+	 * @param picH    the height of the picture
+	 * @param scale   the scale of the content
+	 * @param x, y    the top left corner of the first cell of the text, in the
+	 *                pixels of the picture
+	 * @param r, g, b the colour of the ink
+	 * @return the width of the text in the pixels of the picture
+	 */
+	int drawPanelText(const char *text, FontId fontId, std::vector<uint8> &rgba,
+	                  int picW, int picH, int scale, int x, int y,
+	                  uint8 r, uint8 g, uint8 b);
+
 	/**
 	 * The number of the bytes of a row of the frame of the true colour path:
 	 * the frame at the scale of the content, four bytes per pixel.
@@ -1798,6 +1865,14 @@ protected:
 	std::vector<uint8> _frameIndex;
 	bool _frameIndexReady;
 	bool _frameDirty;
+
+	// The panel of the atlas (wave W42.56): the live picture of the panel of
+	// the frame at the scale of the content (RGBA, kPanelWidth cells by
+	// _screenHeight cells, the pixel with the alpha 0 leaves the frame).
+	std::vector<uint8> _panelOverlay;
+	int _panelOverlayWidth;
+	int _panelOverlayHeight;
+	bool _panelOverlayReady;
 
 	// The cache of the pictures of the pack (the wave W42.40): the
 	// pictures of the factor 4 are read from the disk of the pack and

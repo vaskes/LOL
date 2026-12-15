@@ -234,6 +234,17 @@ struct MapLegendData {
 	uint16 stringId;
 };
 
+/**
+ * The picture of the panel of the atlas (wave W42.56): one frame of the
+ * pack of the PNGs at the scale of the content, RGBA.
+ */
+struct PanelPicture {
+	std::vector<uint8> rgba;
+	int width = 0;
+	int height = 0;
+	bool loaded = false;
+};
+
 struct LightningProperty {
 	uint8 lastFrame;
 	uint8 frameDiv;
@@ -1580,6 +1591,24 @@ private:
 	static const int8 _mapCoords[12][4];
 	bool _mapUpdateNeeded;
 
+	// the panel of the atlas (wave W42.56): the map of the level, the
+	// legend of the map and the button of the inventory in the panel of
+	// the frame
+	void updatePanelOverlay();
+	const PanelPicture *panelPicture(const char *member, int frame);
+	void panelFill(std::vector<uint8> &canvas, int cw, int ch, int scale,
+	               int cellX, int cellY, int cellW, int cellH,
+	               uint8 r, uint8 g, uint8 b,
+	               int clipX0, int clipY0, int clipX1, int clipY1) const;
+	void panelBlit(std::vector<uint8> &canvas, int cw, int ch, int scale,
+	               const uint8 *rgba, int w, int h, int cellX, int cellY,
+	               int clipX0, int clipY0, int clipX1, int clipY1) const;
+	void panelLegendData(std::vector<uint16> &legend);
+	uint32 _panelHash;
+	bool _panelHashValid;
+	PanelPicture _panelPicturesAuto[128];
+	PanelPicture _panelPictureButton;
+
 	// unneeded
 	void setWalkspeed(uint8) override {}
 	void removeHandItem() override {}
@@ -1602,6 +1631,9 @@ private:
 	bool _saveRoundtripStarted = false;
 	/** The input of the game: the place the instrument of the savegame runs. */
 	void updateInput() override;
+
+	/** The click on the panel of the frame: the button of the inventory. */
+	void frameClicked(int x, int y, bool down) override;
 
 	const void *generateMonsterTempData(uint8 &monsterDifficulty) const override;
 	void restoreBlockTempData(int levelIndex) override;

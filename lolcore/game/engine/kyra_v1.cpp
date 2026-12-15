@@ -452,9 +452,14 @@ void KyraEngine_v1::updateInput() {
 		case lol::kEventMiddleMouseDown:
 			// The wide field (wave W42.55): the frame of the field (the
 			// panel of the atlas and the stone band) is not the screen of
-			// the game, and the click on it does not reach the game.
-			if (screen()->isOutOfGame(event.mouse.x, event.mouse.y))
+			// the game, and the click on it does not reach the game.  The
+			// panel of the atlas takes the click of its own button itself
+			// (wave W42.56).
+			if (screen()->isOutOfGame(event.mouse.x, event.mouse.y)) {
+				if (event.type == lol::kEventMouseDown)
+					frameClicked(event.mouse.x, event.mouse.y, true);
 				break;
+			}
 			_eventList.push_back(Event(event, true));
 			break;
 
@@ -467,9 +472,13 @@ void KyraEngine_v1::updateInput() {
 		case lol::kEventRightMouseUp:
 		case lol::kEventMiddleMouseUp:
 			// The wide field (wave W42.55): the release of the button on
-			// the frame does not reach the game either.
-			if (screen()->isOutOfGame(event.mouse.x, event.mouse.y))
+			// the frame does not reach the game either.  The panel of the
+			// atlas sees the release of its own button (wave W42.56).
+			if (screen()->isOutOfGame(event.mouse.x, event.mouse.y)) {
+				if (event.type == lol::kEventMouseUp)
+					frameClicked(event.mouse.x, event.mouse.y, false);
 				break;
+			}
 			_eventList.push_back(event);
 			break;
 
