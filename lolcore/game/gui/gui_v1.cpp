@@ -35,6 +35,7 @@
  */
 
 #include "game/gui/gui_v1.h"
+#include "game/graphics/screen.h"
 
 #include "game/text/text.h"
 #include "game/graphics/wsamovie.h"
@@ -388,6 +389,10 @@ void GUI_v1::checkTextfieldInput() {
 
 		case lol::kEventMouseDown:
 		case lol::kEventMouseUp: {
+			// The wide field (wave W42.54): the click on the panel of the
+			// atlas does not reach the screen of the game.
+			if (_screen->isPanelColumn(event.mouse.x))
+				break;
 			lol::Point pos = _vm->getMousePos();
 			_vm->_mouseX = pos.x;
 			_vm->_mouseY = pos.y;

@@ -67,6 +67,7 @@ int main(int argc, char *argv[]) {
 	int outroCharacter = -1;
 	bool virtualClock = false;
 	bool noPack = false;
+	bool noWide = false;
 	bool interactive = false;
 	bool traceInput = false;
 	bool verifyText = false;
@@ -115,6 +116,8 @@ int main(int argc, char *argv[]) {
 			interactive = true;
 		else if (!strcmp(argv[i], "--no-pack"))
 			noPack = true;
+		else if (!strcmp(argv[i], "--no-wide"))
+			noWide = true;
 		else if (!strncmp(argv[i], "--dump-audio=", 13))
 		dumpAudio = argv[i] + 13;
 	else if (!strcmp(argv[i], "--trace-input"))
@@ -133,7 +136,7 @@ int main(int argc, char *argv[]) {
 		} else {
 			printf("usage: lolcore --path=DIR [--lang=en|fr|de] [--quit-frames=N] "
 			       "[--quit-iterations=N] [--key=CODE] [--screenshot=PATH] "
-			       "[--no-pack] [--content-scale=1|4] "
+			       "[--no-pack] [--no-wide] [--content-scale=1|4] "
 			       "[--screenshot-iteration=N] [--virtual-clock] [--interactive] "
 			       "[--window=WxH] [--trace-input] [--verify-text] "
 			       "[--dump-palette=PATH] [--outro=N] "
@@ -161,6 +164,11 @@ int main(int argc, char *argv[]) {
 	// compare the two paths need the graphics of 1994).
 	if (noPack)
 		host.setRuntimeSetting("pack", "off");
+	// The field of the game: the wide field (428x200, 16:9) is the field of
+	// the port.  The run can ask for the field of 1994 (the gates of the
+	// waves compare the pictures of the old geometry).
+	if (noWide)
+		host.setRuntimeSetting("wide", "off");
 	if (!savesDir.empty())
 		host.setRuntimeSetting("saves", savesDir);
 	// The scale of the content of the screen: the run asks for the scale of

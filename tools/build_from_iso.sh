@@ -233,6 +233,21 @@ python3 tools/graphics/wsa_backgrounds.py --asm docs/port/census/asm \
     --summary docs/port/census/scenes/backgrounds.json || fail "the table of the scenes failed"
 echo "the table of the scenes: $(grep -c '' docs/port/census/scenes/backgrounds.tsv) rows"
 
+# The panel of the wide field (wave W42.54): our own asset of the game.
+# The field of the port is 428x200 cells (16:9): the field of the game of
+# 1994 and the panel of the atlas on the right of it.  While the party has
+# no Magic Atlas the panel is the placeholder: the stone plaque of
+# PLAYFLD.CPS fitted to the panel.  The picture of the factor 4 of the
+# panel is made of the pictures of the factor 4 of PLAYFLD.CPS (the
+# upscale of the pack), so the panel waits for them.
+step "11b. the panel of the wide field"
+if [ -f game/graphics/png_x4/CPS/PLAYFLD.CPS/frame_000.png ]; then
+    python3 tools/graphics/build_wide_panel.py --root="$ROOT" \
+        || fail "the panel of the wide field failed"
+else
+    echo "the panel of the wide field needs the pictures of the factor 4 (game/graphics/png_x4): skipped"
+fi
+
 step "12. the manifest of the assets"
 # The manifest lists the tree of the sound, and the tree of the sound was
 # made after the pack: the manifest is written again.

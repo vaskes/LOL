@@ -35,6 +35,7 @@
  */
 
 #include "game/engine/kyra_v1.h"
+#include "game/graphics/screen.h"
 #include "game/resource/resource.h"
 #include "game/engine/timer.h"
 #include "game/gui/debugger.h"
@@ -182,6 +183,13 @@ lol::Point KyraEngine_v1::getMousePos() {
 		mouse.x >>= 1;
 		mouse.y >>= 1;
 	}
+
+	// The wide field (wave W42.54): the panel on the right of the field of
+	// the game is not the screen of the game.  The mouse of the game stays
+	// at the right edge of the field of the game while the mouse of the
+	// player is on the panel.
+	if (screen()->isPanelColumn(mouse.x))
+		mouse.x = Screen::SCREEN_W - 1;
 
 	return mouse;
 }
@@ -434,6 +442,11 @@ void KyraEngine_v1::updateInput() {
 		case lol::kEventMouseDown:
 		case lol::kEventRightMouseDown:
 		case lol::kEventMiddleMouseDown:
+			// The wide field (wave W42.54): the panel on the right of the
+			// field of the game is not the screen of the game, and the
+			// click on it does not reach the game.
+			if (screen()->isPanelColumn(event.mouse.x))
+				break;
 			_eventList.push_back(Event(event, true));
 			break;
 
@@ -445,6 +458,13 @@ void KyraEngine_v1::updateInput() {
 		case lol::kEventMouseUp:
 		case lol::kEventRightMouseUp:
 		case lol::kEventMiddleMouseUp:
+			// The wide field (wave W42.54): the release of the button on
+			// the panel of the atlas does not reach the game either.
+			if (screen()->isPanelColumn(event.mouse.x))
+				break;
+			_eventList.push_back(event);
+			break;
+
 		case lol::kEventWheelUp:
 		case lol::kEventWheelDown:
 			_eventList.push_back(event);

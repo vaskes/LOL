@@ -113,6 +113,11 @@ Screen::Screen(KyraEngine_v1 *vm, lol::Host *system, const ScreenDim *dimTable, 
 	_legacyOverlay = false;
 	_hostWidth = SCREEN_W;
 	_hostHeight = SCREEN_H;
+	// The wide field (wave W42.54): the run turns it on in setResolution()
+	// with the setting "wide" of the port.
+	_wideField = false;
+	_panelIndexReady = false;
+	_panelDirty = true;
 	_packFramePending = false;
 	_packFrameNo = 0;
 	_packFrameX = 0;
@@ -453,21 +458,34 @@ lol::Error Screen::setResolution() {
 	if (_vm->gameFlags().platform == lol::kPlatformSegaCD)
 		height = 224;
 
+	// The wide field (wave W42.54): the field of the game and the panel of
+	// the atlas on the right of it, 320 + 108 = 428 cells, 16:9.  The setting
+	// "wide" of the port turns it off (the gates of the waves compare the
+	// pictures of the field of 1994), and the screen of the debug shows two
+	// fields of the game side by side: it has no panel.
+	{
+		const std::string wide = lol::Settings::get("wide").str();
+		_wideField = !(wide == "off" || wide == "0" || wide == "no");
+		if (_debugEnabled)
+			_wideField = false;
+	}
+
 	// The size of the surface of the host: the pack of the PNGs is put on
-	// a surface of that size.
+	// a surface of that size.  The surface is as wide as the field: the
+	// field of the game (320 cells) and the panel of the wide field.
 	_hostWidth = width;
 	_hostHeight = height;
 
 	_host->screen().cellScale = _contentScale;
 
 	if (_vm->gameFlags().useHiColorMode) {
-		_host->initGraphics(width, height, nullptr);
+		_host->initGraphics(fieldWidth(), height, nullptr);
 		_outputPixelFormat = _host->screenFormat();
 		if (_outputPixelFormat.bytesPerPixel != 2 && _outputPixelFormat.bytesPerPixel != 4)
 			return lol::kUnsupported;
 
 	} else {
-		_host->initGraphics(width, height);
+		_host->initGraphics(fieldWidth(), height);
 		publishPalette(palette, 0, 256);
 	}
 
@@ -515,7 +533,9 @@ bool Screen::loadPack(const std::string &manifestPath, std::string *error) {
 	// content asks: a cell of the game is a block of 4x4 pixels at the scale
 	// of 4.
 	lol::PixelFormat format = lol::PixelFormat::createFormatRGBA32();
-	_host->initGraphics(_hostWidth * _contentScale, _hostHeight * _contentScale, &format);
+	// The field of the host is as wide as the field of the game: the game
+	// (320 cells) and the panel of the wide field (108 cells).
+	_host->initGraphics(fieldWidth() * _contentScale, _hostHeight * _contentScale, &format);
 	_host->screen().cellScale = _contentScale;
 	_outputPixelFormat = _host->screenFormat();
 	if (_outputPixelFormat.bytesPerPixel != 4) {
@@ -555,6 +575,92 @@ bool Screen::loadMapArt(const std::string &manifestPath, std::string *error) {
 
 	fprintf(stderr, "MAPART: %u pictures of the art of the maps\n", (unsigned)_mapArt.size());
 	return true;
+}
+
+// The panel of the wide field (wave W42.54): our own asset of the game.
+//
+// The field of the port is 428x200 cells: the field of the game of 1994
+// (320 cells) and the panel of the atlas on the right of it (108 cells).
+// While the party has no Magic Atlas the panel holds the placeholder: the
+// stone plaque of PLAYFLD.CPS fitted to the panel.  The pack of the panel
+// holds the two pictures of it, the scale of 1 (108x200) and the scale of 4
+// (432x800), and the picture of the scale of the content is the one that
+// the frame of the host reads.
+bool Screen::loadWidePanel(const std::string &manifestPath, std::string *error) {
+	if (!_wideField) {
+		if (error)
+			*error = "the field of the run is the field of 1994";
+		return false;
+	}
+
+	// The scale of the content is the scale of the picture of the panel.
+	_widePanel.setScale(_contentScale);
+
+	std::string message;
+	if (!_widePanel.loadFile(manifestPath, &message)) {
+		if (error)
+			*error = message;
+		return false;
+	}
+
+	const lol::PackEntry *entry = _widePanel.find("PANEL.CPS", 0);
+	if (!entry) {
+		if (error)
+			*error = "the pack of the panel holds no PANEL.CPS";
+		return false;
+	}
+
+	lol::PngImage image;
+	if (!_widePanel.loadPixels(*entry, image, &message)) {
+		if (error)
+			*error = message;
+		return false;
+	}
+
+	// The picture of the panel is the size of the panel at the scale of the
+	// content: a picture of another size is not the panel of this field.
+	const int wantW = kPanelWidth * _contentScale;
+	const int wantH = _screenHeight * _contentScale;
+	if (image.width != wantW || image.height != wantH) {
+		if (error) {
+			char reason[160];
+			snprintf(reason, sizeof(reason),
+			         "the picture of the panel is %dx%d, and the panel of the scale of %d is %dx%d",
+			         image.width, image.height, _contentScale, wantW, wantH);
+			*error = reason;
+		}
+		return false;
+	}
+
+	_panelImage = image;
+	_panelIndexReady = false;
+	_panelDirty = true;
+
+	fprintf(stderr, "PACK: the panel of the wide field: %dx%d at the scale of %d (the field is %dx%d)\n",
+	        _panelImage.width, _panelImage.height, _contentScale, fieldWidth(), _screenHeight);
+	return true;
+}
+
+void Screen::setWideField(bool on) {
+	if (_wideField == on)
+		return;
+
+	_wideField = on;
+
+	// The surface of the host is as wide as the field: it is made again.
+	if (_trueColour) {
+		lol::PixelFormat format = lol::PixelFormat::createFormatRGBA32();
+		_host->initGraphics(fieldWidth() * _contentScale, _hostHeight * _contentScale, &format);
+		_host->screen().cellScale = _contentScale;
+		_outputPixelFormat = _host->screenFormat();
+	} else {
+		byte palette[3 * 256];
+		_host->grabPalette(palette, 0, 256);
+		_host->initGraphics(fieldWidth(), _hostHeight);
+		_host->screen().cellScale = _contentScale;
+		publishPalette(palette, 0, 256);
+	}
+	_forceFullUpdate = true;
 }
 
 // The art of the factor of 4 of the background of a location: the window of
@@ -2642,11 +2748,16 @@ void Screen::presentTrueColour() {
 
 	// The frame of the true colour path is as big as the scale of the
 	// content asks: at the scale of 4 the frame of the host is 1280x800.
-	const int frameWidth = SCREEN_W * _contentScale;
+	// The frame is as wide as the field: the field of the game and the
+	// panel of the wide field on the right of it (wave W42.54).
+	const int frameWidth = fieldWidth() * _contentScale;
 	const int frameHeight = _screenHeight * _contentScale;
 	if ((int)_tcSurface.size() < frameWidth * frameHeight * 4)
 		_tcSurface.assign((size_t)frameWidth * frameHeight * 4, 0);
+	if ((int)_tcSurface.size() != frameWidth * frameHeight * 4)
+		_tcSurface.resize((size_t)frameWidth * frameHeight * 4);
 	composeTrueColour(_tcSurface.data(), frameWidth * 4);
+	composePanel(_tcSurface.data(), frameWidth * 4);
 
 	// The acceptance of the art of the factor 4 under the fade: the art
 	// must go to the black with the fade to the black, and it must come
@@ -3136,6 +3247,147 @@ void Screen::composeTrueColour(uint8 *dst, int pitch) {
 	}
 }
 
+// The panel of the wide field on the frame of the true colour path.
+//
+// The panel is on the right of the 320 cells of the game.  At the scale of 4
+// it is the picture of the factor 4 of the pack of the panel: the colours of
+// the upscale, and the lamp and the fade are applied to them numerically the
+// way they are applied to the art of the pack.  At the scale of 1 it is the
+// indices of the panel in the palette of the screen: the same indices that
+// the 8 bit path copies to the host, so that the two paths present the same
+// picture.
+void Screen::composePanel(uint8 *dst, int pitch) {
+	if (!_wideField || _panelImage.pixels.empty())
+		return;
+
+	const int scale = _contentScale;
+	const int pw = _panelImage.width;
+	const int ph = _panelImage.height;
+	if (pw != kPanelWidth * scale || ph != _screenHeight * scale)
+		return;
+
+	// The panel is the part of the field to the right of the game.
+	const int x0 = SCREEN_W * scale;
+
+	// The ends of the fade and the share of it that is done: the same as the
+	// frame of the game is composed with.
+	const uint8 *srcPal = _screenPalette8;
+	const uint8 *tgtPal = _screenPalette8;
+	int mixNum = 1;
+	int mixDen = 1;
+	if (_tcFadeNum > 0) {
+		srcPal = _tcFadeSrcPal8;
+		tgtPal = _tcFadeTgtPal8;
+		mixNum = _tcFadeStep;
+		mixDen = _tcFadeNum;
+	}
+
+	if (scale > 1) {
+		for (int y = 0; y < ph; y++) {
+			uint8 *out = dst + (size_t)y * pitch + (size_t)x0 * 4;
+			const uint8 *src = &_panelImage.pixels[(size_t)y * pw * 4];
+			for (int x = 0; x < pw; x++) {
+				out[0] = mixArt(src[0], _tcArtSrcMul[0], _tcArtTgtMul[0], mixNum, mixDen);
+				out[1] = mixArt(src[1], _tcArtSrcMul[1], _tcArtTgtMul[1], mixNum, mixDen);
+				out[2] = mixArt(src[2], _tcArtSrcMul[2], _tcArtTgtMul[2], mixNum, mixDen);
+				out[3] = 255;
+				src += 4;
+				out += 4;
+			}
+		}
+		return;
+	}
+
+	if (_panelDirty || !_panelIndexReady)
+		updatePanelIndices();
+	if (!_panelIndexReady)
+		return;
+
+	for (int y = 0; y < ph; y++) {
+		uint8 *out = dst + (size_t)y * pitch + (size_t)x0 * 4;
+		const uint8 *idx = &_panelIndex[(size_t)y * pw];
+		for (int x = 0; x < pw; x++) {
+			const int colour = idx[x];
+			out[0] = mixChannel(srcPal[colour * 3 + 0], tgtPal[colour * 3 + 0], mixNum, mixDen);
+			out[1] = mixChannel(srcPal[colour * 3 + 1], tgtPal[colour * 3 + 1], mixNum, mixDen);
+			out[2] = mixChannel(srcPal[colour * 3 + 2], tgtPal[colour * 3 + 2], mixNum, mixDen);
+			out[3] = 255;
+			out += 4;
+		}
+	}
+}
+
+// The indices of the panel in the palette of the screen: the panel is the
+// picture of the stone of PLAYFLD.CPS, and the picture holds the colours of
+// it.  The entry of the palette of the screen is the entry of that colour,
+// and the entry nearest to it when the picture has the colour that the
+// palette of the screen does not (the picture of the panel at the scale of
+// 1 is the picture of the field of 1994 fitted to the panel, and the colours
+// between the pixels of the field are the colours of the blend).
+void Screen::updatePanelIndices() {
+	_panelDirty = false;
+	_panelIndexReady = false;
+
+	if (!_wideField || _panelImage.pixels.empty())
+		return;
+	if (_panelImage.width != kPanelWidth || _panelImage.height != _screenHeight)
+		return;
+
+	// The palette the screen is shown with: the palette of the screen of the
+	// game (the palette of the host is the same one in the 8 bit path).
+	uint8 pal[3 * 256];
+	if (_screenPaletteKnown)
+		memcpy(pal, _screenPalette8, sizeof(pal));
+	else
+		_host->grabPalette(pal, 0, 256);
+
+	// The colours of the panel are few: the map of the colour to the entry
+	// of the palette is made once per colour and not once per pixel.
+	std::map<uint32, uint8> nearest;
+	_panelIndex.assign((size_t)kPanelWidth * _screenHeight, 0);
+	const uint8 *src = _panelImage.pixels.data();
+	for (size_t at = 0; at < _panelIndex.size(); at++, src += 4) {
+		const uint32 rgb = ((uint32)src[0] << 16) | ((uint32)src[1] << 8) | (uint32)src[2];
+		std::map<uint32, uint8>::const_iterator it = nearest.find(rgb);
+		if (it != nearest.end()) {
+			_panelIndex[at] = it->second;
+			continue;
+		}
+		int best = 0;
+		int bestDistance = 0x7FFFFFFF;
+		for (int i = 0; i < 256; i++) {
+			const int dr = (int)pal[i * 3 + 0] - (int)src[0];
+			const int dg = (int)pal[i * 3 + 1] - (int)src[1];
+			const int db = (int)pal[i * 3 + 2] - (int)src[2];
+			const int distance = dr * dr + dg * dg + db * db;
+			if (distance < bestDistance) {
+				bestDistance = distance;
+				best = i;
+				if (distance == 0)
+					break;
+			}
+		}
+		nearest[rgb] = (uint8)best;
+		_panelIndex[at] = (uint8)best;
+	}
+
+	_panelIndexReady = true;
+}
+
+// The panel of the wide field on the surface of the host of the 8 bit path:
+// the field of the game is copied to the columns 0..319, and the panel to
+// the columns 320..427.
+void Screen::blitPanelIndices() {
+	if (!_wideField)
+		return;
+	if (_panelDirty || !_panelIndexReady)
+		updatePanelIndices();
+	if (!_panelIndexReady)
+		return;
+	_host->copyRectToScreen(_panelIndex.data() + (size_t)_yTransOffs * kPanelWidth, kPanelWidth,
+	                        SCREEN_W, _yTransOffs, kPanelWidth, _screenHeight - _yTransOffs);
+}
+
 // The dump of a region of the true colour path: the mask of the figures of
 // the pack, the index of the colour of every pixel, the index of the page
 // of 8 bit and the colour that the frame carries.  The dump is written
@@ -3208,7 +3460,7 @@ void Screen::dumpTrueColourRegion(const uint8 *composed) {
 			const uint8 p = getPagePtr(0)[index];
 			// The colour of the cell: the first pixel of the block of the
 			// cell in the frame of the host.
-			const size_t at = ((size_t)y * _contentScale) * (SCREEN_W * _contentScale) +
+			const size_t at = ((size_t)y * _contentScale) * (fieldWidth() * _contentScale) +
 			                  (size_t)x * _contentScale;
 			row.push_back(m);
 			row.push_back(i);
@@ -3233,7 +3485,7 @@ void Screen::dumpTrueColourRegion(const uint8 *composed) {
 			const uint8 i = _tcIndex[0].empty() ? 0 : _tcIndex[0][index];
 			const uint8 p = getPagePtr(0)[index];
 			const int writer = _tcWriter[0].empty() ? -1 : _tcWriter[0][index];
-			const size_t at = ((size_t)y * _contentScale) * (SCREEN_W * _contentScale) +
+			const size_t at = ((size_t)y * _contentScale) * (fieldWidth() * _contentScale) +
 			                  (size_t)x * _contentScale;
 			fprintf(handle, "%d %d mask %d index %d page %d rgb %d %d %d writer %s\n", x, y, m, i, p,
 			        composed[at * 4 + 0], composed[at * 4 + 1], composed[at * 4 + 2],
@@ -3436,12 +3688,20 @@ void Screen::updateBackendScreen(bool) {
 void Screen::updateDirtyRects() {
 	if (_forceFullUpdate) {
 		_host->copyRectToScreen(getCPagePtr(0), SCREEN_W, 0, _yTransOffs, SCREEN_W, _screenHeight - _yTransOffs);
+		// The panel of the wide field (wave W42.54): the field of the game is
+		// 320 cells wide, and the panel is on the right of it.
+		blitPanelIndices();
 	} else {
 		const byte *page0 = getCPagePtr(0);
 		lol::List<lol::Rect>::iterator it;
 		for (it = _dirtyRects.begin(); it != _dirtyRects.end(); ++it) {
 			_host->copyRectToScreen(page0 + it->top * SCREEN_W + it->left, SCREEN_W, it->left, it->top + _yTransOffs, it->width(), it->height());
 		}
+		// The panel does not change with the game: it is copied when the
+		// palette changed (the panel is the indices of the palette) or when
+		// it was not drawn yet.
+		if (_panelDirty || !_panelIndexReady)
+			blitPanelIndices();
 	}
 	_forceFullUpdate = false;
 	_dirtyRects.clear();
@@ -4115,7 +4375,7 @@ void Screen::fadePalette(const Palette &pal, int delay, const UpdateFunctor *upF
 		// it is the art of the factor 4 before the fade.
 		_tcFadeSeq = fadeSeq;
 		artFadeAcceptance(fadeSeq, 0, _tcFadeNum, 0, 1, _tcSurface.data(),
-		                   SCREEN_W * _contentScale * 4);
+		                   tcFramePitch());
 	}
 
 	int delayAcc = 0;
@@ -4310,6 +4570,9 @@ void Screen::setScreenPalette(const Palette &pal) {
 	}
 
 	_paletteChanged = true;
+	// The panel of the wide field is the indices of the palette: it is made
+	// again when the palette changes (wave W42.54).
+	_panelDirty = true;
 	publishPalette(screenPal, 0, pal.getNumColors());
 
 	// The palette of the screen in the form the host gets: the pack of the

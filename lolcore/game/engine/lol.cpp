@@ -622,6 +622,32 @@ bool LoLEngine::showPackFrame(std::string *error) {
 	return true;
 }
 
+bool LoLEngine::showWidePanel(std::string *error) {
+	// The panel of the wide field (wave W42.54): the field of the port is
+	// 428x200 cells, the field of the game (320 cells) and the panel of the
+	// atlas on the right of it (108 cells).  The picture of the panel is our
+	// own asset of the game: it is read out of game/graphics/wide of the
+	// tree like the art of the maps is read out of game/graphics/maps_x4.
+	if (!screen()->wideField()) {
+		if (error)
+			*error = "the run asked for the field of 1994 (--no-wide)";
+		return false;
+	}
+
+	const std::string path = std::string(lol::Settings::getPath("path").str()) +
+	                         "/game/graphics/wide/manifest.tsv";
+	std::string panelError;
+	if (!screen()->loadWidePanel(path, &panelError)) {
+		if (error)
+			*error = panelError;
+		// The picture of the panel is not in the tree: the field of the run
+		// is the field of 1994.
+		screen()->setWideField(false);
+		return false;
+	}
+	return true;
+}
+
 GUI *LoLEngine::gui() const {
 	return _gui;
 }
@@ -643,6 +669,18 @@ lol::Error LoLEngine::init() {
 			_screen->updateScreen();
 		else if (!packError.empty())
 			error("the pack of the PNGs could not be shown: %s", packError.c_str());
+	}
+
+	// The panel of the wide field (wave W42.54): the field of the port is
+	// 428x200 cells (16:9), the field of the game and the panel on the right
+	// of it.  Without the picture of the panel the field is the field of
+	// 1994 of 320x200 cells.
+	{
+		std::string panelError;
+		if (showWidePanel(&panelError))
+			fprintf(stderr, "WIDE: the panel of the wide field is read\n");
+		else
+			fprintf(stderr, "WIDE: the field is the field of 1994 (%s)\n", panelError.c_str());
 	}
 
 	// The data of the port for the graphics: the tables of the shapes and
@@ -1598,6 +1636,11 @@ void LoLEngine::registerDefaultSettings() {
 	// (the pictures of the pack of the factor 4).  It is a setting of the
 	// run: the game does not change it while it runs.
 	lol::Settings::registerDefault("content-scale", 1);
+	// The wide field (wave W42.54): the field of the port is 428x200 cells
+	// (the game and the panel of the atlas on the right of it, 16:9).  The
+	// setting off gives the field of 1994 (320x200): the gates of the waves
+	// compare the pictures of it.
+	lol::Settings::registerDefault("wide", true);
 }
 
 void LoLEngine::writeSettings() {
