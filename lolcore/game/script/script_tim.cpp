@@ -510,6 +510,18 @@ void TIMInterpreter::displayText(uint16 textId, int16 flags) {
 	char *str = text;
 	int heightAdd = 0;
 
+	// The text of the cinematics is a picture of the factor of 4: the glyph
+	// of the font goes into the layer of the art of the true colour path, and
+	// the block of the cell is the pixel of the glyph of the factor of 4.  The
+	// title of the game is the text of the prologue, and there is no picture
+	// of it in the delivery of the game (the report of the operator of the
+	// 15th of December: the text of the prologue was in the layer of the
+	// indices, and it was a quarter of the size of the art of the factor of 4).
+	// The text of the levels keeps its place in the layer of the indices (the
+	// code of the text of the levels is not touched).
+	_screen->setTextAsArt(true);
+	_screen->setCinematicPage(_drawPage2);
+
 	while (str[0] && _vm->textEnabled()) {
 		char *nextLine = strchr(str, '\r');
 
@@ -540,6 +552,8 @@ void TIMInterpreter::displayText(uint16 textId, int16 flags) {
 			++str;
 		}
 	}
+
+	_screen->setTextAsArt(false);
 
 	_screen->_lineSpacing = 0;
 
@@ -592,6 +606,12 @@ void TIMInterpreter::displayText(uint16 textId, int16 flags, uint8 color) {
 			color = 0xC1;
 	}
 
+	// The text of the cinematics is a picture of the factor of 4 (the title
+	// of the game is the text of the prologue, and there is no picture of it
+	// in the delivery of the game).
+	_screen->setTextAsArt(true);
+	_screen->setCinematicPage(_drawPage2);
+
 	while (str[0]) {
 		char *nextLine = strchr(str, '\r');
 
@@ -616,6 +636,8 @@ void TIMInterpreter::displayText(uint16 textId, int16 flags, uint8 color) {
 			++str;
 		}
 	}
+
+	_screen->setTextAsArt(false);
 }
 
 void TIMInterpreter::setupTextPalette(uint index, int fadePalette) {
@@ -853,6 +875,20 @@ int TIMInterpreter::cmd_initWSA(const uint16 *param) {
 	const char *filename = (const char *)(_currentTim->text + READ_LE_UINT16(_currentTim->text + (param[1]<<1)));
 
 	slot.anim = initAnimStruct(index, filename, slot.x, slot.y, 10, slot.offscreen, slot.wsaFlags);
+
+	// The background of the scene: the cinematics of the game load the bitmap
+	// of the scene themselves (the flag 0x04 of the opcode 0x02: the bitmap is
+	// the background of the full screen), and the composite of the scene is the
+	// picture of that background with the frames of the movie over it.  The
+	// script of the game names the background of the scene in its own way (the
+	// call olol_loadBitmap of the script of the level), and the cinematics name
+	// it here (the report of the operator of the 15th of December: the trace of
+	// the scenes of the prologue said "no background of the scene yet").
+	if (slot.wsaFlags & 0x04) {
+		char background[64];
+		snprintf(background, sizeof(background), "%s.CPS", filename);
+		_vm->setSceneBackground(background);
+	}
 
 	// The composite of the scene: the movie of the scene is played over the
 	// background of the scene, and the pack holds the picture of the

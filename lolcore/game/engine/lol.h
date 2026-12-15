@@ -358,6 +358,16 @@ public:
 	 */
 	void bindSceneComposite(int animIndex) override;
 
+	/**
+	 * The background of the scene: the bitmap of the game that the script of
+	 * the scene loaded last.  The cinematics of the game load the background
+	 * of the scene themselves (the opcode 0x02 of the TIM), and the name of it
+	 * comes from there.
+	 *
+	 * @param name  the name of the bitmap of the background
+	 */
+	void setSceneBackground(const char *name) override;
+
 	Screen *screen() override;
 	GUI *gui() const override;
 

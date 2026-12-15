@@ -933,10 +933,109 @@ def apply_corrections(rows, corrections):
     return rows, applied
 
 
+# The size of the screen of the game: the composite of a scene of the
+# cinematics is the whole frame of the screen.
+SCREEN_W = 320
+SCREEN_H = 200
+
+
+def read_member_offsets(path):
+    """The offset of the header of every member of the pack.
+
+    The place of the movie on the screen is the place of the instruction
+    plus the offset of the header of the member (the runtime,
+    WSAMovie_v2::displayFrame).  The manifest of the pack holds the offset
+    of every member.
+    """
+    offsets = {}
+    if not path or not os.path.exists(path):
+        return offsets
+    with open(path, "r", encoding="latin-1") as handle:
+        header = handle.readline().rstrip("\n").split("\t")
+        column = dict((name, number) for number, name in enumerate(header))
+        if "member" not in column or "x_add" not in column:
+            return offsets
+        for line in handle:
+            row = line.rstrip("\n").split("\t")
+            if len(row) < len(header):
+                continue
+            member = row[column["member"]].upper()
+            if not member or member in offsets:
+                continue
+            try:
+                offsets[member] = (int(row[column["x_add"]]),
+                                    int(row[column["y_add"]]))
+            except ValueError:
+                offsets[member] = (0, 0)
+    return offsets
+
+
+def tim_rows(tim_path, manifest_path):
+    """The rows of the scenes of the cinematics of the TIM.
+
+    The intro and the prologue of the game are the cinematics of the TIM
+    (LOLINTRO.TIM and LOLFINAL.TIM): the opcode 0x02 of the TIM opens the
+    movie of a scene, and the flag 0x04 of its flags names the background of
+    the scene (the bitmap of the same name is the background of the full
+    screen).  The pack holds the composite of the scene: the background of
+    the screen with the frames of the movie over it.
+
+    The place of the movie is the place of the instruction of the TIM (a
+    place of -1 is the place 0) plus the offset of the header of the member
+    (the runtime, TIMInterpreter::initAnimStruct and
+    WSAMovie_v2::displayFrame).
+    """
+    import tim_blocks
+
+    blocks = tim_blocks.load_blocks(tim_path)
+    offsets = read_member_offsets(manifest_path)
+    rows = []
+    for wsa in sorted(blocks):
+        block = blocks[wsa]
+        background = block.get("cps")
+        if not background:
+            continue
+        x = block.get("x", 0)
+        y = block.get("y", 0)
+        if x == -1:
+            x = 0
+        if y == -1:
+            y = 0
+        x_add, y_add = offsets.get(wsa, (0, 0))
+        flags = block.get("flags", 0)
+        rows.append({
+            "script": block.get("tim", ""),
+            "index": block.get("slot", 0),
+            "member": wsa,
+            "x": x + x_add,
+            "y": y + y_add,
+            "flags": flags,
+            "plot": (flags >> PLOT_SHIFT) & PLOT_MASK,
+            # The pack holds the composite of the scene and not the deltas
+            # of the frames of the movie: the scene is a composite.
+            "page": False,
+            "background": background,
+            "canvas": (0, 0, SCREEN_W, SCREEN_H, 0, 0),
+            "level": block.get("tim", ""),
+            "call": "",
+            "address": "",
+            "how": "the cinematics of the TIM",
+        })
+    return rows
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--asm", required=True,
                         help="the folder with the listings of the scripts")
+    parser.add_argument("--tim", default=None,
+                        help="the data of the cinematics of the TIM "
+                             "(port/data/tim.json): the rows of the scenes "
+                             "of the intro and of the prologue")
+    parser.add_argument("--manifest", default=None,
+                        help="the manifest of the pack: the offset of the "
+                             "header of every member (the place of the "
+                             "movie on the screen)")
     parser.add_argument("--out", required=True,
                         help="the file with the table of the animations")
     parser.add_argument("--summary", default=None,
@@ -978,6 +1077,15 @@ def main(argv=None):
             os.path.dirname(os.path.abspath(__file__)), CORRECTIONS_NAME)
     rows, corrections_applied = apply_corrections(
         rows, read_corrections(corrections_path))
+
+    # The scenes of the cinematics of the TIM: the intro and the prologue of
+    # the game are the cinematics of the TIM, and the pack holds the
+    # composite of their scenes.
+    if args.tim:
+        cinematics = tim_rows(args.tim, args.manifest)
+        rows.extend(cinematics)
+        print("the rows of the cinematics of the TIM: %d" % len(cinematics),
+              file=sys.stderr)
 
     header = ["script", "index", "member", "x", "y", "flags", "plot", "page",
               "background", "bg_x", "bg_y", "bg_w", "bg_h", "bg_src_x",

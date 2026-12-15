@@ -1239,6 +1239,28 @@ public:
 
 	void printText(const char *str, int x, int y, uint8 color1, uint8 color2, int pitch = -1);
 
+	/**
+	 * The text of the cinematics is a picture of the factor of 4: the glyph of
+	 * the font is drawn into the layer of the art of the true colour path, and
+	 * the block of the cell is the pixel of the glyph of the factor of 4.  The
+	 * text of the levels keeps its place in the layer of the indices (the
+	 * ruling of the operator of the 15th of December: the code of the text of
+	 * the levels is not touched).
+	 *
+	 * @param on  true when the text that follows is a picture
+	 */
+	void setTextAsArt(bool on) { _textAsArt = on; }
+
+	/**
+	 * The page of the cinematics: the art of the text of the cinematics goes
+	 * into the frame of the page of the cinematics too, and the copy of the
+	 * page (checkedPageUpdate) carries it to the visible page with the frames
+	 * of the movies, the way it carries the picture of the background.
+	 *
+	 * @param page  the page of the cinematics, -1 when there is none
+	 */
+	void setCinematicPage(int page) { _cinematicPage = page; }
+
 	virtual void setTextColorMap(const uint8 *cmap) = 0;
 	void setTextColor(const uint8 *cmap, int a, int b);
 	void setTextColorHiCol(const uint32 *cmap);
@@ -1290,7 +1312,8 @@ public:
 	// frame of the animation comes out of the pack of the PNGs: there is no
 	// frame of 1994 to hold, and the page of the indices is not written.
 	void setWsaDraw(const char *member, int frame, bool packOnly = false, bool offscreen = false,
-	                const char *composite = nullptr, int srcX = 0, int srcY = 0);
+	                const char *composite = nullptr, int srcX = 0, int srcY = 0,
+	                bool sceneComposite = false);
 	// the draw of the shape of the moment, with the palette of the moment
 	void traceShapeDraw(const uint8 *shapeData);
 	// the draw of the animation of the moment, with the palette of the moment
@@ -1461,6 +1484,14 @@ protected:
 	uint16 fetchChar(const char *&s) const;
 	void drawChar(uint16 c, int x, int y, int pitch = -1);
 
+	/**
+	 * The glyph of the text of the cinematics as a picture of the factor of 4:
+	 * the block of the cell is the pixel of the glyph, and the colour of the
+	 * cell is the entry of the palette of the scene (the mask 1 of the frame of
+	 * the true colour path).
+	 */
+	void drawCharArt(uint16 c, int x, int y, int charWidth, int charHeight);
+
 	int16 encodeShapeAndCalculateSize(uint8 *from, uint8 *to, int size);
 
 	template<bool noXor> static void wrapped_decodeFrameDelta(uint8 *dst, const uint8 *src);
@@ -1511,6 +1542,11 @@ protected:
 	lol::String _wsaComposite;
 	int _wsaSrcX = 0;
 	int _wsaSrcY = 0;
+	// the animation of the moment is the composite of the scene: the pack
+	// holds the whole frame of the screen for it (the flag WF_COMPOSITE of
+	// the movie: the movie is drawn over the background of the full
+	// screen).
+	bool _wsaSceneComposite = false;
 
 	bool _useOverlays;
 	int _fontStyles;
@@ -1527,6 +1563,15 @@ protected:
 	uint32 _fontGlyphsPack = 0;
 	uint32 _fontGlyphsOld = 0;
 	uint8 _textColorsMap[16];
+
+	/** The text that follows is a picture of the factor of 4 (the text of the
+	 *  cinematics).  The text of the levels is not a picture: it stays in the
+	 *  layer of the indices. */
+	bool _textAsArt = false;
+
+	/** The page of the cinematics (the page the pictures of the movies are
+	 *  drawn into): -1 when the run draws no cinematics. */
+	int _cinematicPage = -1;
 	uint32 _textColorsMapHiCol[2];
 
 	uint8 *_textRenderBuffer;

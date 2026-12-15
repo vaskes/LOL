@@ -162,10 +162,26 @@ void WSAMovie_v1::displayFrame(int frameNum, int pageNum, int x, int y, uint16 f
 	// The composite of the scene: the pack holds the picture of the
 	// background of the scene with the animation of it over it, and the
 	// runtime draws the part of it that the animation covers.
+	// The composite of the scene: the movie that is drawn over the
+	// background of the full screen is the composite of the scene (the flag
+	// WF_COMPOSITE), and the pack holds the whole frame of the screen for
+	// it.  The movie that the script of the game played over the background
+	// of the scene is the composite of the scene too, and the pack holds the
+	// picture of the scene with the frames of the movie over it.
+	//
+	// The place of the composite: the place of the animation in the picture
+	// of the composite.  The scene is not bound yet when the first frame of
+	// the movie is drawn (the binding of the scene happens when the movie
+	// is created, and the first frame is drawn before it), and the place of
+	// the animation in the composite is its own place on the screen (the
+	// runtime, WSAMovie_v2::displayFrame: the place of the animation is the
+	// place of the instruction plus the offset of the header of the member).
+	const int srcX = _sceneComposite.empty() ? x : _sceneSrcX;
+	const int srcY = _sceneComposite.empty() ? y : _sceneSrcY;
 	_screen->setWsaDraw(_filename.c_str(), frameNum, _packOnly,
 	                      (_flags & WF_OFFSCREEN_DECODE) != 0,
 	                      _sceneComposite.empty() ? nullptr : _sceneComposite.c_str(),
-	                      _sceneSrcX, _sceneSrcY);
+	                      srcX, srcY, (_flags & WF_COMPOSITE) != 0);
 
 	_x = x;
 	_y = y;

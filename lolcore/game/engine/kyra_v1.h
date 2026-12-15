@@ -162,6 +162,16 @@ public:
 	 * is empty there.
 	 */
 	virtual void bindSceneComposite(int animIndex) { (void)animIndex; }
+
+	/**
+	 * The background of the scene: the bitmap of the game that the script of
+	 * the scene loaded last.  The cinematics of the game load the background
+	 * of the scene themselves (the opcode 0x02 of the TIM), and the engine of
+	 * 1994 does not know it: the method is empty there.
+	 *
+	 * @param name  the name of the bitmap of the background
+	 */
+	virtual void setSceneBackground(const char *name) { (void)name; }
 	Sound *sound() { return _sound; }
 	StaticResource *staticres() { return _staticres; }
 	TimerManager *timer() { return _timer; }

@@ -766,7 +766,8 @@ void LoLEngine::bindSceneComposite(int animIndex) {
 		        _sceneBackground.empty() ? "no background of the scene yet"
 		                                : _sceneBackground.c_str(),
 		        member.c_str(), x, y,
-		        scene ? scene->member.c_str() : "no composite of the scene");
+		        scene ? ("the composite of the scene is " + scene->member).c_str()
+		              : "no composite of the scene");
 
 	if (scene)
 		movie->setSceneComposite(scene->member, scene->ax, scene->ay);
@@ -801,9 +802,30 @@ int LoLEngine::olol_loadBitmap(EMCState *script) {
 	// The background of the scene: the animation of the scene is drawn over
 	// it, and the pack holds the picture of the background with the
 	// animation of it over it (the composite of the scene).
-	_sceneBackground = stackPosString(0);
-	for (size_t i = 0; i < _sceneBackground.size(); i++)
-		_sceneBackground[i] = (char)toupper((unsigned char)_sceneBackground[i]);
+	setSceneBackground(stackPosString(0));
+
+	return 1;
+}
+
+// The background of the scene: the bitmap of the game that the script of the
+// scene loaded last.  The animation of the scene is drawn over it, and the
+// pack holds the picture of the background with the frames of the animation
+// over it (the composite of the scene).
+//
+// The cinematics of the game load the background of the scene themselves (the
+// opcode 0x02 of the TIM), and the name of it comes from there.
+void LoLEngine::setSceneBackground(const char *name) {
+	if (!name || !*name)
+		return;
+
+	std::string background = name;
+	for (size_t i = 0; i < background.size(); i++)
+		background[i] = (char)toupper((unsigned char)background[i]);
+
+	if (background == _sceneBackground)
+		return;
+
+	_sceneBackground = background;
 
 	// The background of the scene is a new one: the composite of the scene
 	// of every movie is gone.  The composite of the old background would
@@ -818,8 +840,6 @@ int LoLEngine::olol_loadBitmap(EMCState *script) {
 	// movie was created: it is done now, when the background is known.
 	for (int i = 0; i < TIM::kWSASlots; i++)
 		bindSceneComposite(i);
-
-	return 1;
 }
 
 int LoLEngine::olol_stopBackgroundAnimation(EMCState *script) {

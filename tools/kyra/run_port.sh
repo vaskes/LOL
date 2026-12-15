@@ -211,6 +211,8 @@ scenes)
 	say "the table of the scenes: the animations that the scripts of the game play over a background"
 	python3 "$ROOT/tools/graphics/wsa_backgrounds.py" --asm "$CENSUS_DIR/asm" \
 		--lua "$ROOT/docs/port/scripts" \
+		--tim "$ROOT/port/data/tim.json" \
+		--manifest "$PACK_MANIFEST" \
 		--out "$SCENES_TABLE" --summary "$SCENES_DIR/backgrounds.json" "$@"
 	say "the table of the scenes: $SCENES_TABLE"
 	;;

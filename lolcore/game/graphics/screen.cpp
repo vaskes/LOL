@@ -4066,7 +4066,7 @@ lol::String Screen::pageMember(const uint8 *pageData) const {
 }
 
 void Screen::setWsaDraw(const char *member, int frame, bool packOnly, bool offscreen,
-                        const char *composite, int srcX, int srcY) {
+                        const char *composite, int srcX, int srcY, bool sceneComposite) {
 	_wsaMember = member ? member : "";
 	_wsaFrame = frame;
 	_wsaPackOnly = packOnly;
@@ -4074,6 +4074,7 @@ void Screen::setWsaDraw(const char *member, int frame, bool packOnly, bool offsc
 	_wsaComposite = composite ? composite : "";
 	_wsaSrcX = srcX;
 	_wsaSrcY = srcY;
+	_wsaSceneComposite = sceneComposite;
 }
 
 // The pack of the PNGs: the composite of a scene is a member of the pack
@@ -4240,8 +4241,25 @@ bool Screen::applyPackComposite(int pageNum, const std::string &member, uint32 f
 	                      (int)image.height == picHeight)
 	                     ? scale
 	                     : 1;
-	if ((int)image.width < SCREEN_W * picScale || (int)image.height < _screenHeight * picScale)
+
+	// The picture of the pack is the picture of the screen: the composite of
+	// a scene is the whole frame of the screen, and the rectangle of the
+	// draw of 1994 is a part of it.  A member that is smaller than the
+	// screen is drawn at the place of the draw of 1994 (the planes of 176
+	// pixels of the rooms and the small members of the cinematics): the
+	// picture of the pack is not refused, it is put into the blocks of the
+	// cells of the place of the draw.
+	const bool wholeScreen = (int)image.width >= SCREEN_W * picScale &&
+	                         (int)image.height >= _screenHeight * picScale;
+	if (!wholeScreen && ((int)image.width <= 0 || (int)image.height <= 0))
 		return false;
+
+	// The place of the picture in the frame of the screen: the picture of a
+	// composite is the frame of the screen itself, and the picture of a
+	// member that is smaller than the screen starts at the place of the
+	// draw.
+	const int artOriginX = wholeScreen ? 0 : x;
+	const int artOriginY = wholeScreen ? 0 : y;
 
 	// The picture of the factor 1 of the member: the page of the indices
 	// holds its indices, the way it holds them at the scale of 1.  The
@@ -4257,6 +4275,14 @@ bool Screen::applyPackComposite(int pageNum, const std::string &member, uint32 f
 	}
 	const lol::PngImage &legacyImage = base ? *base : image;
 	const int legacyScale = base ? 1 : picScale;
+	// The place of the picture of the factor 1 in the frame of the screen:
+	// the picture of the member is the frame of the screen itself, and the
+	// picture of a member that is smaller than the screen starts at the
+	// place of the draw.
+	const bool legacyWholeScreen = (int)legacyImage.width >= SCREEN_W * legacyScale &&
+	                               (int)legacyImage.height >= _screenHeight * legacyScale;
+	const int legacyOriginX = legacyWholeScreen ? 0 : x;
+	const int legacyOriginY = legacyWholeScreen ? 0 : y;
 
 	// The rectangle of the frame is the rectangle of the draw of 1994: the
 	// page is asked for the way the runtime of 1994 asks for it, and the
@@ -4306,8 +4332,13 @@ bool Screen::applyPackComposite(int pageNum, const std::string &member, uint32 f
 
 			// The colour of the cell: the colour of the picture of the
 			// factor 1 (the colours of the palette of the scene).
-			const uint8 *src = &legacyImage.pixels[((size_t)(py * legacyScale) * legacyImage.width +
-													(px * legacyScale)) * 4];
+			const int legacyX = (px - legacyOriginX) * legacyScale;
+			const int legacyY = (py - legacyOriginY) * legacyScale;
+			if (legacyX < 0 || legacyY < 0 || legacyX >= (int)legacyImage.width ||
+			    legacyY >= (int)legacyImage.height)
+				continue;
+			const uint8 *src = &legacyImage.pixels[((size_t)legacyY * legacyImage.width +
+													legacyX) * 4];
 			// The transparent pixel of the pack is the pixel the frame does
 			// not hold: the page keeps the picture it has.
 			if (src[3] != 255)
@@ -4330,9 +4361,10 @@ bool Screen::applyPackComposite(int pageNum, const std::string &member, uint32 f
 			// upscale is the colour of the picture of the pack, and the
 			// entry of the palette of the screen is not used for it.
 			if (scale > 1 && picScale == scale) {
-				const int bx = px * scale;
-				const int by = py * scale;
-				if (bx + scale > (int)image.width || by + scale > (int)image.height)
+				const int bx = (px - artOriginX) * scale;
+				const int by = (py - artOriginY) * scale;
+				if (bx < 0 || by < 0 || bx + scale > (int)image.width ||
+				    by + scale > (int)image.height)
 					continue;
 				const size_t abs = (size_t)py * SCREEN_W + px;
 				uint8 *dst = &tcPixels[abs * blockBytes];
@@ -4368,7 +4400,11 @@ static bool censusAsked() {
 }
 
 void Screen::traceDraw(const char *member, int frame) {
-	fprintf(stderr, "DRAW: member %s frame %d out of the pack of the PNGs\n", member, frame);
+	// The draw is out of the file of 1994: the picture of it is out of the
+	// pack of the PNGs (the line is the trace of the draws of the pack, and it
+	// is not a refusal: the pack holds the picture of every frame that the
+	// report of the operator of the 15th of December counted).
+	fprintf(stderr, "DRAW: member %s frame %d: the picture is out of the pack of the PNGs (the file of 1994 is not read)\n", member, frame);
 
 	// The census of the draws wants to know the palette of the screen
 	// under every draw of a figure.  It is written only when the census is
@@ -4392,9 +4428,23 @@ void Screen::traceWsaDraw() {
 	// The composite of the scene: the picture of the pack that the frame of
 	// the animation is drawn out of.  It holds the background of the scene
 	// and the frame of the animation in it.
-	if (!_wsaComposite.empty() && censusAsked())
-		fprintf(stderr, "CENSUS: composite %s frame %d at %d,%d\n",
-		        _wsaComposite.c_str(), _wsaFrame, _wsaSrcX, _wsaSrcY);
+	//
+	// The trace of the draw of a movie that is a composite of the scene says
+	// that the composite of the scene is the picture that the frame is drawn
+	// out of (the report of the operator of the 15th of December: the line
+	// "out of the pack of the PNGs" was read as a refusal, and it is not
+	// one: the pack holds the picture of every frame that the movie draws).
+	if (_wsaSceneComposite || !_wsaComposite.empty()) {
+		const char *composite = _wsaComposite.empty() ? _wsaMember.c_str()
+		                                              : _wsaComposite.c_str();
+		fprintf(stderr, "COMPOSITE: the composite of the scene: member %s frame %d at %d,%d "
+		        "(the picture is out of the pack of the PNGs, the file of 1994 is not read)\n",
+		        composite, _wsaFrame, _wsaSrcX, _wsaSrcY);
+		if (censusAsked())
+			fprintf(stderr, "CENSUS: composite %s frame %d at %d,%d\n",
+			        _wsaComposite.c_str(), _wsaFrame, _wsaSrcX, _wsaSrcY);
+		return;
+	}
 
 	traceDraw(_wsaMember.c_str(), _wsaFrame);
 }
@@ -5222,8 +5272,80 @@ void Screen::drawChar(uint16 c, int x, int y, int pitch) {
 		fnt->drawChar(c, getPagePtr(_curPage) + y * SCREEN_W * _internalBytesPerPixel + x * _internalBytesPerPixel, SCREEN_W, _internalBytesPerPixel);
 	}
 
+	// The text of the cinematics is a picture of the factor of 4: the glyph
+	// goes into the layer of the art of the true colour path, and the block
+	// of the cell is the pixel of the glyph of the factor of 4.  The text of
+	// the levels keeps its place in the layer of the indices (the ruling of
+	// the operator of the 15th of December).
+	if (_trueColour && _contentScale > 1 && _textAsArt && !useOverlay &&
+	    !_isSegaCD && _fontIsPack[_currentFont])
+		drawCharArt(c, x, y, charWidth, charHeight);
+
 	if (!_isSegaCD && (_curPage == 0 || _curPage == 1))
 		addDirtyRect(x, y, charWidth, charHeight);
+}
+
+// The glyph of the text of the cinematics as a picture of the factor of 4.
+//
+// The text of a cinematic is a logo over the art of the factor of 4: the
+// title of the game (LANDS of LORE - THE THRONE of CHAOS) is the text of the
+// prologue, and there is no picture of it in the delivery of the game.  The
+// layer of the indices holds one index for the cell of the game, so the
+// text of it is a quarter of the size of the art of the factor of 4: the
+// glyph goes into the layer of the art of the true colour path, and the
+// block of the cell is the pixel of the glyph of the factor of 4.
+//
+// The colour of the cell is the entry of the palette of the scene (the mask
+// 1 of the frame of the true colour path): the fade of the screen is applied
+// to it the way it is applied to the layer of the indices.
+void Screen::drawCharArt(uint16 c, int x, int y, int charWidth, int charHeight) {
+	Font *fnt = _fonts[_currentFont];
+	const int cellHeight = fnt->getHeight();
+	if (charWidth <= 0 || cellHeight <= 0 || charHeight <= 0)
+		return;
+
+	// The bitmap of the glyph: the colour of the cell that the glyph writes,
+	// and zero in the cells that it does not write.  The glyph of the font of
+	// the port is a bitmap of the cell of the font.
+	std::vector<uint8> glyph((size_t)charWidth * cellHeight, 0);
+	fnt->drawChar(c, glyph.data(), charWidth, 1);
+
+	// The pages that hold the art of the text: the page the text is drawn
+	// into (the visible page) and the page of the cinematics.  The copy of
+	// the page of the cinematics (checkedPageUpdate) carries the art of the
+	// text to the visible page with the frames of the movies, the way it
+	// carries the picture of the background.
+	const int pages[2] = { _curPage, _cinematicPage };
+	for (int pageIndex = 0; pageIndex < 2; pageIndex++) {
+		const int page = pages[pageIndex];
+		if (page < 0 || page >= SCREEN_PAGE_NUM)
+			continue;
+		const int buffer = _pageMapping[page];
+		std::vector<uint8> &mask = _tcMask[buffer];
+		std::vector<uint8> &indexes = _tcIndex[buffer];
+		if (mask.empty() || indexes.empty())
+			continue;
+
+		const int rows = charHeight < cellHeight ? charHeight : cellHeight;
+		for (int row = 0; row < rows; row++) {
+			for (int col = 0; col < charWidth; col++) {
+				const uint8 color = glyph[(size_t)row * charWidth + col];
+				if (!color)
+					continue;
+				const int cx = x + col;
+				const int cy = y + row;
+				if (cx < 0 || cy < 0 || cx >= SCREEN_W || cy >= _screenHeight)
+					continue;
+				const size_t cell = (size_t)cy * SCREEN_W + cx;
+				mask[cell] = 1;
+				indexes[cell] = color;
+			}
+		}
+	}
+
+	if (getenv("LOL_TRACE_TEXT"))
+		fprintf(stderr, "TEXT: the glyph %d at %d,%d is a picture of the factor of 4 (page %d, the page of the cinematics %d)\n",
+		        c, x, y, _curPage, _cinematicPage);
 }
 
 void Screen::drawShape(uint8 pageNum, const uint8 *shapeData, int x, int y, int sd, int flags, ...) {
