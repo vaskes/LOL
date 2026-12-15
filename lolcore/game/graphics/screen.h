@@ -609,66 +609,88 @@ public:
 	bool loadMapArt(const std::string &manifestPath, std::string *error = nullptr);
 
 	/**
-	 * The width of the panel of the wide field (wave W42.54).
+	 * The frame of the wide field (wave W42.55).
 	 *
-	 * The field of the game of 1994 is 320 cells wide and the picture of it
-	 * is 4:3 (the pixel of the game is 1.2 times taller than wide).  The
-	 * field of the port is 320 + 108 = 428 cells wide, and 428 * 5 / 6 / 200
-	 * = 1.783: the field is 16:9.
+	 * The field of the game of 1994 is 320x200 cells: the picture of it is
+	 * 4:3, and the pixel of it is 1.2 times taller than wide.  The port shows
+	 * the field of the game in the frame of 16:9: the field of the game with
+	 * the stone band of 17 cells above and below it and the panel of the
+	 * atlas of 96 cells on the right of it -- 320 + 96 = 416 and 200 + 17 +
+	 * 17 = 234 cells, 416 / 234 = 16 / 9.  The field of the game is neither
+	 * scaled nor stretched: it is the field of 4:3 inside the frame of 16:9.
 	 */
-	static const int kPanelWidth = 108;
+	static const int kPanelWidth = 96;
+	static const int kPadY = 17;
+	static const int kFrameWidth = SCREEN_W + kPanelWidth;
+	static const int kFrameHeight = SCREEN_H + 2 * kPadY;
 
 	/**
-	 * The width of the field in the cells of the game.
+	 * The width of the frame of the field in the cells of the game.
 	 *
-	 * The wide field is the field of the game (320 cells) and the panel of
-	 * the atlas on the right of it (108 cells).  The run asks for the field
-	 * of 1994 with the setting "wide" off: the gates of the waves compare
-	 * the pictures of the old geometry.
+	 * The wide field is the frame of 416 cells: the field of the game (320
+	 * cells) and the panel of the atlas on the right of it (96 cells).  The
+	 * run asks for the field of 1994 with the setting "wide" off: the gates
+	 * of the waves compare the pictures of the old geometry.
 	 *
-	 * @return the number of the cells of a row of the field
+	 * @return the number of the cells of a row of the frame
 	 */
-	int fieldWidth() const { return _wideField ? SCREEN_W + kPanelWidth : SCREEN_W; }
+	int fieldWidth() const { return _wideField ? kFrameWidth : SCREEN_W; }
 
-	/** True when the field is the wide field (428 cells). */
+	/**
+	 * The height of the frame of the field in the cells of the game: the
+	 * field of the game and the stone band of 17 cells above and below it.
+	 */
+	int frameHeight() const { return _wideField ? _screenHeight + 2 * kPadY : _screenHeight; }
+
+	/**
+	 * The row of the frame that holds the row 0 of the field of the game:
+	 * the stone band above the field is 17 cells tall.
+	 */
+	int frameTop() const { return _wideField ? kPadY : 0; }
+
+	/** True when the field is the wide field (the frame of 416x234 cells). */
 	bool wideField() const { return _wideField; }
 
-	/**
-	 * True when the column of the field is the panel of the wide field: the
-	 * panel is the part of the field to the right of the 320 cells of the
-	 * game (wave W42.54), and it is not the screen of the game.
-	 */
-	bool isPanelColumn(int x) const { return _wideField && x >= SCREEN_W; }
+	/** The height of the field of the game in the cells of the game. */
+	int gameHeight() const { return _screenHeight; }
 
 	/**
-	 * The panel of the wide field: our own asset of the game (wave W42.54).
-	 *
-	 * While the party has no Magic Atlas the panel of the atlas holds no
-	 * map: the field draws the placeholder in its place.  The placeholder
-	 * is the rectangle of PLAYFLD.CPS with the stone plaque of the map
-	 * (the cells (0,0)-(111,127) of the field of 1994), fitted to the
-	 * aspect ratio and the size of the panel.  The pack of the panel holds
-	 * the two pictures of it: the scale of 1 (108x200) and the scale of 4
-	 * (432x800).
-	 *
-	 * @param manifestPath  the path of the manifest of the pack of the panel
-	 * @param error         the reason of the failure, when there is one
-	 * @return true when the panel was read
+	 * True when the cell of the frame is not a cell of the field of the game:
+	 * the panel of the atlas on the right of the field and the stone band
+	 * above and below it (wave W42.55).  The mouse of the game and the clicks
+	 * of the player stay in the field of the game.
 	 */
-	bool loadWidePanel(const std::string &manifestPath, std::string *error = nullptr);
+	bool isOutOfGame(int x, int y) const {
+		return _wideField && (x < 0 || x >= SCREEN_W || y < 0 || y >= _screenHeight);
+	}
+
+	/**
+	 * The frame of the wide field: our own asset of the game (wave W42.55).
+	 *
+	 * While the party has no Magic Atlas the panel of the atlas holds no map:
+	 * the frame draws the panel with the stone plaque of the map of
+	 * PLAYFLD.CPS in its place.  The pack of the frame holds the two pictures
+	 * of it: the scale of 1 (416x234 cells) and the scale of 4 (1664x936
+	 * cells).
+	 *
+	 * @param manifestPath  the path of the manifest of the pack of the frame
+	 * @param error         the reason of the failure, when there is one
+	 * @return true when the frame was read
+	 */
+	bool loadWideFrame(const std::string &manifestPath, std::string *error = nullptr);
 
 	/**
 	 * Turn the wide field on or off.
 	 *
-	 * The surface of the host is as wide as the field.  The run switches the
-	 * wide field off when the picture of the panel is not in the tree: the
+	 * The surface of the host is as big as the frame.  The run switches the
+	 * wide field off when the picture of the frame is not in the tree: the
 	 * game then runs in the field of 1994.
 	 */
 	void setWideField(bool on);
 
 	/**
 	 * The number of the bytes of a row of the frame of the true colour path:
-	 * the field at the scale of the content, four bytes per pixel.
+	 * the frame at the scale of the content, four bytes per pixel.
 	 */
 	int tcFramePitch() const { return fieldWidth() * _contentScale * 4; }
 
@@ -1083,32 +1105,34 @@ public:
 	void presentTrueColour();
 
 	/**
-	 * The panel of the wide field on the frame of the true colour path.
+	 * The frame of the wide field on the frame of the true colour path.
 	 *
-	 * The panel is drawn on the right of the 320 cells of the game.  At the
-	 * scale of 4 it is the picture of the factor 4 of the pack of the panel
-	 * (the colours of the upscale, the lamp and the fade are applied to them
-	 * numerically, the way they are applied to the art of the pack); at the
-	 * scale of 1 it is the indices of the panel in the palette of the screen
-	 * (the same indices that the 8 bit path copies to the host), so that the
-	 * two paths present the same picture.
+	 * The frame is the stone band above and below the field of the game and
+	 * the panel of the atlas on the right of it.  At the scale of 4 it is the
+	 * picture of the factor 4 of the pack of the frame (the colours of the
+	 * upscale, the lamp and the fade are applied to them numerically, the way
+	 * they are applied to the art of the pack); at the scale of 1 it is the
+	 * indices of the frame in the palette of the screen (the same indices
+	 * that the 8 bit path copies to the host), so that the two paths present
+	 * the same picture.  The cells of the field of the game hold the picture
+	 * of the game, and the frame is drawn around them.
 	 *
 	 * @param dst   the pixels of the surface of the host (RGBA)
 	 * @param pitch the number of the bytes of a row of the surface
 	 */
-	void composePanel(uint8 *dst, int pitch);
+	void composeFrame(uint8 *dst, int pitch);
 
 	/**
-	 * The indices of the panel in the palette of the screen (the scale of 1).
+	 * The indices of the frame in the palette of the screen (the scale of 1).
 	 *
-	 * The panel is the picture of the stone of PLAYFLD.CPS, and the picture
+	 * The frame is the picture of the stone of PLAYFLD.CPS, and the picture
 	 * holds the colours of it: the entry of the palette of the screen is the
 	 * entry of the colour, or the entry nearest to it.
 	 */
-	void updatePanelIndices();
+	void updateFrameIndices();
 
-	/** The panel of the wide field on the surface of the host of the 8 bit path. */
-	void blitPanelIndices();
+	/** The frame of the wide field on the surface of the host of the 8 bit path. */
+	void blitFrameIndices();
 
 	/**
 	 * The figure of the pack of the scene.
@@ -1762,17 +1786,18 @@ protected:
 	std::vector<std::string> _tcWriterNames;
 	std::vector<uint8> _tcSurface;
 
-	// The wide field (wave W42.54): the field of the game and the panel of
-	// the atlas on the right of it.  The panel is our own asset of the game:
-	// the pack of the panel holds the picture of the placeholder at the scale
-	// of 1 and at the scale of 4, and the panel of the 8 bit path holds the
+	// The wide field (wave W42.55): the field of the game in the frame of
+	// 416x234 cells -- the stone band above and below the field and the
+	// panel of the atlas on the right of it.  The frame is our own asset of
+	// the game: the pack of the frame holds the picture of it at the scale
+	// of 1 and at the scale of 4, and the frame of the 8 bit path holds the
 	// indices of it in the palette of the screen.
 	bool _wideField;
-	lol::Pack _widePanel;
-	lol::PngImage _panelImage;
-	std::vector<uint8> _panelIndex;
-	bool _panelIndexReady;
-	bool _panelDirty;
+	lol::Pack _wideFrame;
+	lol::PngImage _frameImage;
+	std::vector<uint8> _frameIndex;
+	bool _frameIndexReady;
+	bool _frameDirty;
 
 	// The cache of the pictures of the pack (the wave W42.40): the
 	// pictures of the factor 4 are read from the disk of the pack and

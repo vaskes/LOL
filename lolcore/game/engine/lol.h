@@ -395,17 +395,19 @@ public:
 	bool showPackFrame(std::string *error = nullptr);
 
 	/**
-	 * The panel of the wide field: our own asset of the game (the wave
-	 * W42.54).  The panel is the picture of the atlas on the right of the
-	 * field of the game (108 cells); while the party has no Magic Atlas it
-	 * is the placeholder of the panel.  The pack of the panel is read out
-	 * of game/graphics/wide of the tree, and the field of the run is the
-	 * field of 1994 when the picture of the panel is not there.
+	 * The frame of the wide field: our own asset of the game (the wave
+	 * W42.55).  The frame is the field of the game in the frame of 416x234
+	 * cells: the stone band above and below the field of the game and the
+	 * panel of the atlas on the right of it (96 cells); while the party has
+	 * no Magic Atlas the panel is the placeholder of the panel.  The pack of
+	 * the frame is read out of game/graphics/wide of the tree, and the field
+	 * of the run is the field of 1994 when the picture of the frame is not
+	 * there.
 	 *
-	 * @param error  the reason why the panel is not on, when it is not
-	 * @return true when the panel of the wide field is in the field
+	 * @param error  the reason why the frame is not on, when it is not
+	 * @return true when the frame of the wide field is in the frame
 	 */
-	bool showWidePanel(std::string *error = nullptr);
+	bool showWideFrame(std::string *error = nullptr);
 
 private:
 	Screen_LoL *_screen;

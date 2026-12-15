@@ -184,12 +184,20 @@ lol::Point KyraEngine_v1::getMousePos() {
 		mouse.y >>= 1;
 	}
 
-	// The wide field (wave W42.54): the panel on the right of the field of
-	// the game is not the screen of the game.  The mouse of the game stays
-	// at the right edge of the field of the game while the mouse of the
-	// player is on the panel.
-	if (screen()->isPanelColumn(mouse.x))
-		mouse.x = Screen::SCREEN_W - 1;
+	// The wide field (wave W42.55): the panel of the atlas on the right of
+	// the field of the game and the stone band above and below it are not
+	// the screen of the game.  The mouse of the game stays at the edge of
+	// the field of the game while the mouse of the player is on the frame.
+	if (screen()->isOutOfGame(mouse.x, mouse.y)) {
+		if (mouse.x < 0)
+			mouse.x = 0;
+		else if (mouse.x >= Screen::SCREEN_W)
+			mouse.x = Screen::SCREEN_W - 1;
+		if (mouse.y < 0)
+			mouse.y = 0;
+		else if (mouse.y >= screen()->gameHeight())
+			mouse.y = screen()->gameHeight() - 1;
+	}
 
 	return mouse;
 }
@@ -442,10 +450,10 @@ void KyraEngine_v1::updateInput() {
 		case lol::kEventMouseDown:
 		case lol::kEventRightMouseDown:
 		case lol::kEventMiddleMouseDown:
-			// The wide field (wave W42.54): the panel on the right of the
-			// field of the game is not the screen of the game, and the
-			// click on it does not reach the game.
-			if (screen()->isPanelColumn(event.mouse.x))
+			// The wide field (wave W42.55): the frame of the field (the
+			// panel of the atlas and the stone band) is not the screen of
+			// the game, and the click on it does not reach the game.
+			if (screen()->isOutOfGame(event.mouse.x, event.mouse.y))
 				break;
 			_eventList.push_back(Event(event, true));
 			break;
@@ -458,9 +466,9 @@ void KyraEngine_v1::updateInput() {
 		case lol::kEventMouseUp:
 		case lol::kEventRightMouseUp:
 		case lol::kEventMiddleMouseUp:
-			// The wide field (wave W42.54): the release of the button on
-			// the panel of the atlas does not reach the game either.
-			if (screen()->isPanelColumn(event.mouse.x))
+			// The wide field (wave W42.55): the release of the button on
+			// the frame does not reach the game either.
+			if (screen()->isOutOfGame(event.mouse.x, event.mouse.y))
 				break;
 			_eventList.push_back(event);
 			break;

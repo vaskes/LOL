@@ -60,6 +60,9 @@ struct X11Window::State {
 	 *  takes: 1 (the game of 1994) or 4 (the scale of the content of 4). */
 	int cellScale = 1;
 
+	/** The row of the frame that holds the row 0 of the field of the game. */
+	int gameOriginY = 0;
+
 	/** The size of the window on the screen. */
 	int windowWidth = 0;
 	int windowHeight = 0;
@@ -457,6 +460,7 @@ void X11Window::present(const Surface &screen, const Palette &palette) {
 	// coordinates of the cells of the game, and not the coordinates of the
 	// pixels of the frame.
 	st->cellScale = screen.cellScale > 0 ? screen.cellScale : 1;
+	st->gameOriginY = screen.gameOriginY;
 
 	// The scale of the frame is known now, so the cursor can be made at the
 	// size it has on the screen.
@@ -737,6 +741,9 @@ void X11Window::pump(LinuxHost &host) {
 			// asks, and the cell is a block of the frame.
 			evt.mouse.x = (int)((int64_t)xevent.xbutton.x * st->gameWidth / st->windowWidth) / st->cellScale;
 			evt.mouse.y = (int)((int64_t)xevent.xbutton.y * st->gameHeight / st->windowHeight) / st->cellScale;
+			// The wide field (wave W42.55): the field of the game starts
+			// at the row gameOriginY of the frame.
+			evt.mouse.y -= st->gameOriginY;
 			host.warpMouse(evt.mouse.x, evt.mouse.y);
 			host.pushEvent(evt);
 		} break;
@@ -749,6 +756,9 @@ void X11Window::pump(LinuxHost &host) {
 			// asks, and the cell is a block of the frame.
 			evt.mouse.x = (int)((int64_t)xevent.xmotion.x * st->gameWidth / st->windowWidth) / st->cellScale;
 			evt.mouse.y = (int)((int64_t)xevent.xmotion.y * st->gameHeight / st->windowHeight) / st->cellScale;
+			// The wide field (wave W42.55): the field of the game starts
+			// at the row gameOriginY of the frame.
+			evt.mouse.y -= st->gameOriginY;
 			host.warpMouse(evt.mouse.x, evt.mouse.y);
 			host.pushEvent(evt);
 		} break;

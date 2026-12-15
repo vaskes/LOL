@@ -574,6 +574,13 @@ struct Surface {
 	 * of the game (the cells), and not the coordinates of the frame.
 	 */
 	int cellScale = 1;
+	/**
+	 * The row of the frame that holds the row 0 of the field of the game: the
+	 * frame of the wide field has the stone band above the field (wave
+	 * W42.55).  The host needs it to give the mouse of the player the
+	 * coordinates of the field of the game.
+	 */
+	int gameOriginY = 0;
 	PixelFormat format = PixelFormat::createFormatCLUT8();
 	std::vector<uint8_t> pixels; // width*height*bytesPerPixel
 

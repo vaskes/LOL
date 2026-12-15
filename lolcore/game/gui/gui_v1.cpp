@@ -389,9 +389,10 @@ void GUI_v1::checkTextfieldInput() {
 
 		case lol::kEventMouseDown:
 		case lol::kEventMouseUp: {
-			// The wide field (wave W42.54): the click on the panel of the
-			// atlas does not reach the screen of the game.
-			if (_screen->isPanelColumn(event.mouse.x))
+			// The wide field (wave W42.55): the click on the frame of the
+			// field (the panel of the atlas and the stone band) does not
+			// reach the screen of the game.
+			if (_screen->isOutOfGame(event.mouse.x, event.mouse.y))
 				break;
 			lol::Point pos = _vm->getMousePos();
 			_vm->_mouseX = pos.x;

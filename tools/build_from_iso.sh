@@ -233,19 +233,21 @@ python3 tools/graphics/wsa_backgrounds.py --asm docs/port/census/asm \
     --summary docs/port/census/scenes/backgrounds.json || fail "the table of the scenes failed"
 echo "the table of the scenes: $(grep -c '' docs/port/census/scenes/backgrounds.tsv) rows"
 
-# The panel of the wide field (wave W42.54): our own asset of the game.
-# The field of the port is 428x200 cells (16:9): the field of the game of
-# 1994 and the panel of the atlas on the right of it.  While the party has
-# no Magic Atlas the panel is the placeholder: the stone plaque of
-# PLAYFLD.CPS fitted to the panel.  The picture of the factor 4 of the
-# panel is made of the pictures of the factor 4 of PLAYFLD.CPS (the
-# upscale of the pack), so the panel waits for them.
-step "11b. the panel of the wide field"
+# The frame of the wide field (wave W42.55): our own asset of the game.
+# The field of the port is the frame of 416x234 cells (16:9): the field of
+# the game of 1994, the stone band of 17 cells above and below it and the
+# panel of the atlas of 96 cells on the right of it.  While the party has no
+# Magic Atlas the panel is the placeholder: the stone plaque of PLAYFLD.CPS
+# and the stone around it (the strip game/graphics/wide/minimap.png of the
+# tree).  The picture of the factor 4 of the frame is made of the pictures
+# of the factor 4 of PLAYFLD.CPS (the upscale of the pack), so the frame
+# waits for them.
+step "11b. the frame of the wide field"
 if [ -f game/graphics/png_x4/CPS/PLAYFLD.CPS/frame_000.png ]; then
-    python3 tools/graphics/build_wide_panel.py --root="$ROOT" \
-        || fail "the panel of the wide field failed"
+    python3 tools/graphics/build_wide_frame.py --root="$ROOT" \
+        || fail "the frame of the wide field failed"
 else
-    echo "the panel of the wide field needs the pictures of the factor 4 (game/graphics/png_x4): skipped"
+    echo "the frame of the wide field needs the pictures of the factor 4 (game/graphics/png_x4): skipped"
 fi
 
 step "12. the manifest of the assets"

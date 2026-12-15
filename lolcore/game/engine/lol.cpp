@@ -622,12 +622,13 @@ bool LoLEngine::showPackFrame(std::string *error) {
 	return true;
 }
 
-bool LoLEngine::showWidePanel(std::string *error) {
-	// The panel of the wide field (wave W42.54): the field of the port is
-	// 428x200 cells, the field of the game (320 cells) and the panel of the
-	// atlas on the right of it (108 cells).  The picture of the panel is our
-	// own asset of the game: it is read out of game/graphics/wide of the
-	// tree like the art of the maps is read out of game/graphics/maps_x4.
+bool LoLEngine::showWideFrame(std::string *error) {
+	// The frame of the wide field (wave W42.55): the field of the port is
+	// the frame of 416x234 cells (16:9): the field of the game (320x200), the
+	// stone band of 17 cells above and below it and the panel of the atlas
+	// of 96 cells on the right of it.  The picture of the frame is our own
+	// asset of the game: it is read out of game/graphics/wide of the tree
+	// like the art of the maps is read out of game/graphics/maps_x4.
 	if (!screen()->wideField()) {
 		if (error)
 			*error = "the run asked for the field of 1994 (--no-wide)";
@@ -636,11 +637,11 @@ bool LoLEngine::showWidePanel(std::string *error) {
 
 	const std::string path = std::string(lol::Settings::getPath("path").str()) +
 	                         "/game/graphics/wide/manifest.tsv";
-	std::string panelError;
-	if (!screen()->loadWidePanel(path, &panelError)) {
+	std::string frameError;
+	if (!screen()->loadWideFrame(path, &frameError)) {
 		if (error)
-			*error = panelError;
-		// The picture of the panel is not in the tree: the field of the run
+			*error = frameError;
+		// The picture of the frame is not in the tree: the field of the run
 		// is the field of 1994.
 		screen()->setWideField(false);
 		return false;
@@ -671,16 +672,17 @@ lol::Error LoLEngine::init() {
 			error("the pack of the PNGs could not be shown: %s", packError.c_str());
 	}
 
-	// The panel of the wide field (wave W42.54): the field of the port is
-	// 428x200 cells (16:9), the field of the game and the panel on the right
-	// of it.  Without the picture of the panel the field is the field of
-	// 1994 of 320x200 cells.
+	// The frame of the wide field (wave W42.55): the field of the port is the
+	// frame of 416x234 cells (16:9): the field of the game, the stone band
+	// above and below it and the panel of the atlas on the right of it.
+	// Without the picture of the frame the field is the field of 1994 of
+	// 320x200 cells.
 	{
-		std::string panelError;
-		if (showWidePanel(&panelError))
-			fprintf(stderr, "WIDE: the panel of the wide field is read\n");
+		std::string frameError;
+		if (showWideFrame(&frameError))
+			fprintf(stderr, "WIDE: the frame of the wide field is read\n");
 		else
-			fprintf(stderr, "WIDE: the field is the field of 1994 (%s)\n", panelError.c_str());
+			fprintf(stderr, "WIDE: the field is the field of 1994 (%s)\n", frameError.c_str());
 	}
 
 	// The data of the port for the graphics: the tables of the shapes and
@@ -1636,10 +1638,11 @@ void LoLEngine::registerDefaultSettings() {
 	// (the pictures of the pack of the factor 4).  It is a setting of the
 	// run: the game does not change it while it runs.
 	lol::Settings::registerDefault("content-scale", 1);
-	// The wide field (wave W42.54): the field of the port is 428x200 cells
-	// (the game and the panel of the atlas on the right of it, 16:9).  The
-	// setting off gives the field of 1994 (320x200): the gates of the waves
-	// compare the pictures of it.
+	// The wide field (wave W42.55): the field of the port is the frame of
+	// 416x234 cells (the field of the game, the stone band above and below it
+	// and the panel of the atlas on the right of it, 16:9).  The setting off
+	// gives the field of 1994 (320x200): the gates of the waves compare the
+	// pictures of it.
 	lol::Settings::registerDefault("wide", true);
 }
 

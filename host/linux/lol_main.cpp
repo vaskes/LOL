@@ -164,9 +164,9 @@ int main(int argc, char *argv[]) {
 	// compare the two paths need the graphics of 1994).
 	if (noPack)
 		host.setRuntimeSetting("pack", "off");
-	// The field of the game: the wide field (428x200, 16:9) is the field of
-	// the port.  The run can ask for the field of 1994 (the gates of the
-	// waves compare the pictures of the old geometry).
+	// The field of the game: the wide field (the frame of 416x234 cells,
+	// 16:9) is the field of the port.  The run can ask for the field of 1994
+	// (the gates of the waves compare the pictures of the old geometry).
 	if (noWide)
 		host.setRuntimeSetting("wide", "off");
 	if (!savesDir.empty())
