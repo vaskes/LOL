@@ -556,6 +556,16 @@ void KyraRpgEngine::dumpMapPrimitive(const std::string &folder, const std::strin
 	const int height = tilesY * 8;
 	std::vector<uint8> cells((size_t)width * height, 0);
 	std::vector<uint8> transparent((size_t)tilesX * tilesY, 0);
+	// The mask of the cells that hold no block of a wall: the game lays
+	// the ground of the location over them, so the picture of the factor
+	// of 4 has to be transparent over them.  The cell of a block of a
+	// wall whose colour is the index of 0 is a black cell and not a hole:
+	// the two are not the same thing, and the picture of 1994 tells them
+	// apart (the report of the operator of the 15th of December: the
+	// elements of the floor and of the ceiling near the door and in the
+	// corners of the walls were not drawn, and the wall was not drawn
+	// after the third step).
+	std::vector<uint8> empty((size_t)width * height, 0);
 
 	for (int row = 0; row < tilesY; row++) {
 		for (int col = 0; col < tilesX; col++) {
@@ -564,8 +574,12 @@ void KyraRpgEngine::dumpMapPrimitive(const std::string &folder, const std::strin
 				? _vmpPtr[row * 22 + col]
 				: _vmpPtr[(mapIndex - 1) * 431 + 330 + offset + at];
 			const uint16 block = entry & 0x3FFF;
-			if (!block)
+			if (!block) {
+				for (int line = 0; line < 8; line++)
+					for (int pixel = 0; pixel < 8; pixel++)
+						empty[(size_t)(row * 8 + line) * width + col * 8 + pixel] = 1;
 				continue;
+			}
 
 			// The tile of a panel of the wall is laid over the ground
 			// of the location, and it is transparent where its index is
@@ -594,12 +608,13 @@ void KyraRpgEngine::dumpMapPrimitive(const std::string &folder, const std::strin
 	if (!handle)
 		return;
 
-	const char magic[8] = {'M', 'A', 'P', 'P', 'R', 'I', 'M', '1'};
+	const char magic[8] = {'M', 'A', 'P', 'P', 'R', 'I', 'M', '2'};
 	fwrite(magic, 1, 8, handle);
 	const uint16 header[4] = {(uint16)width, (uint16)height, (uint16)tilesX, (uint16)tilesY};
 	fwrite(header, 1, sizeof(header), handle);
 	fwrite(_vcnPalette, 1, 384, handle);
 	fwrite(transparent.data(), 1, transparent.size(), handle);
+	fwrite(empty.data(), 1, empty.size(), handle);
 	fwrite(cells.data(), 1, cells.size(), handle);
 	fclose(handle);
 }

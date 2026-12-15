@@ -48,7 +48,7 @@ import struct
 import subprocess
 import sys
 
-MAGIC = b"MAPPRIM1"
+MAGIC = b"MAPPRIM2"
 PALETTE = 128
 
 HEADER = ["pak", "member", "frame", "png", "width", "height", "sha256_png",
@@ -68,26 +68,33 @@ def read_dump(path):
     at += PALETTE * 3
     transparent = data[at:at + tiles_x * tiles_y]
     at += tiles_x * tiles_y
+    empty = data[at:at + width * height]
+    at += width * height
     cells = data[at:at + width * height]
     if len(cells) != width * height:
         return None
-    return width, height, tiles_x, tiles_y, palette, transparent, cells
+    return width, height, tiles_x, tiles_y, palette, transparent, empty, cells
 
 
 def write_picture(dump, path):
     """The picture of the factor of 1 of the primitive."""
     from PIL import Image
 
-    width, height, tiles_x, tiles_y, palette, transparent, cells = dump
+    width, height, tiles_x, tiles_y, palette, transparent, empty, cells = dump
 
     pixels = bytearray()
     for row in range(height):
         for col in range(width):
             index = cells[row * width + col]
             # The tile that is laid over the ground of the location is
-            # transparent where its index is the index of 0.
+            # transparent where its index is the index of 0, and the
+            # tile that holds no block of a wall is transparent as a
+            # whole: the game lays the ground of the location over it.
+            # The cell of a block of a wall whose colour is the index
+            # of 0 is a black cell and not a hole.
             tile = (row // 8) * tiles_x + (col // 8)
-            alpha = 0 if (transparent[tile] and index == 0) else 255
+            alpha = 0 if (empty[row * width + col] or
+                          (transparent[tile] and index == 0)) else 255
             for channel in range(3):
                 value = palette[index * 3 + channel]
                 # The palette of the file of 1994 is a palette of 6 bits,
