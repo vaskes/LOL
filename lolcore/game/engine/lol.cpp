@@ -158,9 +158,11 @@ LoLEngine::LoLEngine(lol::Host *host, const GameFlags &flags) : KyraRpgEngine(ho
 	_lastCharInventory = -1;
 	_emcLastItem = -1;
 
-	// the panel of the atlas (wave W42.56)
+	// the panel of the atlas and the panel of the backpack (waves W42.56,
+	// W42.57)
 	_panelHash = 0;
 	_panelHashValid = false;
+	_backpackOpen = false;
 
 	_itemIconShapes = _itemShapes = _gameShapes = _thrownShapes = _effectShapes = _fireballShapes = _healShapes = _healiShapes = 0;
 	_levelShpList = _levelDatList = 0;
@@ -1182,6 +1184,7 @@ void LoLEngine::preInit() {
 }
 
 void LoLEngine::loadItemIconShapes() {
+	_panelPictureIcons.clear();
 	if (_itemIconShapes) {
 		for (int i = 0; i < _numItemIconShapes; i++)
 			delete[]  _itemIconShapes[i];
@@ -5539,19 +5542,32 @@ void LoLEngine::printMapExitButtonText() {
 }
 
 // ---------------------------------------------------------------------------
-// The panel of the atlas (wave W42.56)
+// The panel of the atlas and the panel of the backpack (waves W42.56, W42.57)
 // ---------------------------------------------------------------------------
 //
 // The operator of the 15th of December: the panel of the frame is the panel
-// of the atlas.  The window of the plaque (the cells (22,42)-(74,85) of the
-// panel, 53x44 cells) is the live map of the level of the party, the stone
-// below the plaque (the rows 106..175 of the panel) is the legend of the
-// map, and the bottom of the panel (the cells (36,176)-(59,190)) is the
-// button of the inventory.  The panel is the picture of the live layer of
-// the screen (Screen::setPanelOverlay()): RGBA at the scale of the content,
-// the alpha 0 leaves the stone of the frame.  While the party has no Magic
-// Atlas the panel has no map and no legend: the panel of the frame shows
-// the stone plaque, and the only part of the layer is the button.
+// of the atlas and of the backpack.  The window of the plaque (the cells
+// (13,33)-(83,94) of the panel, 71x62 cells, the outer square of the plaque
+// inside the outer frame of it) is the live map of the level of the party;
+// the stone below the plaque (the rows 106..175 of the panel) is the legend
+// of the map.  The panel is the picture of the live layer of the screen
+// (Screen::setFrameOverlay()): RGBA at the scale of the content, the alpha 0
+// leaves the frame under it.  While the party has no Magic Atlas the window
+// of the plaque shows the stone of the frame and the legend is not there.
+//
+// The panel of the backpack (wave W42.57): the button of the panel (the
+// frame 17 of GAMESHP.SHP, 24x15 cells; the frame 18 while the panel is
+// unfolded) is at the cells (58,182)-(81,196) of the field, left of the
+// scroll arrow of the bar of the inventory (the cells (85,179)-(105,199)).
+// The click of the button unfolds the rows of the backpack above the bar
+// (three rows of thirteen slots of 21 cells from the column 106 of the
+// field, the way the donor unfolds its panel): the slots 9..47 of the
+// inventory are on the rows 1..3 and the bar of the inventory (the slots
+// 0..8) is below them.  The whole backpack of 48 slots is on the screen and
+// the scroll of the bar is not needed.  The unfolded panel is the rows
+// 114..178, columns 85..400 of the frame: it reaches over the stone below
+// the plaque of the panel, the way the donor reaches into the sidebar, and
+// the legend of the map is hid under it while the backpack is unfolded.
 //
 // The map is the map of the original game: the blocks the party has seen
 // (the flags of the block), the walls and the marks of the shapes of
@@ -5563,9 +5579,38 @@ void LoLEngine::printMapExitButtonText() {
 // the game (getLangString()).  The text is drawn by the font of the game
 // (Screen::drawPanelText()), the strings and the font are not changed.
 //
-// The map of the window shows the map of the level from the top when the
-// map is no wider than the window (7x7 blocks) and the part of it around
+// The window of the map shows the map of the level from the top when the
+// map is no wider than the window (9x9 blocks) and the part of it around
 // the party when the map is wider.
+
+namespace {
+
+// The geometry of the panel of the backpack of the field (wave W42.57), in
+// the cells of the field (0..319, 0..199).
+const int kInvPanelBtnX = 58;
+const int kInvPanelBtnY = 182;
+const int kInvPanelBtnW = 24;
+const int kInvPanelBtnH = 15;
+const int kInvPanelBarX = 106;
+const int kInvPanelBarY = 179;
+const int kInvPanelSlotStep = 21;
+const int kInvPanelSlotSize = 22;
+const int kInvPanelInvSize = 48;
+const int kInvPanelBarSlots = 9;
+const int kInvPanelRows = 3;
+const int kInvPanelCols = 13;
+const int kInvPanelX = 85;
+const int kInvPanelTop = kInvPanelBarY - kInvPanelRows * kInvPanelSlotStep - 2;
+const int kInvPanelRight = kInvPanelBarX + kInvPanelCols * kInvPanelSlotStep + 22;
+const int kInvPanelBarRight = 317;
+
+// The colours of the panel of the backpack of the field: the fill of the
+// message box of PLAYFLD.CPS and the dark line that frames the bar of the
+// inventory of PLAYFLD.CPS.
+const uint8 kInvPanelBg[3] = { 64, 44, 36 };
+const uint8 kInvPanelFrame[3] = { 52, 32, 28 };
+
+} // End of anonymous namespace
 
 const PanelPicture *LoLEngine::panelPicture(const char *member, int frame) {
 	if (!member || frame < 0)
@@ -5580,8 +5625,12 @@ const PanelPicture *LoLEngine::panelPicture(const char *member, int frame) {
 	PanelPicture *slot = nullptr;
 	if (name == "AUTOBUT.SHP" && frame < 128)
 		slot = &_panelPicturesAuto[frame];
+	else if (name == "GAMESHP.SHP" && frame == 4)
+		slot = &_panelPictureSlot;
 	else if (name == "GAMESHP.SHP" && frame == 17)
-		slot = &_panelPictureButton;
+		slot = &_panelPictureButton[0];
+	else if (name == "GAMESHP.SHP" && frame == 18)
+		slot = &_panelPictureButton[1];
 	else
 		return nullptr;
 
@@ -5600,6 +5649,33 @@ const PanelPicture *LoLEngine::panelPicture(const char *member, int frame) {
 	if (slot->width <= 0 || slot->height <= 0)
 		return nullptr;
 	return slot;
+}
+
+// The picture of an icon of an item (ITEMICN.SHP): the figure the inventory
+// of the hero holds, at the scale of the content, kept for the figures the
+// backpack has shown once.  The figures of the items are made again when
+// the shapes of the items are loaded, and the cache is dropped with them
+// (loadItemIconShapes()).
+const PanelPicture *LoLEngine::panelIconPicture(const uint8 *shapeData) {
+	if (!shapeData)
+		return nullptr;
+
+	std::map<const uint8 *, PanelPicture>::iterator it = _panelPictureIcons.find(shapeData);
+	if (it == _panelPictureIcons.end()) {
+		PanelPicture pic;
+		pic.loaded = true;
+		int w = 0, h = 0;
+		if (_screen->packShapePicture(shapeData, pic.rgba, w, h) && w > 0 && h > 0) {
+			pic.width = w;
+			pic.height = h;
+		} else {
+			pic.rgba.clear();
+		}
+		it = _panelPictureIcons.insert(std::make_pair(shapeData, pic)).first;
+	}
+	if (it->second.width <= 0 || it->second.height <= 0)
+		return nullptr;
+	return &it->second;
 }
 
 void LoLEngine::panelFill(std::vector<uint8> &canvas, int cw, int ch, int scale,
@@ -5631,7 +5707,8 @@ void LoLEngine::panelFill(std::vector<uint8> &canvas, int cw, int ch, int scale,
 
 void LoLEngine::panelBlit(std::vector<uint8> &canvas, int cw, int ch, int scale,
                           const uint8 *rgba, int w, int h, int cellX, int cellY,
-                          int clipX0, int clipY0, int clipX1, int clipY1) const {
+                          int clipX0, int clipY0, int clipX1, int clipY1,
+                          bool mirror) const {
 	if (!rgba || w <= 0 || h <= 0)
 		return;
 	const int dx0 = cellX * scale;
@@ -5641,7 +5718,8 @@ void LoLEngine::panelBlit(std::vector<uint8> &canvas, int cw, int ch, int scale,
 		if (py < clipY0 || py >= clipY1 || py < 0 || py >= ch)
 			continue;
 		for (int x = 0; x < w; x++) {
-			const uint8 *s = &rgba[((size_t)y * w + x) * 4];
+			const int sx = mirror ? (w - 1 - x) : x;
+			const uint8 *s = &rgba[((size_t)y * w + sx) * 4];
 			if (s[3] < 128)
 				continue;
 			const int px = dx0 + x;
@@ -5695,48 +5773,56 @@ void LoLEngine::updatePanelOverlay() {
 
 	// The state the picture of the panel depends on: the Magic Atlas, the
 	// level, the block and the direction of the party and the blocks the
-	// party has seen on the level (the flags and the walls of the blocks).
+	// party has seen on the level (the flags and the walls of the blocks),
+	// the state of the panel of the backpack and the inventory.
 	const bool atlas = (_flagsTable[31] & 0x10) != 0;
+	const bool visible = backpackPanelVisible();
+	const bool backpack = _backpackOpen && visible;
 	uint32 hash = 0x811C9DC5;
 	hash = (hash ^ (atlas ? 1u : 0u)) * 0x01000193;
+	hash = (hash ^ (visible ? 2u : 0u)) * 0x01000193;
+	hash = (hash ^ (backpack ? 4u : 0u)) * 0x01000193;
 	hash = (hash ^ (uint32)_currentLevel) * 0x01000193;
 	hash = (hash ^ (uint32)_currentBlock) * 0x01000193;
 	hash = (hash ^ (uint32)_currentDirection) * 0x01000193;
+	hash = (hash ^ (uint32)_inventoryCurItem) * 0x01000193;
+	for (int i = 0; i < kInvPanelInvSize; i++)
+		hash = (hash ^ (uint32)_inventory[i]) * 0x01000193;
 	for (int i = 0; i < 1024; i++) {
 		const LevelBlockProperty &b = _levelBlockProperties[i];
 		uint32 v = ((uint32)b.flags << 16) | ((uint32)b.walls[0] << 8) | (uint32)b.walls[1];
 		v ^= ((uint32)b.walls[2] << 16) | ((uint32)b.walls[3] << 8);
 		hash = (hash ^ v) * 0x01000193;
 	}
-	if (_panelHashValid && hash == _panelHash && _screen->panelOverlayReady())
+	if (_panelHashValid && hash == _panelHash && _screen->frameOverlayReady())
 		return;
 	_panelHash = hash;
 	_panelHashValid = true;
 
 	const int scale = _screen->contentScale();
-	const int cw = Screen::kPanelWidth * scale;
+	const int cw = Screen::kFrameWidth * scale;
 	const int ch = _screen->gameHeight() * scale;
 	std::vector<uint8> canvas((size_t)cw * ch * 4, 0);
 	bool any = false;
 
-	// The geometry of the panel, in the cells of the panel (the columns
-	// 320..415 and the rows 17..216 of the frame).
-	const int kAtlasX = 22, kAtlasY = 42, kAtlasW = 53, kAtlasH = 44;
-	const int kLegendX = 8, kLegendTextX = 24, kLegendTextOnlyX = 6;
+	// The atlas of the panel, in the cells of the frame: the window of the
+	// outer square of the plaque (71x62 cells) and the legend below it.
+	const int kAtlasX = Screen::SCREEN_W + 13, kAtlasY = 33, kAtlasW = 71, kAtlasH = 62;
+	const int kLegendX = Screen::SCREEN_W + 8, kLegendTextX = Screen::SCREEN_W + 24;
+	const int kLegendTextOnlyX = Screen::SCREEN_W + 6;
 	const int kLegendY = 106, kLegendStep = 8, kLegendMax = 8;
-	const int kButtonX = 36, kButtonY = 176;
 	const uint8 kPaper[3] = { 207, 165, 76 };
 	const uint8 kFloor[3] = { 174, 121, 60 };
 	const uint8 kInk[3] = { 222, 182, 97 };
 
-	// The button of the inventory: the frame 17 of GAMESHP.SHP, 24x15 cells
-	// (the picture of the scale of the content: 24x15 at the scale of 1 and
+	// The button of the panel of the backpack: the frames 17 (folded) and
+	// 18 (unfolded) of GAMESHP.SHP, 24x15 cells (24x15 at the scale of 1 and
 	// 96x60 at the scale of 4).
-	{
-		const PanelPicture *pic = panelPicture("GAMESHP.SHP", 17);
+	if (visible) {
+		const PanelPicture *pic = panelPicture("GAMESHP.SHP", _backpackOpen ? 18 : 17);
 		if (pic) {
 			panelBlit(canvas, cw, ch, scale, pic->rgba.data(), pic->width, pic->height,
-			          kButtonX, kButtonY, 0, 0, cw, ch);
+			          kInvPanelBtnX, kInvPanelBtnY, 0, 0, cw, ch);
 			any = true;
 		}
 	}
@@ -5791,8 +5877,8 @@ void LoLEngine::updatePanelOverlay() {
 			}
 		}
 
-		// The window of 53x44 cells holds 7x7 blocks of 7x6 cells.
-		const int visCols = 7, visRows = 7;
+		// The window of 71x62 cells holds 9x9 blocks of 7x6 cells.
+		const int visCols = 9, visRows = 9;
 		const int marginX = (kAtlasW - visCols * 7) / 2;
 		const int marginY = (kAtlasH - visRows * 6) / 2;
 		int startCol = col0, startRow = row0;
@@ -5988,53 +6074,189 @@ void LoLEngine::updatePanelOverlay() {
 		}
 
 		// --- the legend below the window of the plaque ---
-		for (size_t i = 0; i < entries.size() && (int)i < kLegendMax; i++) {
-			const int rowY = kLegendY + (int)i * kLegendStep;
-			if (entries[i].frame >= 0) {
-				const PanelPicture *pic = panelPicture("AUTOBUT.SHP", entries[i].frame);
-				if (pic)
-					panelBlit(canvas, cw, ch, scale, pic->rgba.data(), pic->width, pic->height,
-					          kLegendX, rowY - 4 + entries[i].y, 0, 0, cw, ch);
+		// While the backpack is unfolded the legend is hid under its panel.
+		if (!backpack) {
+			for (size_t i = 0; i < entries.size() && (int)i < kLegendMax; i++) {
+				const int rowY = kLegendY + (int)i * kLegendStep;
+				if (entries[i].frame >= 0) {
+					const PanelPicture *pic = panelPicture("AUTOBUT.SHP", entries[i].frame);
+					if (pic)
+						panelBlit(canvas, cw, ch, scale, pic->rgba.data(), pic->width, pic->height,
+						          kLegendX, rowY - 4 + entries[i].y, 0, 0, cw, ch);
+				}
+				const char *str = getLangString(entries[i].stringId);
+				if (str && *str) {
+					const int tx = entries[i].frame >= 0 ? kLegendTextX : kLegendTextOnlyX;
+					_screen->drawPanelText(str, Screen::FID_6_FNT, canvas, cw, ch, scale,
+					                       tx * scale, rowY * scale, kInk[0], kInk[1], kInk[2]);
+				}
 			}
-			const char *str = getLangString(entries[i].stringId);
-			if (str && *str) {
-				const int tx = entries[i].frame >= 0 ? kLegendTextX : kLegendTextOnlyX;
-				_screen->drawPanelText(str, Screen::FID_6_FNT, canvas, cw, ch, scale,
-				                       tx * scale, rowY * scale, kInk[0], kInk[1], kInk[2]);
+		}
+	}
+
+	// --- the panel of the backpack above the bar of the inventory ---
+	if (backpack) {
+		panelFill(canvas, cw, ch, scale, kInvPanelX, kInvPanelTop,
+		          kInvPanelRight - kInvPanelX, kInvPanelBarY - kInvPanelTop,
+		          kInvPanelBg[0], kInvPanelBg[1], kInvPanelBg[2], 0, 0, cw, ch);
+		panelFill(canvas, cw, ch, scale, kInvPanelX, kInvPanelTop,
+		          kInvPanelRight - kInvPanelX, 1,
+		          kInvPanelFrame[0], kInvPanelFrame[1], kInvPanelFrame[2], 0, 0, cw, ch);
+		panelFill(canvas, cw, ch, scale, kInvPanelX, kInvPanelTop,
+		          1, kInvPanelBarY - kInvPanelTop,
+		          kInvPanelFrame[0], kInvPanelFrame[1], kInvPanelFrame[2], 0, 0, cw, ch);
+		panelFill(canvas, cw, ch, scale, kInvPanelRight - 1, kInvPanelTop,
+		          1, kInvPanelBarY - kInvPanelTop,
+		          kInvPanelFrame[0], kInvPanelFrame[1], kInvPanelFrame[2], 0, 0, cw, ch);
+		// the bottom line where the bar of the inventory is not there
+		panelFill(canvas, cw, ch, scale, kInvPanelBarRight, kInvPanelBarY,
+		          kInvPanelRight - kInvPanelBarRight, 1,
+		          kInvPanelFrame[0], kInvPanelFrame[1], kInvPanelFrame[2], 0, 0, cw, ch);
+		any = true;
+
+		// The rows of the slots: the upper row first, so that the rows
+		// overlap each other by one cell the way the slots of the bar do.
+		const PanelPicture *tile = panelPicture("GAMESHP.SHP", 4);
+		for (int r = kInvPanelRows; r >= 1; r--) {
+			for (int c = 0; c < kInvPanelCols; c++) {
+				const int idx = kInvPanelBarSlots + (r - 1) * kInvPanelCols + c;
+				if (idx >= kInvPanelInvSize)
+					break;
+				const int slot = (_inventoryCurItem + idx) % kInvPanelInvSize;
+				const int sx = kInvPanelBarX + c * kInvPanelSlotStep;
+				const int sy = kInvPanelBarY - r * kInvPanelSlotStep;
+				const int clipX0 = sx * scale;
+				const int clipY0 = sy * scale;
+				const int clipX1 = (sx + kInvPanelSlotSize) * scale;
+				const int clipY1 = kInvPanelBarY * scale;
+				if (tile) {
+					// every other slot is mirrored, the way the bar draws them
+					panelBlit(canvas, cw, ch, scale, tile->rgba.data(), tile->width, tile->height,
+					          sx, sy, clipX0, clipY0, clipX1, clipY1, (slot & 1) == 0);
+				}
+				if (_inventory[slot]) {
+					const PanelPicture *icon = panelIconPicture(getItemIconShapePtr(_inventory[slot]));
+					if (icon)
+						panelBlit(canvas, cw, ch, scale, icon->rgba.data(), icon->width, icon->height,
+						          sx + 1, sy + 1, clipX0, clipY0, clipX1, clipY1);
+				}
 			}
 		}
 	}
 
 	if (any)
-		_screen->setPanelOverlay(canvas.data(), cw, ch);
+		_screen->setFrameOverlay(canvas.data(), cw, ch);
 	else
-		_screen->clearPanelOverlay();
+		_screen->clearFrameOverlay();
 }
 
-// The click on the panel of the frame (wave W42.56): the button of the
-// inventory.  The cells (36,176)-(59,190) of the panel are the columns
-// 356..379 of the frame; the host gives the row of the panel (the row of
-// the frame minus the stone band above the field of the game).  The button
-// opens the inventory of the hero (the way the left button of the portrait
-// of the hero does) and closes it when it is open.
+// The panel of the backpack lives on the field of the game: it is there in
+// the field and on the screen of the inventory of a hero (the bar of the
+// backpack stays on the screen there with its buttons, the list 2).
+bool LoLEngine::backpackPanelVisible() const {
+	if (!_screen->wideField())
+		return false;
+	if (pauseLevel() != 0)
+		return false;
+	if (isInField())
+		return true;
+	if ((_updateFlags & 0x08) && !(_updateFlags & 0x03) && !_specialSceneFlag &&
+	    !_dialogueField && !_dialogueNumButtons && _updateCharNum == -1 && !_currentControlMode)
+		return true;
+	return false;
+}
+
+// The click of the unfolded panel of the backpack: the slot of the row of
+// the panel, the same slot of the inventory the bar of the inventory holds.
+bool LoLEngine::backpackPanelClick(int x, int y) {
+	if (x < kInvPanelBarX || x >= kInvPanelBarX + kInvPanelCols * kInvPanelSlotStep)
+		return false;
+	if (y < kInvPanelTop || y >= kInvPanelBarY)
+		return false;
+	const int c = (x - kInvPanelBarX) / kInvPanelSlotStep;
+	const int r = (kInvPanelBarY - y + kInvPanelSlotStep - 1) / kInvPanelSlotStep;
+	if (c < 0 || c >= kInvPanelCols || r < 1 || r > kInvPanelRows)
+		return false;
+	const int idx = kInvPanelBarSlots + (r - 1) * kInvPanelCols + c;
+	if (idx >= kInvPanelInvSize)
+		return false;
+	backpackClickSlot((_inventoryCurItem + idx) % kInvPanelInvSize);
+	return true;
+}
+
+// The click of a slot of the unfolded backpack (wave W42.57): the same
+// exchange of the item in hand and the item of the slot as the click of a
+// slot of the bar does (clickedInventorySlot()), without the animation of
+// the ruby of truth, which is made for the slot of the bar.
+void LoLEngine::backpackClickSlot(int slot) {
+	if (slot < 0 || slot >= kInvPanelInvSize)
+		return;
+	const uint16 slotItem = _inventory[slot];
+	const int hItem = _itemInHand;
+	if (!slotItem && !hItem)
+		return;
+
+	if ((_itemsInPlay[hItem].itemPropertyIndex == 281 || _itemsInPlay[slotItem].itemPropertyIndex == 281) &&
+	    (_itemsInPlay[hItem].itemPropertyIndex == 220 || _itemsInPlay[slotItem].itemPropertyIndex == 220)) {
+		// the merge of the ruby of truth
+		_inventory[slot] = 0;
+		KyraEngine_v1::snd_playSoundEffect(99);
+		deleteItem(slotItem);
+		deleteItem(hItem);
+		setHandItem(0);
+		_inventory[slot] = makeItem(280, 0, 0);
+	} else {
+		setHandItem(slotItem);
+		_inventory[slot] = hItem;
+	}
+
+	gui_drawInventory();
+}
+
+// The click of the field of the game the panel of the backpack takes
+// (wave W42.57): the button of the panel (the frames (58,182)-(81,196) of
+// the field) unfolds and folds the rows of the backpack, and the click of
+// the unfolded panel takes the slot of the row of it.  The clicks of the
+// right button of the mouse on the panel are taken too and do nothing.
+bool LoLEngine::interceptMouseDown(int x, int y, bool rightButton) {
+	if (!_screen->wideField())
+		return false;
+	if (x < 0 || x >= Screen::SCREEN_W || y < 0 || y >= _screen->gameHeight())
+		return false;
+	if (!backpackPanelVisible())
+		return false;
+	if (x >= kInvPanelBtnX && x < kInvPanelBtnX + kInvPanelBtnW &&
+	    y >= kInvPanelBtnY && y < kInvPanelBtnY + kInvPanelBtnH) {
+		if (!rightButton) {
+			_backpackOpen = !_backpackOpen;
+			updatePanelOverlay();
+		}
+		return true;
+	}
+	if (!_backpackOpen)
+		return false;
+	if (x < kInvPanelX || x >= kInvPanelRight || y < kInvPanelTop || y >= kInvPanelBarY)
+		return false;
+	if (!rightButton)
+		backpackPanelClick(x, y);
+	return true;
+}
+
+// The click on the frame of the wide field (waves W42.56, W42.57): the
+// stone band above and below the field of the game and the panel of the
+// atlas on the right of it are not the screen of the game, and the click
+// on them does not reach the game.  The panel of the backpack reaches over
+// the stone below the plaque of the panel while it is unfolded: the click
+// of its rows there is its own, and the rest of the frame does nothing.
 void LoLEngine::frameClicked(int x, int y, bool down) {
 	if (!down || !_screen->wideField())
 		return;
-	if (x < Screen::SCREEN_W + 36 || x >= Screen::SCREEN_W + 60 || y < 176 || y >= 191)
+	if (!_backpackOpen || !backpackPanelVisible())
 		return;
-
-	Button button;
-	button.arg = (uint16)_selectedCharacter;
-	if (_updateFlags & 0x08) {
-		clickedExitCharInventory(&button);
+	if (x < kInvPanelX || x >= kInvPanelRight || y < kInvPanelTop || y >= kInvPanelBarY)
 		return;
-	}
-	if (!isInField())
-		return;
-	clickedPortraitLeft(&button);
+	backpackPanelClick(x, y);
 }
-
-
 
 } // End of namespace Kyra
 

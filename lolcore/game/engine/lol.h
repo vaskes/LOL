@@ -45,6 +45,7 @@
 #include "game/script/script_lua.h"
 #include "game/gui/gui_lol.h"
 #include "game/text/text_lol.h"
+#include <map>
 
 #include "platform/lol_container.h"
 
@@ -1591,23 +1592,33 @@ private:
 	static const int8 _mapCoords[12][4];
 	bool _mapUpdateNeeded;
 
-	// the panel of the atlas (wave W42.56): the map of the level, the
-	// legend of the map and the button of the inventory in the panel of
-	// the frame
+	// the panel of the atlas and the panel of the backpack (waves W42.56,
+	// W42.57): the map of the level and the legend of the map in the panel
+	// of the frame, the button of the backpack and the rows of the slots
+	// of the backpack above the bar of the inventory
 	void updatePanelOverlay();
 	const PanelPicture *panelPicture(const char *member, int frame);
+	const PanelPicture *panelIconPicture(const uint8 *shapeData);
 	void panelFill(std::vector<uint8> &canvas, int cw, int ch, int scale,
 	               int cellX, int cellY, int cellW, int cellH,
 	               uint8 r, uint8 g, uint8 b,
 	               int clipX0, int clipY0, int clipX1, int clipY1) const;
 	void panelBlit(std::vector<uint8> &canvas, int cw, int ch, int scale,
 	               const uint8 *rgba, int w, int h, int cellX, int cellY,
-	               int clipX0, int clipY0, int clipX1, int clipY1) const;
+	               int clipX0, int clipY0, int clipX1, int clipY1,
+	               bool mirror = false) const;
 	void panelLegendData(std::vector<uint16> &legend);
+	bool backpackPanelVisible() const;
+	bool backpackPanelClick(int x, int y);
+	void backpackClickSlot(int slot);
+	bool interceptMouseDown(int x, int y, bool rightButton) override;
 	uint32 _panelHash;
 	bool _panelHashValid;
+	bool _backpackOpen;
 	PanelPicture _panelPicturesAuto[128];
-	PanelPicture _panelPictureButton;
+	PanelPicture _panelPictureSlot;
+	PanelPicture _panelPictureButton[2];
+	std::map<const uint8 *, PanelPicture> _panelPictureIcons;
 
 	// unneeded
 	void setWalkspeed(uint8) override {}
@@ -1632,7 +1643,7 @@ private:
 	/** The input of the game: the place the instrument of the savegame runs. */
 	void updateInput() override;
 
-	/** The click on the panel of the frame: the button of the inventory. */
+	/** The click on the panel of the frame: the rows of the backpack. */
 	void frameClicked(int x, int y, bool down) override;
 
 	const void *generateMonsterTempData(uint8 &monsterDifficulty) const override;

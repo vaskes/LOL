@@ -274,10 +274,23 @@ protected:
 	 * the engine without such a panel does nothing.
 	 */
 	virtual void frameClicked(int x, int y, bool down) { (void)x; (void)y; (void)down; }
+	/**
+	 * A click of the field of the game (wave W42.57): the cells (0,0)-(319,199)
+	 * of the wide field are the field of the game, and the click on them goes
+	 * to the buttons of the game.  The engine of the panel of the backpack
+	 * takes its own click here before the buttons see it: the click the
+	 * method takes is consumed together with its release; the engine without
+	 * such a panel does nothing.
+	 */
+	virtual bool interceptMouseDown(int x, int y, bool rightButton) { (void)x; (void)y; (void)rightButton; return false; }
 	int checkInput(Button *buttonList, bool mainLoop = false, int eventFlag = 0x8000);
 	void removeInputTop();
 
 	int _mouseX, _mouseY;
+	// The click of the field the engine of the panel of the backpack has taken
+	// (wave W42.57): the release of the button is taken with it.
+	bool _swallowLButtonUp;
+	bool _swallowRButtonUp;
 
 	// This is a somewhat hacky but probably least invasive way to move
 	// the whole ingame screen output down a couple of lines for EOB SegaCD.

@@ -85,6 +85,7 @@ KyraEngine_v1::KyraEngine_v1(lol::Host *host, const GameFlags &flags)
 
 	_mouseX = _mouseY = 0;
 	_transOffsY = 0;
+	_swallowLButtonUp = _swallowRButtonUp = false;
 	_asciiCodeEvents = _kbEventSkip = false;
 
 	_configMusic = 0;
@@ -460,6 +461,19 @@ void KyraEngine_v1::updateInput() {
 					frameClicked(event.mouse.x, event.mouse.y, true);
 				break;
 			}
+			// The field of the game (wave W42.57): the panel of the backpack of
+			// the frame takes its own click before the buttons of the game see
+			// it, and the release of the button is taken with it.
+			if (event.type == lol::kEventMouseDown || event.type == lol::kEventRightMouseDown) {
+				const bool right = (event.type == lol::kEventRightMouseDown);
+				if (interceptMouseDown(event.mouse.x, event.mouse.y - _transOffsY, right)) {
+					if (right)
+						_swallowRButtonUp = true;
+					else
+						_swallowLButtonUp = true;
+					break;
+				}
+			}
 			_eventList.push_back(Event(event, true));
 			break;
 
@@ -471,6 +485,16 @@ void KyraEngine_v1::updateInput() {
 		case lol::kEventMouseUp:
 		case lol::kEventRightMouseUp:
 		case lol::kEventMiddleMouseUp:
+			// The release of the click the panel of the backpack has taken
+			// (wave W42.57) is taken with it.
+			if (event.type == lol::kEventMouseUp && _swallowLButtonUp) {
+				_swallowLButtonUp = false;
+				break;
+			}
+			if (event.type == lol::kEventRightMouseUp && _swallowRButtonUp) {
+				_swallowRButtonUp = false;
+				break;
+			}
 			// The wide field (wave W42.55): the release of the button on
 			// the frame does not reach the game either.  The panel of the
 			// atlas sees the release of its own button (wave W42.56).

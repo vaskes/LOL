@@ -118,11 +118,11 @@ Screen::Screen(KyraEngine_v1 *vm, lol::Host *system, const ScreenDim *dimTable, 
 	_wideField = false;
 	_frameIndexReady = false;
 	_frameDirty = true;
-	// The panel of the atlas (wave W42.56): the layer of the panel is not
-	// there until the engine gives the picture of the panel.
-	_panelOverlayWidth = 0;
-	_panelOverlayHeight = 0;
-	_panelOverlayReady = false;
+	// The overlay of the frame (waves W42.56, W42.57): the layer of the
+	// frame is not there until the engine gives the picture of it.
+	_frameOverlayWidth = 0;
+	_frameOverlayHeight = 0;
+	_frameOverlayReady = false;
 	_packFramePending = false;
 	_packFrameNo = 0;
 	_packFrameX = 0;
@@ -680,48 +680,51 @@ void Screen::setWideField(bool on) {
 	_forceFullUpdate = true;
 }
 
-// The live picture of the panel of the atlas (wave W42.56).
+// The overlay of the frame (waves W42.56, W42.57).
 //
-// The panel of the frame (the columns 320..415 of the rows 17..216) is the
-// panel of the atlas: the map of the level, the legend of the map and the
-// button of the inventory.  The engine draws the picture of the panel in
-// RGBA at the scale of the content and gives it to the screen; the screen
-// keeps it and puts it on the frame: at the scale of 4 the picture goes on
-// the frame of the factor 4 with the lamp and the fade applied to it
-// numerically, at the scale of 1 it goes to the indices of the frame in the
-// palette of the screen the way the picture of the frame does.  The pixel
-// with the alpha 0 is not part of the picture: the stone of the frame shows
-// there (the stone around the window of the map and the stone of the panel).
-void Screen::setPanelOverlay(const uint8 *rgba, int width, int height) {
-	const int wantW = kPanelWidth * _contentScale;
+// The overlay is the live picture of the frame of the wide field: RGBA at
+// the scale of the content, kFrameWidth cells by _screenHeight cells, the
+// columns 0..319 over the field of the game and the columns 320..415 over
+// the panel of the atlas.  The engine draws the picture of the overlay (the
+// panel of the atlas: the map and the legend of the map, wave W42.56; the
+// panel of the backpack: the rows of the inventory and the button of the
+// panel, wave W42.57) and gives it to the screen; the screen keeps it and
+// puts it on the composed frame: in the true colour path with the lamp and
+// the fade applied to it numerically (composeOverlay()), in the 8 bit path
+// the part of the panel goes to the indices of the frame in the palette of
+// the screen the way the picture of the frame does (updateFrameIndices()).
+// The pixel with the alpha 0 is not part of the picture: what is under it
+// (the field of the game, the stone of the frame) shows there.
+void Screen::setFrameOverlay(const uint8 *rgba, int width, int height) {
+	const int wantW = kFrameWidth * _contentScale;
 	const int wantH = _screenHeight * _contentScale;
 	if (!rgba || width != wantW || height != wantH) {
-		clearPanelOverlay();
+		clearFrameOverlay();
 		return;
 	}
 
 	const size_t bytes = (size_t)width * height * 4;
-	if (_panelOverlayReady && _panelOverlayWidth == width &&
-	    _panelOverlayHeight == height && _panelOverlay.size() == bytes &&
-	    memcmp(_panelOverlay.data(), rgba, bytes) == 0)
+	if (_frameOverlayReady && _frameOverlayWidth == width &&
+	    _frameOverlayHeight == height && _frameOverlay.size() == bytes &&
+	    memcmp(_frameOverlay.data(), rgba, bytes) == 0)
 		return;
 
-	_panelOverlay.assign(rgba, rgba + bytes);
-	_panelOverlayWidth = width;
-	_panelOverlayHeight = height;
-	_panelOverlayReady = true;
+	_frameOverlay.assign(rgba, rgba + bytes);
+	_frameOverlayWidth = width;
+	_frameOverlayHeight = height;
+	_frameOverlayReady = true;
 	_frameIndexReady = false;
 	_frameDirty = true;
 	_forceFullUpdate = true;
 }
 
-void Screen::clearPanelOverlay() {
-	if (!_panelOverlayReady && _panelOverlay.empty())
+void Screen::clearFrameOverlay() {
+	if (!_frameOverlayReady && _frameOverlay.empty())
 		return;
-	_panelOverlay.clear();
-	_panelOverlayWidth = 0;
-	_panelOverlayHeight = 0;
-	_panelOverlayReady = false;
+	_frameOverlay.clear();
+	_frameOverlayWidth = 0;
+	_frameOverlayHeight = 0;
+	_frameOverlayReady = false;
 	_frameIndexReady = false;
 	_frameDirty = true;
 	_forceFullUpdate = true;
@@ -769,6 +772,73 @@ bool Screen::packPicture(const char *member, int frame, std::vector<uint8> &rgba
 	width = image.width;
 	height = image.height;
 	return true;
+}
+
+// The picture of a figure of the game at the scale of the content, out of
+// the pack of the PNGs (wave W42.57): the origin of the figure gives the
+// member and the frame, and the pack gives the picture of the factor of the
+// scale of the content.  The true colour path reads the pack of the PNGs of
+// the game; the 8 bit path reads the pack of the panel (game/graphics/wide),
+// where the tool of the panel put the same pictures of the figures the panel
+// draws (the tile of a slot of the backpack, GAMESHP.SHP frame 4, and the
+// icon of an item, ITEMICN.SHP).
+bool Screen::packShapePicture(const uint8 *shapeData, std::vector<uint8> &rgba,
+                              int &width, int &height) {
+	rgba.clear();
+	width = 0;
+	height = 0;
+	if (!shapeData)
+		return false;
+
+	std::map<const uint8 *, DrawOrigin>::const_iterator it = _shapeOrigins.find(shapeData);
+	if (it == _shapeOrigins.end())
+		return false;
+
+	const std::string member(it->second.member.str());
+	const uint32 frame = (uint32)it->second.frame;
+
+	lol::PngImage image;
+	std::string message;
+	bool read = false;
+
+	if (_trueColour && _pack.size() > 0) {
+		const lol::PackEntry *entry = _pack.find(member, frame, packContainer(member));
+		if (!entry)
+			entry = _pack.find(member, frame);
+		if (entry && _pack.loadPixels(*entry, image, &message))
+			read = true;
+	}
+	if (!read && _wideFrame.size() > 0) {
+		const lol::PackEntry *entry = _wideFrame.find(member, frame);
+		if (entry && _wideFrame.loadPixels(*entry, image, &message))
+			read = true;
+	}
+	if (!read || image.width <= 0 || image.height <= 0)
+		return false;
+	if (image.pixels.size() < (size_t)image.width * image.height * 4)
+		return false;
+
+	rgba.swap(image.pixels);
+	width = image.width;
+	height = image.height;
+	return true;
+}
+
+// The colour of an entry of the palette of the screen: the palette the frame
+// of the true colour path is composed with.
+void Screen::paletteColour(int index, uint8 &r, uint8 &g, uint8 &b) const {
+	r = g = b = 0;
+	if (index < 0 || index > 255)
+		return;
+	uint8 pal[3 * 256];
+	if (_screenPaletteKnown) {
+		memcpy(pal, _screenPalette8, sizeof(pal));
+	} else {
+		_host->grabPalette(pal, 0, 256);
+	}
+	r = pal[index * 3 + 0];
+	g = pal[index * 3 + 1];
+	b = pal[index * 3 + 2];
 }
 
 // One line of the text of the panel: the glyphs of the font of the game,
@@ -2947,6 +3017,10 @@ void Screen::presentTrueColour() {
 	composeTrueColour(_tcSurface.data() + (size_t)frameTop() * _contentScale * frameWidth * 4,
 	                  frameWidth * 4);
 
+	// The overlay of the frame (waves W42.56, W42.57): the panel of the atlas
+	// and the panel of the backpack over the composed frame of the field.
+	composeOverlay(_tcSurface.data(), frameWidth * 4);
+
 	// The acceptance of the art of the factor 4 under the fade: the art
 	// must go to the black with the fade to the black, and it must come
 	// back from the black with the fade from the black.
@@ -3491,26 +3565,6 @@ void Screen::composeFrame(uint8 *dst, int pitch) {
 			}
 		}
 
-		// The live panel of the atlas (wave W42.56): the picture of the
-		// panel goes on the frame of the factor 4 with the lamp and the
-		// fade applied to it numerically.
-		if (_panelOverlayReady && _panelOverlayWidth == kPanelWidth * scale &&
-		    _panelOverlayHeight == _screenHeight * scale) {
-			const int px0 = SCREEN_W * scale;
-			const int py0 = kPadY * scale;
-			const uint8 *ov = _panelOverlay.data();
-			for (int py = 0; py < _panelOverlayHeight; py++) {
-				uint8 *out = dst + (size_t)(py0 + py) * pitch + (size_t)px0 * 4;
-				for (int px = 0; px < _panelOverlayWidth; px++, ov += 4, out += 4) {
-					if (!ov[3])
-						continue;
-					out[0] = mixArt(ov[0], _tcArtSrcMul[0], _tcArtTgtMul[0], mixNum, mixDen);
-					out[1] = mixArt(ov[1], _tcArtSrcMul[1], _tcArtTgtMul[1], mixNum, mixDen);
-					out[2] = mixArt(ov[2], _tcArtSrcMul[2], _tcArtTgtMul[2], mixNum, mixDen);
-					out[3] = 255;
-				}
-			}
-		}
 		return;
 	}
 
@@ -3530,6 +3584,43 @@ void Screen::composeFrame(uint8 *dst, int pitch) {
 			out[2] = mixChannel(srcPal[colour * 3 + 2], tgtPal[colour * 3 + 2], mixNum, mixDen);
 			out[3] = 255;
 			out += 4;
+		}
+	}
+}
+
+// The overlay of the frame on the composed frame of the true colour path
+// (waves W42.56, W42.57): the panel of the atlas and the panel of the
+// backpack.  The layer is RGBA at the scale of the content, kFrameWidth
+// cells by _screenHeight cells, and it lies on the frame at the row kPadY
+// (the columns 0..319 over the field of the game and the columns 320..415
+// over the panel of the atlas).  The pixel with the alpha 0 leaves the frame
+// under it; the lamp and the fade are applied to the pixels of the layer
+// numerically, the way they are applied to the art of the pack.
+void Screen::composeOverlay(uint8 *dst, int pitch) {
+	if (!_wideField || _frameImage.pixels.empty())
+		return;
+	if (!_frameOverlayReady || _frameOverlayWidth != kFrameWidth * _contentScale ||
+	    _frameOverlayHeight != _screenHeight * _contentScale)
+		return;
+
+	int mixNum = 1;
+	int mixDen = 1;
+	if (_tcFadeNum > 0) {
+		mixNum = _tcFadeStep;
+		mixDen = _tcFadeNum;
+	}
+
+	const int py0 = kPadY * _contentScale;
+	const uint8 *ov = _frameOverlay.data();
+	for (int py = 0; py < _frameOverlayHeight; py++) {
+		uint8 *out = dst + (size_t)(py0 + py) * pitch;
+		for (int px = 0; px < _frameOverlayWidth; px++, ov += 4, out += 4) {
+			if (!ov[3])
+				continue;
+			out[0] = mixArt(ov[0], _tcArtSrcMul[0], _tcArtTgtMul[0], mixNum, mixDen);
+			out[1] = mixArt(ov[1], _tcArtSrcMul[1], _tcArtTgtMul[1], mixNum, mixDen);
+			out[2] = mixArt(ov[2], _tcArtSrcMul[2], _tcArtTgtMul[2], mixNum, mixDen);
+			out[3] = 255;
 		}
 	}
 }
@@ -3588,44 +3679,70 @@ void Screen::updateFrameIndices() {
 		_frameIndex[at] = (uint8)best;
 	}
 
-	// The live panel of the atlas (wave W42.56): the colours of the panel
-	// go to the entries of the palette of the screen the way the colours of
-	// the frame do, and the pixel with the alpha 0 leaves the frame of the
-	// panel under it.
-	if (_panelOverlayReady && _panelOverlayWidth == kPanelWidth &&
-	    _panelOverlayHeight == _screenHeight) {
-		const uint8 *ov = _panelOverlay.data();
+	// The overlay of the frame (waves W42.56, W42.57): the 8 bit path merges
+	// the overlay into the indices of the frame: the colours go to the entries
+	// of the palette of the screen the way the colours of the frame do, and the
+	// pixel with the alpha 0 leaves what is under it.  The overlay covers the
+	// whole frame: the panel of the atlas (the columns 320..415) and the part
+	// over the field of the game (the columns 0..319: the button and the rows
+	// of the backpack, wave W42.57).  The bounds of the part over the field
+	// are kept for blitFrameOverlayField(): the field of the game is drawn by
+	// the page of the game, and the part of the overlay goes on top of it.
+	_frameOverlayFieldRuns.clear();
+	if (_frameOverlayReady && _frameOverlayWidth == kFrameWidth &&
+	    _frameOverlayHeight == _screenHeight) {
+		auto addFieldRun = [&](int x, int y, int w) {
+			for (int i = (int)_frameOverlayFieldRuns.size() - 1; i >= 0; i--) {
+				FrameOverlayRun &r = _frameOverlayFieldRuns[i];
+				if (r.x == x && r.w == w && r.y + r.h == y) {
+					r.h++;
+					return;
+				}
+			}
+			FrameOverlayRun r = { x, y, w, 1 };
+			_frameOverlayFieldRuns.push_back(r);
+		};
 		for (int py = 0; py < _screenHeight; py++) {
-			uint8 *row = &_frameIndex[(size_t)(kPadY + py) * kFrameWidth + SCREEN_W];
-			for (int px = 0; px < kPanelWidth; px++, ov += 4) {
-				if (!ov[3])
+			uint8 *row = &_frameIndex[(size_t)(kPadY + py) * kFrameWidth];
+			const uint8 *ov = _frameOverlay.data() + ((size_t)py * kFrameWidth) * 4;
+			int runX = -1;
+			for (int px = 0; px < kFrameWidth; px++, ov += 4) {
+				if (!ov[3]) {
+					if (runX >= 0) {
+						addFieldRun(runX, py, px - runX);
+						runX = -1;
+					}
 					continue;
+				}
+				if (px < SCREEN_W && runX < 0)
+					runX = px;
 				const uint32 rgb = ((uint32)ov[0] << 16) | ((uint32)ov[1] << 8) | (uint32)ov[2];
 				std::map<uint32, uint8>::const_iterator it = nearest.find(rgb);
 				if (it != nearest.end()) {
 					row[px] = it->second;
-					continue;
-				}
-				int best = 0;
-				int bestDistance = 0x7FFFFFFF;
-				for (int i = 0; i < 256; i++) {
-					const int dr = (int)pal[i * 3 + 0] - (int)ov[0];
-					const int dg = (int)pal[i * 3 + 1] - (int)ov[1];
-					const int db = (int)pal[i * 3 + 2] - (int)ov[2];
-					const int distance = dr * dr + dg * dg + db * db;
-					if (distance < bestDistance) {
-						bestDistance = distance;
-						best = i;
-						if (distance == 0)
-							break;
+				} else {
+					int best = 0;
+					int bestDistance = 0x7FFFFFFF;
+					for (int i = 0; i < 256; i++) {
+						const int dr = (int)pal[i * 3 + 0] - (int)ov[0];
+						const int dg = (int)pal[i * 3 + 1] - (int)ov[1];
+						const int db = (int)pal[i * 3 + 2] - (int)ov[2];
+						const int distance = dr * dr + dg * dg + db * db;
+						if (distance < bestDistance) {
+							bestDistance = distance;
+							best = i;
+							if (distance == 0)
+								break;
+						}
 					}
+					nearest[rgb] = (uint8)best;
+					row[px] = (uint8)best;
 				}
-				nearest[rgb] = (uint8)best;
-				row[px] = (uint8)best;
 			}
+			if (runX >= 0)
+				addFieldRun(runX, py, SCREEN_W - runX);
 		}
 	}
-
 	_frameIndexReady = true;
 }
 
@@ -3648,6 +3765,25 @@ void Screen::blitFrameIndices() {
 	                        0, kPadY + rows, kFrameWidth, kPadY);
 	_host->copyRectToScreen(_frameIndex.data() + (size_t)kPadY * pitch + SCREEN_W, pitch,
 	                        SCREEN_W, kPadY, kPanelWidth, rows);
+}
+
+// The overlay of the frame over the field of the game in the 8 bit path
+// (wave W42.57): the part of the overlay that falls on the field of the
+// game (the button of the panel of the backpack and the rows of the
+// inventory) is copied out of the indices of the frame after the page of the
+// game, so that the field the engine draws does not cover it.  The cells of
+// the panel (the columns 320..415) are copied by blitFrameIndices().
+void Screen::blitFrameOverlayField() {
+	if (!_wideField || !_frameOverlayReady || !_frameIndexReady)
+		return;
+	for (size_t i = 0; i < _frameOverlayFieldRuns.size(); i++) {
+		const FrameOverlayRun &r = _frameOverlayFieldRuns[i];
+		if (r.w <= 0 || r.h <= 0)
+			continue;
+		const uint8 *src = _frameIndex.data() +
+		                   (size_t)(kPadY + r.y) * kFrameWidth + r.x;
+		_host->copyRectToScreen(src, kFrameWidth, r.x, kPadY + r.y, r.w, r.h);
+	}
 }
 
 // The dump of a region of the true colour path: the mask of the figures of
@@ -3968,6 +4104,11 @@ void Screen::updateDirtyRects() {
 		if (_wideField && (_frameDirty || !_frameIndexReady))
 			blitFrameIndices();
 	}
+	// The overlay of the frame goes over the field of the game (waves W42.56,
+	// W42.57): the page of the game has just been copied and the cells of the
+	// overlay are put on top of it.
+	if (_wideField)
+		blitFrameOverlayField();
 	_forceFullUpdate = false;
 	_dirtyRects.clear();
 }

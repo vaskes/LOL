@@ -688,33 +688,39 @@ public:
 	 */
 	void setWideField(bool on);
 
-	// --- the panel of the atlas (wave W42.56) ---
+	// --- the overlay of the frame (waves W42.56, W42.57) ---
 	//
-	// The panel of the frame (the columns 320..415 of the rows 17..216) is the
-	// place of the live picture of the panel: the atlas of the map, the legend
-	// of the map and the button of the inventory.  The picture is our own
-	// layer on the frame: RGBA at the scale of the content, the panel is
-	// kPanelWidth cells by _screenHeight cells, and the pixel with the alpha 0
-	// leaves the picture of the frame under it.  At the scale of 1 the colours
-	// of the layer go to the entries of the palette of the screen the way the
-	// colours of the picture of the frame do; at the scale of 4 the layer is
-	// put on the frame with the lamp and the fade applied to it numerically.
+	// The overlay is our own live layer on the frame of the wide field: RGBA
+	// at the scale of the content, kFrameWidth cells by _screenHeight cells,
+	// the columns 0..319 over the field of the game and the columns 320..415
+	// over the panel of the atlas.  The pixel with the alpha 0 leaves what is
+	// under it (the field of the game, the picture of the frame), the pixel
+	// with the alpha >= 128 covers it.  The engine builds the layer: the panel
+	// of the atlas (the map and the legend of the map, wave W42.56) and the
+	// panel of the backpack (the rows of the inventory and the button of the
+	// panel, wave W42.57).
+	//
+	// The true colour path puts the layer on the composed frame with the lamp
+	// and the fade applied to it numerically (composeOverlay()); the 8 bit
+	// path merges the layer into the indices of the frame (updateFrameIndices())
+	// and copies the opaque runs of the part over the field of the game on top
+	// of the page of the game (blitFrameOverlayField()).
 
 	/**
-	 * The live picture of the panel: RGBA at the scale of the content.
+	 * The live picture of the overlay: RGBA at the scale of the content.
 	 *
-	 * @param rgba    the picture, four bytes per pixel, the alpha 0 is the
-	 *                cell of the frame under it
-	 * @param width   the width of the picture: kPanelWidth * the scale
+	 * @param rgba    the picture, four bytes per pixel, the alpha 0 leaves the
+	 *                picture under it
+	 * @param width   the width of the picture: kFrameWidth * the scale
 	 * @param height  the height of the picture: _screenHeight * the scale
 	 */
-	void setPanelOverlay(const uint8 *rgba, int width, int height);
+	void setFrameOverlay(const uint8 *rgba, int width, int height);
 
-	/** The panel has no live picture: the frame shows the stone of the panel. */
-	void clearPanelOverlay();
+	/** The frame has no live picture: the frame of the wide field only. */
+	void clearFrameOverlay();
 
-	/** True when the panel has a live picture. */
-	bool panelOverlayReady() const { return _panelOverlayReady; }
+	/** True when the overlay is there. */
+	bool frameOverlayReady() const { return _frameOverlayReady; }
 
 	/**
 	 * The picture of a frame of the pack of the PNGs at the scale of the
@@ -731,6 +737,30 @@ public:
 	 * @return true when the picture was read
 	 */
 	bool packPicture(const char *member, int frame, std::vector<uint8> &rgba, int &width, int &height);
+
+	/**
+	 * The picture of a figure of the game at the scale of the content, out of
+	 * the pack of the PNGs.  The origin of the figure (the member and the
+	 * frame that noteShapeOrigin() wrote down when the figure was loaded)
+	 * gives the picture of the factor of the scale: the tile of a slot of the
+	 * backpack (GAMESHP.SHP) and the icon of an item (ITEMICN.SHP).  The true
+	 * colour path reads the pack of the PNGs of the game; the 8 bit path
+	 * reads the pack of the frame (game/graphics/wide), where the tool of
+	 * the frame put the same pictures.
+	 *
+	 * @param shapeData  the figure (the pointer the engine holds)
+	 * @param rgba       the picture: RGBA, four bytes per pixel, from the top left
+	 * @param width      the width of the picture in the pixels of the scale
+	 * @param height     the height of the picture in the pixels of the scale
+	 * @return true when the picture was read
+	 */
+	bool packShapePicture(const uint8 *shapeData, std::vector<uint8> &rgba, int &width, int &height);
+
+	/** The colour of an entry of the palette of the screen. */
+	void paletteColour(int index, uint8 &r, uint8 &g, uint8 &b) const;
+
+	/** True when the screen is the true colour path of the pack. */
+	bool isTrueColour() const { return _trueColour; }
 
 	/**
 	 * One line of the text of the panel: the glyphs of the font of the port
@@ -1190,6 +1220,17 @@ public:
 	void composeFrame(uint8 *dst, int pitch);
 
 	/**
+	 * The overlay of the frame on the composed frame of the true colour path
+	 * (the panel of the atlas and the panel of the backpack): the pixels of
+	 * the layer with the alpha >= 128 cover the frame, the lamp and the fade
+	 * are applied to them numerically.
+	 *
+	 * @param dst   the pixels of the surface of the host (RGBA)
+	 * @param pitch the number of the bytes of a row of the surface
+	 */
+	void composeOverlay(uint8 *dst, int pitch);
+
+	/**
 	 * The indices of the frame in the palette of the screen (the scale of 1).
 	 *
 	 * The frame is the picture of the stone of PLAYFLD.CPS, and the picture
@@ -1200,6 +1241,15 @@ public:
 
 	/** The frame of the wide field on the surface of the host of the 8 bit path. */
 	void blitFrameIndices();
+
+	/**
+	 * The overlay of the frame over the field of the game in the 8 bit path:
+	 * the cells of the overlay that fall on the field of the game (the button
+	 * of the panel of the backpack and the rows of the inventory of it) are
+	 * copied out of the indices of the frame after the page of the game, so
+	 * that the field the engine draws does not cover them.
+	 */
+	void blitFrameOverlayField();
 
 	/**
 	 * The figure of the pack of the scene.
@@ -1866,13 +1916,24 @@ protected:
 	bool _frameIndexReady;
 	bool _frameDirty;
 
-	// The panel of the atlas (wave W42.56): the live picture of the panel of
-	// the frame at the scale of the content (RGBA, kPanelWidth cells by
+	// The overlay of the frame (waves W42.56, W42.57): the live picture of
+	// the frame at the scale of the content (RGBA, kFrameWidth cells by
 	// _screenHeight cells, the pixel with the alpha 0 leaves the frame).
-	std::vector<uint8> _panelOverlay;
-	int _panelOverlayWidth;
-	int _panelOverlayHeight;
-	bool _panelOverlayReady;
+	std::vector<uint8> _frameOverlay;
+	int _frameOverlayWidth;
+	int _frameOverlayHeight;
+	bool _frameOverlayReady;
+	// The opaque runs of the overlay that falls on the field of the game
+	// (the columns 0..319 of the overlay), in the cells of the field: the
+	// 8 bit path copies only them over the page of the game, so that the
+	// pixels the overlay does not cover keep the field of the game.
+	struct FrameOverlayRun {
+		int x;
+		int y;
+		int w;
+		int h;
+	};
+	std::vector<FrameOverlayRun> _frameOverlayFieldRuns;
 
 	// The cache of the pictures of the pack (the wave W42.40): the
 	// pictures of the factor 4 are read from the disk of the pack and

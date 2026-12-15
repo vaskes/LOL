@@ -92,15 +92,18 @@ FRAME = 0
 PNG = "FRAME.CPS/frame_000.png"
 PNG_X4 = "FRAME.CPS/frame_000_x4.png"
 
-# The pictures of the panel of the atlas (wave W42.56): the frames of
-# AUTOBUT.SHP (the walls and the marks of the map, the cursor of the party
-# and the marks of the legend) and the frame 17 of GAMESHP.SHP (the button
-# of the inventory).  The frames are copied from the pack of the PNGs of
+# The pictures of the panel of the atlas and of the panel of the backpack
+# (waves W42.56, W42.57): the frames of AUTOBUT.SHP (the walls and the marks
+# of the map, the cursor of the party and the marks of the legend), the
+# frames of GAMESHP.SHP (17 and 18: the button of the backpack folded and
+# unfolded; 4: the tile of a slot of the backpack) and the icons of the
+# items (ITEMICN.SHP).  The frames are copied from the pack of the PNGs of
 # the game next to the frame of the wide field, so that the path of 8 bit
 # reads the same pictures out of the pack of the frame.
 PANEL_SHP = (
     ("AUTOBUT.SHP", range(11, 120)),
-    ("GAMESHP.SHP", (17,)),
+    ("GAMESHP.SHP", (4, 17, 18)),
+    ("ITEMICN.SHP", range(0, 138)),
 )
 
 # The columns of the manifest: the manifest of a pack (the reader of the
