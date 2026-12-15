@@ -172,6 +172,12 @@ public:
 	 * @param name  the name of the bitmap of the background
 	 */
 	virtual void setSceneBackground(const char *name) { (void)name; }
+
+	/**
+	 * The background of the scene of the level or of the cinematic that
+	 * the engine knows at the moment: the empty string when there is none.
+	 */
+	virtual const char *sceneBackground() const { return ""; }
 	Sound *sound() { return _sound; }
 	StaticResource *staticres() { return _staticres; }
 	TimerManager *timer() { return _timer; }

@@ -213,6 +213,7 @@ scenes)
 		--lua "$ROOT/docs/port/scripts" \
 		--tim "$ROOT/port/data/tim.json" \
 		--manifest "$PACK_MANIFEST" \
+		--tim-out "$SCENES_DIR/cinematics.tsv" \
 		--out "$SCENES_TABLE" --summary "$SCENES_DIR/backgrounds.json" "$@"
 	say "the table of the scenes: $SCENES_TABLE"
 	;;

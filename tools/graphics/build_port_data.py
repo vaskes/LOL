@@ -148,6 +148,9 @@ def main(argv=None):
                         help="the table of the monsters of the game")
     parser.add_argument("--monster-keys", default="docs/port/census/monster-keys.tsv",
                         help="the keys of the pictures of the monsters")
+    parser.add_argument("--scenes-extra", action="append", default=[],
+                        help="the extra table of the scenes: the cinematics of "
+                             "the TIM (docs/port/census/scenes/cinematics.tsv)")
     parser.add_argument("--scenes", default=None,
                         help="the table of the scenes: the animations that "
                              "the scripts of the game play over a background")
@@ -302,8 +305,20 @@ def main(argv=None):
     movie_geometry = dict((name, (entry["width"], entry["height"],
                                   entry["x_add"], entry["y_add"]))
                           for name, entry in animations.items())
-    if args.scenes and os.path.exists(args.scenes):
-        with open(args.scenes) as handle:
+    # The tables of the scenes: the table of the scripts of the game and the
+    # table of the cinematics of the TIM (the intro and the prologue).  The
+    # two tables are apart: the baker of the pack reads the table of the
+    # scripts only (the rows of the cinematics in it are not the scenes of
+    # the scripts: the baker took the movies of the cinematics for the
+    # composites of a scene).
+    scene_tables = []
+    if args.scenes:
+        scene_tables.append(args.scenes)
+    scene_tables.extend(args.scenes_extra or [])
+    for scene_table in scene_tables:
+        if not scene_table or not os.path.exists(scene_table):
+            continue
+        with open(scene_table) as handle:
             header = handle.readline().rstrip("\n").split("\t")
             column = dict((name, number) for number, name in enumerate(header))
             for line in handle:

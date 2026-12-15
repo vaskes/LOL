@@ -227,6 +227,8 @@ step "11. the table of the scenes"
 # scene: the pack holds the picture of the background with the animation of
 # it over it (the composite of the scene).
 python3 tools/graphics/wsa_backgrounds.py --asm docs/port/census/asm \
+    --tim port/data/tim.json --manifest game/graphics/png/manifest.tsv \
+    --tim-out docs/port/census/scenes/cinematics.tsv \
     --out docs/port/census/scenes/backgrounds.tsv \
     --summary docs/port/census/scenes/backgrounds.json || fail "the table of the scenes failed"
 echo "the table of the scenes: $(grep -c '' docs/port/census/scenes/backgrounds.tsv) rows"

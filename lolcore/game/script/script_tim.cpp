@@ -894,6 +894,26 @@ int TIMInterpreter::cmd_initWSA(const uint16 *param) {
 	slot.wsaFlags = param[5];
 	const char *filename = (const char *)(_currentTim->text + READ_LE_UINT16(_currentTim->text + (param[1]<<1)));
 
+	// The lamp of the table of the camp: the small animation of the lamp
+	// (LAMP.WSA of 48x16) is drawn over the animation of the camp of the
+	// full screen (TENT.WSA and TENT2.WSA of 320x200), and the two do not go
+	// together: the small animation of the lamp is left out in the scenes of
+	// the camp (the ruling of the operator of the 15th of December).
+	if (!strcasecmp(filename, "LAMP")) {
+		const char *background = _vm->sceneBackground();
+		if (!strcasecmp(background, "TENT.CPS") || !strcasecmp(background, "TENT2.CPS")) {
+			if (getenv("LOL_TRACE_SCENES"))
+				fprintf(stderr, "LAMP: the animation of the lamp is left out in the scene of the camp (the background %s)\n",
+				        background);
+			// The slot of the lamp of the animator is the slot of the flag
+			// of the camp (the SITEFLAG): the animation of it is reset, so
+			// that the frames of the function of the lamp draw nothing.
+			_animator->reset(index, true);
+			slot.anim = 0;
+			return 1;
+		}
+	}
+
 	slot.anim = initAnimStruct(index, filename, slot.x, slot.y, 10, slot.offscreen, slot.wsaFlags);
 
 	// The background of the scene: the cinematics of the game load the bitmap

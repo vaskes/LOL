@@ -527,6 +527,23 @@ def read_monsters(path):
     return members
 
 
+def read_palette_corrections(path):
+    """The corrections of the palette: the member and the donor of its
+    palette (the file palette_corrections.tsv next to this tool)."""
+    donors = {}
+    if not path or not os.path.exists(path):
+        return donors
+    with open(path) as handle:
+        for line in handle:
+            row = line.rstrip("\n").split("\t")
+            if len(row) < 2 or not row[0] or row[0].startswith("#"):
+                continue
+            if row[0].lower() == "member":
+                continue
+            donors[row[0].upper()] = row[1].upper()
+    return donors
+
+
 def read_keys(path):
     """The key of the palette of every member (the key is the number of the
     publication of the palette, or "own" for a member that carries a
@@ -1026,6 +1043,9 @@ def main(argv=None):
         layer_prefixes.append(os.path.basename(os.path.normpath(extra)).upper() + "/")
 
     keys = read_keys(args.keys)
+    palette_donors = read_palette_corrections(
+        os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                     "palette_corrections.tsv"))
 
     # The monsters of the game: the pack holds the whole sprite of every
     # subclass of them (the monster and its equipment) and not the parts.
@@ -1304,6 +1324,19 @@ def main(argv=None):
                 history_pal = member_own_palette(copies_of["BACKGND.CPS"][0][1])
                 if history_pal is not None:
                     pal_bytes = history_pal
+            # The corrections of the palette (the operator's table,
+            # palette_corrections.tsv next to this tool): the palette of the
+            # member is the palette of the donor.  SITEFLAG.WSA is drawn in
+            # the scene of the camp (TENT.WSA and TENT2.WSA of the full
+            # screen): the census that drew it published another palette
+            # (the report of the operator of the 15th of December: the flag
+            # of the camp was baked with the wrong palette).
+            if pal_bytes is None and member in palette_donors:
+                donor = palette_donors[member]
+                for other_pak, other_raw in copies_of.get(donor, []):
+                    pal_bytes = member_own_palette(other_raw)
+                    if pal_bytes is not None:
+                        break
             if pal_bytes is None:
                 # The key of the table of the census first: the game draws
                 # the movie with the palette of the screen, and the key of

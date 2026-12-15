@@ -368,6 +368,12 @@ public:
 	 */
 	void setSceneBackground(const char *name) override;
 
+	/**
+	 * The background of the scene of the moment: the name of the bitmap of
+	 * the scene.
+	 */
+	const char *sceneBackground() const override { return _sceneBackground.c_str(); }
+
 	Screen *screen() override;
 	GUI *gui() const override;
 

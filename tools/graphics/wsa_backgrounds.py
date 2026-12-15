@@ -970,7 +970,25 @@ def read_member_offsets(path):
     return offsets
 
 
-def tim_rows(tim_path, manifest_path):
+def read_index_offsets(path):
+    """The offset of the header of every member out of the index of the
+    graphics: the manifest of the pack is made after the table of the scenes
+    (the pipeline of the build removes the pack before the assets), and the
+    index of the previous build holds the geometry of every movie."""
+    offsets = {}
+    if not path or not os.path.exists(path):
+        return offsets
+    try:
+        with open(path, "r", encoding="latin-1") as handle:
+            document = json.load(handle)
+    except ValueError:
+        return offsets
+    for name, entry in document.get("animations", {}).items():
+        offsets[name.upper()] = (entry.get("x_add", 0), entry.get("y_add", 0))
+    return offsets
+
+
+def tim_rows(tim_path, manifest_path, index_path=None):
     """The rows of the scenes of the cinematics of the TIM.
 
     The intro and the prologue of the game are the cinematics of the TIM
@@ -988,7 +1006,11 @@ def tim_rows(tim_path, manifest_path):
     import tim_blocks
 
     blocks = tim_blocks.load_blocks(tim_path)
-    offsets = read_member_offsets(manifest_path)
+    # The offsets of the members: the manifest of the pack when it is there,
+    # and the index of the graphics of the previous build when it is not (the
+    # pipeline of the build makes the table of the scenes before the pack).
+    offsets = read_index_offsets(index_path)
+    offsets.update(read_member_offsets(manifest_path))
     rows = []
     for wsa in sorted(blocks):
         block = blocks[wsa]
@@ -1038,6 +1060,14 @@ def main(argv=None):
                              "movie on the screen)")
     parser.add_argument("--out", required=True,
                         help="the file with the table of the animations")
+    parser.add_argument("--index", default="port/data/graphics-index.json",
+                        help="the index of the graphics: the offsets of the "
+                             "members when the manifest of the pack is not "
+                             "there (the pipeline makes the table of the "
+                             "scenes before the pack)")
+    parser.add_argument("--tim-out", default=None,
+                        help="the file with the table of the cinematics of the "
+                             "TIM (default: cinematics.tsv next to --out)")
     parser.add_argument("--summary", default=None,
                         help="the file with the summary of the table")
     parser.add_argument("--corrections", default=None,
@@ -1081,9 +1111,18 @@ def main(argv=None):
     # The scenes of the cinematics of the TIM: the intro and the prologue of
     # the game are the cinematics of the TIM, and the pack holds the
     # composite of their scenes.
+    # The scenes of the cinematics of the TIM (the intro and the prologue):
+    # the rows go to a table of their own.  The table of the scenes of the
+    # scripts is read by the baker of the pack
+    # (tools/graphics/build_pack_colours.py), and a row of the cinematics
+    # there is not a scene of the script: the baker took the movies of the
+    # cinematics for the composites of a scene, moved the palettes of the
+    # pack and dropped a frame of every member (the report of the operator
+    # of the 15th of December).  The index of the graphics reads both
+    # tables (tools/graphics/build_port_data.py --scenes-extra).
+    cinematics = []
     if args.tim:
-        cinematics = tim_rows(args.tim, args.manifest)
-        rows.extend(cinematics)
+        cinematics = tim_rows(args.tim, args.manifest, args.index)
         print("the rows of the cinematics of the TIM: %d" % len(cinematics),
               file=sys.stderr)
 
@@ -1111,6 +1150,32 @@ def main(argv=None):
                 bx, by, cw, ch, sx, sy, dx, dy, ax, ay, row["level"], group,
                 row["call"], row["address"], row["how"],
             ]) + "\n")
+
+    # The table of the cinematics of the TIM: the table of their own (the
+    # baker of the pack reads the table of the scripts and not this one).
+    tim_out = args.tim_out
+    if tim_out is None and args.out:
+        tim_out = os.path.join(os.path.dirname(os.path.abspath(args.out)),
+                               "cinematics.tsv")
+    if tim_out and args.tim:
+        os.makedirs(os.path.dirname(os.path.abspath(tim_out)), exist_ok=True)
+        with open(tim_out, "w") as handle:
+            handle.write("\t".join(header) + "\n")
+            for row in cinematics:
+                canvas = row["canvas"]
+                sx, sy, cw, ch, dx, dy = canvas if canvas else (None,) * 6
+                bx = dx - sx if (dx is not None and sx is not None) else None
+                by = dy - sy if (dy is not None and sy is not None) else None
+                ax = row["x"] - bx if (bx is not None and row["x"] is not None) else None
+                ay = row["y"] - by if (by is not None and row["y"] is not None) else None
+                group = "%s/%s" % (row["level"], row["background"]) if row["background"] else ""
+                handle.write("\t".join("" if v is None else str(v) for v in [
+                    row["script"], row["index"], row["member"], row["x"], row["y"],
+                    row["flags"], row["plot"], row["page"], row["background"],
+                    bx, by, cw, ch, sx, sy, dx, dy, ax, ay, row["level"], group,
+                    row["call"], row["address"], row["how"],
+                ]) + "\n")
+        print("the table of the cinematics: %s" % tim_out, file=sys.stderr)
 
     # The groups of the background: every animation of a group is played
     # over the same background.
