@@ -153,9 +153,15 @@ def member_files(path):
 
 
 def build_index(variant, group, folder):
-    """The list of the members of a group with the frames of every member."""
+    """The list of the members of a group with the frames of every member.
+
+    The member of a pack is a folder with the frames of it, and the picture
+    of a group of the art of the maps of the levels is a file: the file of
+    the picture is the member, and it holds one frame.
+    """
     members = []
-    for name in sorted(os.listdir(folder)):
+    entries = sorted(os.listdir(folder))
+    for name in entries:
         path = os.path.join(folder, name)
         if not os.path.isdir(path):
             continue
@@ -214,6 +220,35 @@ def build_index(variant, group, folder):
             "single": len(ordered) == 1,
             "sizes": sorted("%dx%d" % s for s in set(sizes.values())),
         })
+
+    # The pictures of the group itself: the file of the picture is the
+    # member (the art of the maps of the levels: the folder of the level
+    # holds the pictures of its primitives).
+    for name in entries:
+        if not name.lower().endswith(".png"):
+            continue
+        path = os.path.join(folder, name)
+        if not os.path.isfile(path):
+            continue
+        size = png_size(path)
+        frames = ["/f/" + quote(variant, safe="") + "/" +
+                  quote(group, safe="") + "/" + quote(name, safe="")]
+        members.append({
+            "name": name,
+            "group": group,
+            "frames": frames,
+            "frame_dirs": [""],
+            "dirs": [],
+            "w": size[0],
+            "h": size[1],
+            "n": 1,
+            "mixed_sizes": False,
+            "gaps": [],
+            "gap_info": [],
+            "broken": 1 if size[0] == 0 or size[1] == 0 else 0,
+            "single": True,
+            "sizes": ["%dx%d" % size],
+        })
     return members
 
 MISSING_PAGE = """<!doctype html><meta charset="utf-8">
@@ -242,30 +277,55 @@ def build_groups(variant, root):
 
 
 class Index:
-    """The index of the pack: it is rebuilt when the pack has changed.
+    """The index of the packs: it is rebuilt when the pack has changed.
 
     Every folder of the pack (the pack itself and the folders of the
     upscales) has its own index: the tab of the folder shows its list.
+    The art of the maps of the levels is a pack of its own, and it is
+    shown in the tabs of the packs beside the pack of the game.
     """
 
-    def __init__(self, root):
+    def __init__(self, root, extra=None):
         self.root = root
-        self.variants = detect_variants(root)
+        self.sources = [{"id": "pack", "label": "пак игры", "root": root}]
+        for item in (extra or []):
+            name, _, path = item.partition("=")
+            if not name or not path:
+                continue
+            self.sources.append({"id": name, "label": name, "root": path})
         self.states = {}
         self.built_at = 0.0
         self.build_time = 0.0
 
+    def variants(self):
+        """The folders of every pack: the pack itself and the folders of the
+        upscales that are next to it.  The art of the maps of the levels is
+        the pack of the maps, and the folder of its factor of 4 is next to
+        it."""
+        out = []
+        for source in self.sources:
+            for variant in detect_variants(source["root"]):
+                if source["id"] == "pack":
+                    vid = variant["id"]
+                    label = variant["label"]
+                else:
+                    vid = "%s:%s" % (source["id"], variant["id"])
+                    label = "%s x%d" % (source["label"], variant["factor"])
+                out.append({"id": vid, "label": label, "factor": variant["factor"],
+                            "root": variant["root"], "source": source["id"]})
+        return out
+
     def variant(self, variant_id=None):
         """The variant of the id: the pack itself when the id is unknown."""
+        variants = self.variants()
         if variant_id:
-            for v in self.variants:
+            for v in variants:
                 if v["id"] == variant_id:
                     return v
-        return self.variants[0]
+        return variants[0] if variants else None
 
     def refresh(self, variant_id=None, force=False):
         """The index of the variant: it is rebuilt when its tree has changed."""
-        self.variants = detect_variants(self.root)
         variant = self.variant(variant_id)
         root = variant["root"]
         state = self.states.get(variant["id"], {"stamp": None, "groups": []})
@@ -340,7 +400,7 @@ class Handler(BaseHTTPRequestHandler):
                 return
             active = self.index.variant(wanted)["id"]
             variants = []
-            for v in self.index.variants:
+            for v in self.index.variants():
                 if v["id"] == active:
                     pictures = sum(m["n"] for g in groups for m in g["members"])
                 else:
@@ -361,10 +421,14 @@ class Handler(BaseHTTPRequestHandler):
             # the first part is the folder of the pack when it is a known
             # one (the tab of the page says it), the pack itself otherwise
             variant = self.index.variant(None)
-            if parts[0] in [v["id"] for v in self.index.variants]:
+            if parts[0] in [v["id"] for v in self.index.variants()]:
                 variant = self.index.variant(parts[0])
                 parts = parts[1:]
-                if len(parts) < 3:
+                # The member of a pack is a folder with the frames of it, and
+                # the member of a group of the art of the maps of the levels
+                # is the file of the picture itself: the folder of the level
+                # and the file of it are enough.
+                if len(parts) < 2:
                     self.send_bytes(404, b"not found", "text/plain")
                     return
             group, member = parts[0], parts[1]
@@ -387,6 +451,10 @@ class Handler(BaseHTTPRequestHandler):
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--root", required=True, help="the folder of the groups (WSA, CPS, SHP)")
+    ap.add_argument("--extra", action="append", default=[],
+                    help="another pack to show beside the pack of the game "
+                         "(the name of the pack and the folder of it, "
+                         "the name of the tab and the folder with the equal sign)")
     ap.add_argument("--port", type=int, default=8123)
     ap.add_argument("--host", default="0.0.0.0")
     ap.add_argument("--page", default=os.path.join(os.path.dirname(os.path.abspath(__file__)), "index.html"))
@@ -399,7 +467,7 @@ def main():
     with open(args.page, "rb") as f:
         page = f.read()
 
-    index = Index(root)
+    index = Index(root, args.extra)
     groups = index.refresh(force=True)
 
     Handler.root = root
@@ -411,7 +479,7 @@ def main():
     for g in groups:
         frames = sum(m["n"] for m in g["members"])
         sys.stderr.write("viewer: %s: %d members, %d frames\n" % (g["name"], len(g["members"]), frames))
-    for v in index.variants:
+    for v in index.variants():
         sys.stderr.write("viewer: the folder %s: %s\n" % (v["id"], v["root"]))
     sys.stderr.write("viewer: http://%s:%d/\n" % (args.host, args.port))
     server.serve_forever()

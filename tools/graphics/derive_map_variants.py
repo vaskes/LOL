@@ -98,7 +98,7 @@ def motif_picture(pack, name, row, prefix):
     """The motif of the picture of the factor of 1: the rectangle of the
     table is in the cells of the game, and the picture of the factor of 1
     has one pixel for the cell."""
-    path = os.path.join(pack, 'x1', name)
+    path = os.path.join(pack, name)
     if not os.path.exists(path):
         return None
     image = Image.open(path).convert('RGBA')
@@ -109,8 +109,7 @@ def motif_picture(pack, name, row, prefix):
     return image.crop((x, y, x + w, y + h))
 
 
-def derive(pack, row, scale, threshold, dry_run):
-    x4 = os.path.join(pack, 'x4')
+def derive(pack, x4, row, scale, threshold, dry_run):
     big_path = os.path.join(x4, row['big_png'])
     small_path = os.path.join(x4, row['small_png'])
     for path in (big_path, small_path):
@@ -181,7 +180,11 @@ def derive(pack, row, scale, threshold, dry_run):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--pack', default='game/graphics/maps_x4',
-                        help='the pack of the art of the maps')
+                        help='the pack of the art of the maps (the pictures of '
+                             'the factor of 1)')
+    parser.add_argument('--x4', default='',
+                        help='the folder of the pictures of the factor of 4 '
+                             '(the folder of the upscale is next to the pack)')
     parser.add_argument('--motifs', default='tools/graphics/map_motifs.tsv',
                         help='the table of the motifs')
     parser.add_argument('--scale', type=int, default=4,
@@ -197,9 +200,14 @@ def main():
         print('the table of the motifs is empty')
         return 1
 
+    x4 = args.x4 or (args.pack.rstrip('/') + '_x4')
+    if not os.path.isdir(x4):
+        print('there is no such folder: %s' % x4)
+        return 1
+
     results = []
     for row in rows:
-        result = derive(args.pack, row, args.scale, args.threshold, args.dry_run)
+        result = derive(args.pack, x4, row, args.scale, args.threshold, args.dry_run)
         if result is None:
             return 1
         results.append(result)

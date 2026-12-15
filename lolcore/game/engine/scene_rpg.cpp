@@ -31,6 +31,19 @@ static const uint8 kMapPanelShapes[9][2] = {
 	{ 10, 8 }, { 3, 12 }, { 16, 12 }, { 3, 15 }
 };
 
+// The number of the text of the kind of the primitive ("P:3:5"): the
+// parser of the kind of the primitive.
+static int parseNumber(const char *&at) {
+	int value = 0;
+	while (*at >= '0' && *at <= '9') {
+		value = value * 10 + (*at - '0');
+		at++;
+	}
+	return value;
+}
+
+
+
 
 
 void KyraRpgEngine::setLevelShapesDim(int index, int16 &x1, int16 &x2, int dim) {
@@ -603,15 +616,59 @@ void KyraRpgEngine::dumpMapPrimitive(const std::string &folder, const std::strin
 	}
 
 	const std::string key = mapArtKey(kind);
-	const std::string path = folder + "/" + key + ".bin";
+
+	// The name of the picture of the primitive: the level, the location of
+	// the level and the kind of the primitive.  The name is in the dump,
+	// so the baker writes the picture under a name that says where the
+	// primitive is (the report of the operator of the 15th of December:
+	// the pictures of the primitives of the maps had the digest of the
+	// picture as their name, and the work with them was hard).
+	char name[256];
+	if (kind == "F") {
+		snprintf(name, sizeof(name), "LEVEL%02d/%s_ground",
+		         (int)_currentLevel, _lastBlockDataFile.c_str());
+	} else {
+		int map = 0;
+		int shape = 0;
+		if (kind.size() > 2 && kind[0] == 'P' && kind[1] == ':') {
+			const char *at = kind.c_str() + 2;
+			map = parseNumber(at);
+			if (*at == ':')
+				shape = parseNumber(++at);
+		}
+		int panelWidth = 0;
+		int panelHeight = 0;
+		if (shape >= 0 && shape < (int)ARRAYSIZE(kMapPanelShapes)) {
+			panelWidth = kMapPanelShapes[shape][0] * 8;
+			panelHeight = kMapPanelShapes[shape][1] * 8;
+		}
+		snprintf(name, sizeof(name), "LEVEL%02d/%s_wall_%d_%dx%d",
+		         (int)_currentLevel, _lastBlockDataFile.c_str(), map,
+		         panelWidth, panelHeight);
+	}
+
+	// The dump of the level: the levels that share the location share the
+	// primitives, and every level has its own dump (the name of the
+	// picture holds the level).
+	char fileName[160];
+	snprintf(fileName, sizeof(fileName), "%02d_%s.bin", (int)_currentLevel,
+	         key.c_str());
+	const std::string path = folder + "/" + fileName;
 	FILE *handle = fopen(path.c_str(), "wb");
 	if (!handle)
 		return;
 
-	const char magic[8] = {'M', 'A', 'P', 'P', 'R', 'I', 'M', '2'};
+	const char magic[8] = {'M', 'A', 'P', 'P', 'R', 'I', 'M', '3'};
 	fwrite(magic, 1, 8, handle);
 	const uint16 header[4] = {(uint16)width, (uint16)height, (uint16)tilesX, (uint16)tilesY};
 	fwrite(header, 1, sizeof(header), handle);
+	// The name of the picture and the key of the primitive.
+	const uint16 nameLen = (uint16)strlen(name);
+	fwrite(&nameLen, 1, sizeof(nameLen), handle);
+	fwrite(name, 1, nameLen, handle);
+	const uint16 keyLen = (uint16)key.size();
+	fwrite(&keyLen, 1, sizeof(keyLen), handle);
+	fwrite(key.data(), 1, keyLen, handle);
 	fwrite(_vcnPalette, 1, 384, handle);
 	fwrite(transparent.data(), 1, transparent.size(), handle);
 	fwrite(empty.data(), 1, empty.size(), handle);

@@ -589,6 +589,18 @@ bool Screen::drawMapArtPart(int pageNum, int cellX, int cellY, const std::string
 		// cells (the nearest neighbour).
 		return false;
 
+	// The trace of the art of the maps: the name of the picture of the
+	// primitive (the report of the operator of the 15th of December: the
+	// pictures of the primitives of the maps had the digest of the picture
+	// as their name, and the work with them was hard).
+	if (getenv("LOL_MAP_TRACE")) {
+		static std::string lastKey;
+		if (lastKey != key) {
+			lastKey = key;
+			fprintf(stderr, "MAPART: %s\n", entry->png.c_str());
+		}
+	}
+
 	lol::PngImage image;
 	std::string message;
 	if (!_mapArt.loadPixels(*entry, image, &message))
