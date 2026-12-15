@@ -409,10 +409,14 @@ void WSAMovie_v1::displayPackComposite(int frameNum) {
 
 	_currentFrame = frameNum;
 
-	// The frame went straight into the page: the picture of the page is
-	// the picture of the frame now.  The composition of the screen in true
-	// colour must take the page and not the figure of the pack.
-	_screen->clearTrueColourRect(_drawPage, _x, _y, _width, _height);
+	// The frame of the composite went into the page of the indices and into
+	// the layer of the art of the true colour path (the picture of the
+	// factor of 4 of the composite).  The clear of the art of the rectangle
+	// of the movie is NOT done here: the picture of the pack IS the art of
+	// the factor of 4 of the frame, and the clear took it off the screen
+	// (the report of the operator of the 15th of December: the rectangle of
+	// the movie of the intro was a grey block of the layer of the indices
+	// and the title of the game was a text of the quarter of the size).
 	// the draw is traced here
 	_screen->traceWsaDraw();
 

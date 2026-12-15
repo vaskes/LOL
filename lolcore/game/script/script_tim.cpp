@@ -466,6 +466,18 @@ void TIMInterpreter::displayText(uint16 textId, int16 flags) {
 
 	if (_textDisplayed) {
 		_screen->copyBlockToPage(0, 0, 160, 320, 40, _textAreaBuffer);
+		// The art of the text of the old line is a picture of the factor of
+		// 4: the restore of the block of the text area restores the layer of
+		// the indices only, and the art of the old line stays over the art
+		// of the background of the scene (the report of the operator of the
+		// 15th of December: the letters of the old line were left on the
+		// place where they were).  The art of the background of the scene is
+		// put back over the art of the old line: the page 3 holds the
+		// background of the scene.
+		if (_screen->trueColour()) {
+			_screen->copyTrueColour(3, _drawPage2, 0, 160, 0, 160, 320, 40, false);
+			_screen->copyTrueColour(3, 0, 0, 160, 0, 160, 320, 40, false);
+		}
 		_textDisplayed = false;
 	}
 
@@ -573,8 +585,16 @@ void TIMInterpreter::displayText(uint16 textId, int16 flags, uint8 color) {
 
 	char *text = getTableEntry(textId & 0x7FFF);
 
-	if (flags > 0)
+	if (flags > 0) {
 		_screen->copyBlockToPage(0, 0, 0, 320, 40, _textAreaBuffer);
+		// The art of the text of the old line: the restore of the block of
+		// the text area restores the layer of the indices only (the text of
+		// the cinematics is a picture of the factor of 4).
+		if (_screen->trueColour()) {
+			_screen->copyTrueColour(3, _drawPage2, 0, 0, 0, 0, 320, 40, false);
+			_screen->copyTrueColour(3, 0, 0, 0, 0, 0, 320, 40, false);
+		}
+	}
 
 	if (flags == 255)
 		return;
