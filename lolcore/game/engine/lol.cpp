@@ -5547,8 +5547,9 @@ void LoLEngine::printMapExitButtonText() {
 //
 // The operator of the 15th of December: the panel of the frame is the panel
 // of the atlas and of the backpack.  The window of the plaque (the cells
-// (13,33)-(83,94) of the panel, 71x62 cells, the outer square of the plaque
-// inside the outer frame of it) is the live map of the level of the party;
+// (15,35)-(81,92) of the panel, 67x58 cells, the square inside the frame of
+// two cells that the art of the plaque draws along the big square
+// (13,33)-(83,94)) is the live map of the level of the party;
 // the stone below the plaque (the rows 106..175 of the panel) is the legend
 // of the map.  The panel is the picture of the live layer of the screen
 // (Screen::setFrameOverlay()): RGBA at the scale of the content, the alpha 0
@@ -5806,13 +5807,19 @@ void LoLEngine::updatePanelOverlay() {
 	bool any = false;
 
 	// The atlas of the panel, in the cells of the frame: the window of the
-	// outer square of the plaque (71x62 cells) and the legend below it.
-	const int kAtlasX = Screen::SCREEN_W + 13, kAtlasY = 33, kAtlasW = 71, kAtlasH = 62;
+	// plaque inside the frame along its big square (67x58 cells) and the
+	// legend below it.
+	const int kAtlasX = Screen::SCREEN_W + 15, kAtlasY = 35, kAtlasW = 67, kAtlasH = 58;
 	const int kLegendX = Screen::SCREEN_W + 8, kLegendTextX = Screen::SCREEN_W + 24;
 	const int kLegendTextOnlyX = Screen::SCREEN_W + 6;
 	const int kLegendY = 106, kLegendStep = 8, kLegendMax = 8;
 	const uint8 kPaper[3] = { 207, 165, 76 };
 	const uint8 kFloor[3] = { 174, 121, 60 };
+	// The wall of the map of the level: the paper of the plaque darkened by the
+	// overlay of the atlas of the game (the factor 52 of generateGrayOverlay()
+	// over the paper (207, 165, 76)); the shape of the wall is the frame of
+	// AUTOBUT.SHP on the top of it.
+	const uint8 kWall[3] = { 141, 89, 48 };
 	const uint8 kInk[3] = { 222, 182, 97 };
 
 	// The button of the panel of the backpack: the frames 17 (folded) and
@@ -5932,15 +5939,15 @@ void LoLEngine::updatePanelOverlay() {
 			panelFill(canvas, cw, ch, scale,
 			          bx + _mapCoords[0][direction], by + _mapCoords[1][direction],
 			          _mapCoords[2][direction], _mapCoords[3][direction],
-			          kFloor[0], kFloor[1], kFloor[2], clipX0, clipY0, clipX1, clipY1);
+			          kWall[0], kWall[1], kWall[2], clipX0, clipY0, clipX1, clipY1);
 			panelFill(canvas, cw, ch, scale,
 			          bx + _mapCoords[4][direction], by + _mapCoords[5][direction],
 			          _mapCoords[8][direction], _mapCoords[9][direction],
-			          kFloor[0], kFloor[1], kFloor[2], clipX0, clipY0, clipX1, clipY1);
+			          kWall[0], kWall[1], kWall[2], clipX0, clipY0, clipX1, clipY1);
 			panelFill(canvas, cw, ch, scale,
 			          bx + _mapCoords[6][direction], by + _mapCoords[7][direction],
 			          _mapCoords[8][direction], _mapCoords[9][direction],
-			          kFloor[0], kFloor[1], kFloor[2], clipX0, clipY0, clipX1, clipY1);
+			          kWall[0], kWall[1], kWall[2], clipX0, clipY0, clipX1, clipY1);
 		};
 
 		auto drawMapShapeP = [&](uint8 wall, int bx, int by, int direction) {
@@ -5990,28 +5997,28 @@ void LoLEngine::updatePanelOverlay() {
 					drawMapShapeP(w31, bx, by, 3);
 					if (_wllAutomapData[w31] & 0xC0)
 						panelFill(canvas, cw, ch, scale, bx, by, 1, 6,
-						          kFloor[0], kFloor[1], kFloor[2], clipX0, clipY0, clipX1, clipY1);
+						          kWall[0], kWall[1], kWall[2], clipX0, clipY0, clipX1, clipY1);
 
 					// west wall (direction 1)
 					drawBlockWall(b1, w13, bx, by, 1);
 					drawMapShapeP(w13, bx, by, 1);
 					if (_wllAutomapData[w13] & 0xC0)
 						panelFill(canvas, cw, ch, scale, bx + 6, by, 1, 6,
-						          kFloor[0], kFloor[1], kFloor[2], clipX0, clipY0, clipX1, clipY1);
+						          kWall[0], kWall[1], kWall[2], clipX0, clipY0, clipX1, clipY1);
 
 					// east wall (direction 0)
 					drawBlockWall(b0, w02, bx, by, 0);
 					drawMapShapeP(w02, bx, by, 0);
 					if (_wllAutomapData[w02] & 0xC0)
 						panelFill(canvas, cw, ch, scale, bx, by, 7, 1,
-						          kFloor[0], kFloor[1], kFloor[2], clipX0, clipY0, clipX1, clipY1);
+						          kWall[0], kWall[1], kWall[2], clipX0, clipY0, clipX1, clipY1);
 
 					// south wall (direction 2)
 					drawBlockWall(b2, w20, bx, by, 2);
 					drawMapShapeP(w20, bx, by, 2);
 					if (_wllAutomapData[w20] & 0xC0)
 						panelFill(canvas, cw, ch, scale, bx, by + 5, 7, 1,
-						          kFloor[0], kFloor[1], kFloor[2], clipX0, clipY0, clipX1, clipY1);
+						          kWall[0], kWall[1], kWall[2], clipX0, clipY0, clipX1, clipY1);
 				}
 			}
 

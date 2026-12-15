@@ -27,6 +27,18 @@ palette of the original picture).  The stone above and below the panel is
 the stone of the same strip; the left edge of the panel is one cell of the
 next lighter tone of the palette, so that the panel is seen as a panel.
 
+The frame of the plaque is made along the big square of the panel (the
+wave W42.58): the art of 1994 draws the plaque with a wide ornamental frame
+of nine cells ((14,34)-(82,93) of the panel, the opening (22,42)-(74,85))
+and the window of the map of the port is the big square (13,33)-(83,94) of
+the panel, so the frame of nine cells fell under the map.  The report of
+the operator of the 16th of December: the frame of the plaque is exactly
+along the big square.  repaint_plaque() keeps the carving of the field of
+the art (the cells (22,42)-(74,85)), paints over the ring of the art around
+it with the stone of the field and draws the ring of two cells (the dark
+line along the big square and the light line inside it); the window of the
+map is the square (15,35)-(81,92) inside that ring.
+
 The frame is two pictures:
 
     game/graphics/wide/FRAME.CPS/frame_000.png     416x234   the scale of 1
@@ -85,6 +97,26 @@ STRIPE = (93, 68, 56)
 # strip, which the art of the factor of 4 does not hold (the buttons of the
 # field of 1994 are drawn there).
 CRISP_ROWS = 121
+
+# The big square of the plaque and the frame along it (wave W42.58).  The
+# art of the panel of 1994 draws the plaque with a wide ornamental frame of
+# nine cells (the cells (14,34)-(82,93) of the panel, the opening
+# (22,42)-(74,85)); the window of the map of the port is the big square
+# (13,33)-(83,94) of the panel, and the frame of nine cells fell under it.
+# The report of the operator of the 16th of December: the frame of the
+# plaque is made exactly along the big square -- the ring of two cells
+# (the dark line and the light line), the field inside it, so that the map
+# of the level is drawn inside the frame without the lost cells of the
+# plaque.
+PLAQUE_X0, PLAQUE_Y0 = 13, 33
+PLAQUE_X1, PLAQUE_Y1 = 84, 95
+PLAQUE_RING = 2
+# The opening of the frame of the art of 1994: the carving of the field is
+# kept, the ring around it is painted over with the stone of the field.
+PLAQUE_KEEP = (22, 42, 74, 85)
+PLAQUE_FIELD = (101, 64, 52)
+PLAQUE_LINE = (52, 28, 24)
+PLAQUE_LIGHT = (117, 76, 64)
 
 # The member of the pack of the frame and the names of the pictures.
 MEMBER = "FRAME.CPS"
@@ -216,6 +248,44 @@ def read_strip(art_x1, path):
     return strip, "(PLAYFLD.CPS)"
 
 
+def repaint_plaque(image, scale, ox, oy):
+    """The frame of the plaque along the big square (wave W42.58).
+
+    The cells of the big square (13,33)-(83,94) of the strip of the panel
+    (the cells of the strip, which are the cells of the field of 1994 down
+    the rows): the motif of the field of the art (the cells of
+    PLAQUE_KEEP) is kept, the ring of the art around it and the stone of
+    the square are painted over with the stone of the field, and the ring
+    of PLAQUE_RING cells (the dark line along the square and the light
+    line inside it) is drawn along the square.  The image is the strip of
+    the panel or the art of the factor of 4 of it (the crop of PLAYFLD.CPS
+    from the cell STRIP_X0): the cell (0,0) of the image is the cell (ox,oy)
+    of the strip, and every cell is scale pixels."""
+    w, h = image.size
+    px = image.load()
+    keepX0, keepY0, keepX1, keepY1 = PLAQUE_KEEP
+    for fy in range(PLAQUE_Y0, PLAQUE_Y1):
+        for fx in range(PLAQUE_X0, PLAQUE_X1):
+            if keepX0 <= fx <= keepX1 and keepY0 <= fy <= keepY1:
+                continue
+            border = min(fx - PLAQUE_X0, PLAQUE_X1 - 1 - fx,
+                         fy - PLAQUE_Y0, PLAQUE_Y1 - 1 - fy)
+            if border >= PLAQUE_RING:
+                colour = PLAQUE_FIELD
+            elif border == 0:
+                colour = PLAQUE_LINE
+            else:
+                colour = PLAQUE_LIGHT
+            x0 = (fx - ox) * scale
+            y0 = (fy - oy) * scale
+            if x0 < 0 or y0 < 0 or x0 + scale > w or y0 + scale > h:
+                continue
+            for yy in range(y0, y0 + scale):
+                for xx in range(x0, x0 + scale):
+                    px[xx, yy] = colour
+    return image
+
+
 def build_scale1(strip):
     """The frame of the scale of 1 out of the strip of the panel."""
     frame = Image.new("RGB", (FRAME_W, FRAME_H), STONE)
@@ -237,6 +307,7 @@ def build_scale4(frame1, art_x4):
     # The plaque and the stone around it: the art of the factor of 4 itself.
     crisp = art_x4.crop((STRIP_X0 * 4, STRIP_Y0 * 4,
                          (STRIP_X0 + STRIP_W) * 4, (STRIP_Y0 + CRISP_ROWS) * 4))
+    repaint_plaque(crisp, 4, 0, STRIP_Y0)
     frame.paste(crisp, (SCREEN_W * 4, (PAD_Y + STRIP_Y0) * 4))
 
     # The left edge of the panel: one cell of the palette at the scale of 1.
@@ -321,6 +392,7 @@ def main():
                  % (art_x4.size[0], art_x4.size[1]))
 
     strip, source = read_strip(art_x1, strip_path if os.path.exists(strip_path) else "")
+    repaint_plaque(strip, 1, 0, 0)
     frame1 = build_scale1(strip)
     frame4 = build_scale4(frame1, art_x4)
 
