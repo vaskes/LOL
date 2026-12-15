@@ -1118,6 +1118,28 @@ public:
 	 */
 	int contentScale() const { return _contentScale; }
 
+	/** The overlay of the engine over the art of the screen.
+	 *
+	 * The ruling of the operator of the 15th of December: at the factor
+	 * of 4 the whole graphical interface of the game is the art of the
+	 * pack, and the interface of 1994 does not paint the flat colour of
+	 * the palette over it.  The overlays of the engine (the menus of the
+	 * load, the save and the options, the box of the dialogue) have no
+	 * picture in the pack: they cover the art of the screen with the
+	 * colour of the palette and keep the art under them.
+	 */
+	void setLegacyOverlay(bool legacy) { _legacyOverlay = legacy; }
+	/** The art of the interface stays under the repaint of 1994. */
+	bool keepsGuiArt() const { return _contentScale > 1; }
+
+	/** Cover the cells with the colour of the palette of 1994.
+	 *
+	 * The overlay of the engine covers the cells of the true colour
+	 * frame: the cell is the colour of the page of 1994, and the art of
+	 * the cell stays under it for the restore of the screen.
+	 */
+	void coverTrueColourRect(int pageNum, int x, int y, int w, int h);
+
 	/**
 	 * Set the scale of the content of the screen.
 	 *
@@ -1617,6 +1639,9 @@ protected:
 	// of the run: it is set before the pack is read and the game does not
 	// change it while it runs.
 	int _contentScale;
+	// The overlay of the engine is drawn over the screen: it has no picture
+	// of the pack, and it covers the art of the screen.
+	bool _legacyOverlay;
 	int _hostWidth;
 	int _hostHeight;
 	uint8 _screenPalette8[256 * 3];

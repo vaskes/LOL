@@ -57,16 +57,16 @@ namespace Kyra {
 void LoLEngine::gui_drawPlayField() {
 	_screen->loadBitmap("PLAYFLD.CPS", 3, 3, 0);
 
-	// The art of the frame of the true colour of the scene page is the art
-	// of the last scene: the prologue of the game left its room there, and
-	// the copy of the page of the scene to the visible page brought it over
-	// the interface of the game (the report of the operator of the 15th of
-	// December: after the dialogue of the guard the elements of the level
-	// were drawn over the interface and they stayed in the frame buffer).
-	// The window of the scene is the only part of the page that the scene
-	// draws: the band under it is the interface of the game, and the art
-	// that is in it is gone.
-	_screen->clearTrueColourRect(_sceneDrawPage1, 0, 120, 320, 80);
+	// The art of the true colour frame of the page is replaced by the
+	// interface: the load of PLAYFLD.CPS clears the art and the figures of
+	// the whole page buffer and puts the picture of the interface of the
+	// factor 4 there.  The band under the window of the scene is the
+	// interface of the game, and the room of the last scene does not stay
+	// in it (the report of the operator of the 15th of December: after
+	// the dialogue of the guard the elements of the level were drawn over
+	// the interface; the report of the 15th of December: the interface was
+	// half of the legacy path and half of the pack - the clear of the band
+	// after the load of the interface took the art of the interface away).
 
 	if (_flagsTable[31] & 0x40) {
 		// copy compass shape
@@ -2243,6 +2243,9 @@ int GUI_LoL::runMenu(Menu &menu) {
 	_displayMenu = true;
 	_menuResult = 1;
 	_savegameOffset = 0;
+	// The panel of the menu of the engine has no picture in the pack: the
+	// menu is drawn the way it was drawn, over the art of the screen.
+	_screen->setLegacyOverlay(true);
 	backupPage0();
 
 	const ScreenDim *d = _screen->getScreenDim(8);
@@ -2521,6 +2524,8 @@ int GUI_LoL::runMenu(Menu &menu) {
 		delete[] _savegameList;
 		_savegameList = 0;
 	}
+
+	_screen->setLegacyOverlay(false);
 
 	return _menuResult;
 }

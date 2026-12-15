@@ -110,6 +110,7 @@ Screen::Screen(KyraEngine_v1 *vm, lol::Host *system, const ScreenDim *dimTable, 
 	// The scale of the content: the number of the pixels of the frame of
 	// the host that one cell of the game takes.  It is a setting of the run.
 	_contentScale = 1;
+	_legacyOverlay = false;
 	_hostWidth = SCREEN_W;
 	_hostHeight = SCREEN_H;
 	_packFramePending = false;
@@ -767,9 +768,17 @@ bool Screen::packServesMember(const std::string &member) const {
 
 std::string Screen::packContainer(const std::string &member) const {
 	// The layer of the resources knows the container: the answer is the
-	// container that is open and that holds the member.
+	// container that is open and that holds the member.  The archives of
+	// the game hold the names of their members in upper case, and the
+	// call site may spell the name in lower case (the automap asks for
+	// "autobut.shp"): the name is asked for in the spelling of the
+	// archive.
+	std::string upper = member;
+	for (size_t i = 0; i < upper.size(); i++)
+		if (upper[i] >= 'a' && upper[i] <= 'z')
+			upper[i] = (char)(upper[i] - 'a' + 'A');
 	const lol::String container =
-		_vm->resource()->memberContainer(lol::String(member.c_str()));
+		_vm->resource()->memberContainer(lol::String(upper.c_str()));
 	if (container.empty())
 		return std::string();
 	return std::string(container.c_str());
@@ -1138,12 +1147,14 @@ bool Screen::drawPackFigure(int pageNum, const std::string &member, uint32 frame
 	if (writers.size() < trueColourCells())
 		writers.assign(trueColourCells(), -1);
 
-	// The figure covers what it writes and nothing else: the draw of 1994
-	// keeps what was under the pixels of the index 0 of the shape.  The
-	// mask of the figures of the pack must follow: the figure that was
-	// there is gone.  The art of the room under the figure stays: it is
-	// the base of the transparent pixels of the figure.
-	clearTrueColourRect(pageNum, x, y, w, h, true);
+	// The figure is drawn over what the page holds: the block of the cell
+	// under it (the picture of the panel of the factor 4, the placeholder
+	// of the slot, the figure of the scene drawn before it) is the base of
+	// the transparent pixels of the figure.  The clear of the rectangle
+	// took the picture of the panel away under the figure, and the
+	// transparent pixels of the figure fell back to the indices of the
+	// page of 1994 (the report of the operator of the 15th of December: the
+	// interface was half of the legacy path and half of the pack).
 
 	// The scale of the picture of the pack: the picture of the factor 4 has
 	// four times the pixels of the cell, and the picture of the factor 1
@@ -1203,7 +1214,17 @@ bool Screen::drawPackFigure(int pageNum, const std::string &member, uint32 frame
 			// The block of the cell: the pixels of the cell at the scale of
 			// the content.
 			uint8 *dst = &pixels[at * blockBytes];
-			memset(dst, 0, blockBytes);
+
+			// The block of the cell under the figure: the figure of the pack
+			// is drawn over what the page holds (the picture of the panel of
+			// the factor 4, the placeholder of the slot), and the transparent
+			// pixels of the figure keep it.
+			uint8 underBuf[1024];
+			const bool hasUnder = basePicture && !mask.empty() && mask[at] == 2 &&
+			                      blockBytes <= sizeof(underBuf) &&
+			                      pixels.size() >= (at + 1) * blockBytes;
+			if (hasUnder)
+				memcpy(underBuf, dst, blockBytes);
 
 			// The index of the colour of the cell and the flag that the
 			// picture of the pack wrote the cell.
@@ -1220,43 +1241,15 @@ bool Screen::drawPackFigure(int pageNum, const std::string &member, uint32 frame
 					ly >= (int)legacyImage.height)
 					continue;
 				const uint8 *lsrc = &legacyImage.pixels[((size_t)ly * legacyImage.width + lx) * 4];
-				int idx;
-				if (lsrc[3] != 255) {
-					// The transparent pixel of the pack: the pixel of the
-					// index 0 of the figure of 1994.
-					if (skipTransparent)
-						continue;
-					idx = 0;
-				} else {
-					const uint32 rgb = ((uint32)lsrc[0] << 16) | ((uint32)lsrc[1] << 8) |
-									   (uint32)lsrc[2];
-					idx = tcRgbIndexOf(source, rgb);
-					if (idx == 0 && !opaque)
-						// The plot of the draw does not write the pixels of
-						// the index 0: the page keeps what was under them.
-						continue;
-				}
-
-				// The table of the transparency of the draw of 1994: it can
-				// change the index of the pixel (the plot 1, 4 and 5).  The
-				// index of the picture is the index of 1994, and the table is
-				// applied to it the way the draw of 1994 applies it.
-				if (unkPtr1 && idx >= 0 && (plotFunc == 1 || plotFunc == 5)) {
-					const uint8 t = unkPtr1[idx];
-					if (t != 0xFF) {
-						const uint8 dest = page ? page[at] : 0;
-						idx = unkPtr2[dest + (t << 8)];
-					}
-				}
-				cellIndex = idx;
-				written = true;
 
 				// The block of the cell: the pixels of the picture of the
-				// factor 4.  The art goes with its own colour: the colour
-				// of the upscale is the colour of the picture of the pack,
-				// and the entry of the palette of the screen is not used
-				// for it.  The transparent pixel of the picture keeps the
-				// colour of the cell.
+				// factor 4.  The art goes with its own colour, and its alpha
+				// goes with it: the soft edge and the shadow of the upscale
+				// are the pixels of the picture whose alpha is between 0 and
+				// 255.  The report of the operator of the 15th of December:
+				// the bottle of the inventory had the hard shadow of the
+				// picture of 1994 instead of the soft shadow of the pack.
+				bool hasVisible = false;
 				for (int sy = 0; sy < scale; sy++) {
 					for (int sx = 0; sx < scale; sx++) {
 						const int ix = lx * imgScale + (imgScale == scale ? sx : 0);
@@ -1272,10 +1265,93 @@ bool Screen::drawPackFigure(int pageNum, const std::string &member, uint32 frame
 						out[0] = src[0];
 						out[1] = src[1];
 						out[2] = src[2];
-						out[3] = (src[3] == 255) ? 255 : 0;
+						out[3] = src[3];
+						if (src[3] != 0)
+							hasVisible = true;
 					}
 				}
+
+				if (hasUnder) {
+					// The figure is drawn over the block under it: the alpha of
+					// the picture of the pack is mixed with the alpha of the
+					// block under it.  The shadow of the icon falls on the
+					// placeholder of the slot, and the placeholder stays under
+					// the transparent pixels of the icon.
+					const int count = scale * scale;
+					for (int i = 0; i < count; i++) {
+						uint8 *o = dst + (size_t)i * 4;
+						const uint8 *u = underBuf + (size_t)i * 4;
+						const int sa = o[3];
+						const int ua = u[3];
+						const int outA = sa + (ua * (255 - sa) + 127) / 255;
+						if (outA <= 0) {
+							o[0] = o[1] = o[2] = 0;
+							o[3] = 0;
+							continue;
+						}
+						for (int c = 0; c < 3; c++) {
+							const int wSrc = sa * 255;
+							const int wUnd = ua * (255 - sa);
+							o[c] = (uint8)((o[c] * wSrc + u[c] * wUnd + outA * 127) / (outA * 255));
+						}
+						o[3] = (uint8)outA;
+					}
+				}
+
+				int idx = -1;
+				bool cellWritten = false;
+				if (lsrc[3] != 255) {
+					// The transparent pixel of the picture of the factor 1:
+					// the pixel of the index 0 of the figure of 1994.  The
+					// picture of the factor 4 can hold a pixel there all the
+					// same (the soft shadow of the upscale): the pixels of
+					// the block with the alpha draw it, and the page of the
+					// index is not written.
+					if (!hasVisible) {
+						if (hasUnder)
+							memcpy(dst, underBuf, blockBytes);
+						else
+							memset(dst, 0, blockBytes);
+						continue;
+					}
+					if (!skipTransparent) {
+						idx = 0;
+						cellWritten = true;
+					}
+				} else {
+					const uint32 rgb = ((uint32)lsrc[0] << 16) | ((uint32)lsrc[1] << 8) |
+									   (uint32)lsrc[2];
+					idx = tcRgbIndexOf(source, rgb);
+					if (idx == 0 && !opaque) {
+						// The plot of the draw does not write the pixels of
+						// the index 0: the page keeps what was under them.
+						if (hasUnder)
+							memcpy(dst, underBuf, blockBytes);
+						else
+							memset(dst, 0, blockBytes);
+						continue;
+					}
+					cellWritten = true;
+				}
+
+				if (cellWritten) {
+					// The table of the transparency of the draw of 1994: it
+					// can change the index of the pixel (the plot 1, 4 and 5).
+					// The index of the picture is the index of 1994, and the
+					// table is applied to it the way the draw of 1994 applies
+					// it.
+					if (unkPtr1 && idx >= 0 && (plotFunc == 1 || plotFunc == 5)) {
+						const uint8 t = unkPtr1[idx];
+						if (t != 0xFF) {
+							const uint8 dest = page ? page[at] : 0;
+							idx = unkPtr2[dest + (t << 8)];
+						}
+					}
+					cellIndex = idx;
+				}
+				written = true;
 			} else {
+				memset(dst, 0, blockBytes);
 				for (int sy = 0; sy < scale; sy++) {
 					for (int sx = 0; sx < scale; sx++) {
 						// The pixel of the picture of the pack that goes into this
@@ -1811,7 +1887,9 @@ bool Screen::drawPackFigureGeometry(int pageNum, const std::string &member, uint
 				out[0] = src[0];
 				out[1] = src[1];
 				out[2] = src[2];
-				out[3] = src[3] != 255 ? 0 : 255;
+				// The alpha of the picture of the pack goes with the pixel:
+				// the soft edge of the upscale.
+				out[3] = src[3];
 			}
 		}
 		mask[at] = 2;
@@ -1878,7 +1956,9 @@ bool Screen::drawPackFigureGeometry(int pageNum, const std::string &member, uint
 				out[0] = src[0];
 				out[1] = src[1];
 				out[2] = src[2];
-				out[3] = (src[3] == 255) ? 255 : 0;
+				// The alpha of the picture of the pack goes with the pixel:
+				// the soft edge of the upscale.
+				out[3] = src[3];
 			} else {
 				out[0] = _screenPalette8[idx * 3 + 0];
 				out[1] = _screenPalette8[idx * 3 + 1];
@@ -1926,10 +2006,12 @@ void Screen::clearTrueColourRect(int pageNum, int x, int y, int w, int h, bool k
 	const int buffer = _pageMapping[pageNum];
 	std::vector<uint8> &mask = _tcMask[buffer];
 	std::vector<int> &writers = _tcWriter[buffer];
-	// The art of the room under the rectangle: it is the base of the
-	// transparent pixels of the figures of the pack.  The figure that is
-	// drawn over the room keeps it (the caller says that the art stays),
-	// and the page that is written over the room takes it away.
+	// The art of the cell: the art of the scene (1), the art of the
+	// interface (2), the art of the interface that an overlay of the
+	// engine covers (3).  The repaint of the interface of 1994 keeps the
+	// art of the interface (the ruling of the operator of the 15th of
+	// December: the whole graphical interface of the factor of 4 is the
+	// art of the pack), and takes the art of the scene away.
 	std::vector<uint8> &art = _tcArt[buffer];
 	if (mask.empty() && (art.empty() || keepArt))
 		return;
@@ -1945,8 +2027,47 @@ void Screen::clearTrueColourRect(int pageNum, int x, int y, int w, int h, bool k
 			const size_t at = (size_t)py * SCREEN_W + px;
 			if (!mask.empty())
 				mask[at] = 0;
-			if (!art.empty() && !keepArt)
-				art[at] = 0;
+			if (!art.empty()) {
+				if (!keepArt || art[at] != 2)
+					art[at] = 0;
+			}
+			if (!writers.empty())
+				writers[at] = -1;
+		}
+	}
+}
+
+void Screen::coverTrueColourRect(int pageNum, int x, int y, int w, int h) {
+	// The overlay of the engine covers the cells of the true colour frame
+	// with the colour of the palette of 1994: the mask 3 is the cell of
+	// the colour of the page, and the art of the interface under the
+	// overlay stays (the report of the operator of the 15th of December:
+	// the menu of the engine had no panel of the pack, and the clear of
+	// the art took the panel of the interface away with it).
+	if (!_trueColour)
+		return;
+
+	if (pageNum < 0 || pageNum >= SCREEN_PAGE_NUM)
+		return;
+
+	const int buffer = _pageMapping[pageNum];
+	std::vector<uint8> &mask = _tcMask[buffer];
+	std::vector<int> &writers = _tcWriter[buffer];
+	std::vector<uint8> &art = _tcArt[buffer];
+
+	for (int row = 0; row < h; row++) {
+		const int py = y + row;
+		if (py < 0 || py >= _screenHeight)
+			continue;
+		for (int col = 0; col < w; col++) {
+			const int px = x + col;
+			if (px < 0 || px >= SCREEN_W)
+				continue;
+			const size_t at = (size_t)py * SCREEN_W + px;
+			if (!mask.empty())
+				mask[at] = 3;
+			if (!art.empty() && art[at] != 0)
+				art[at] = 3;
 			if (!writers.empty())
 				writers[at] = -1;
 		}
@@ -1973,6 +2094,10 @@ void Screen::copyTrueColourPixel(int srcPage, int srcFrom, int dstPage, int dstT
 	std::vector<uint8> &dstMask = _tcMask[dstBuffer];
 	std::vector<uint8> &dstIndexes = _tcIndex[dstBuffer];
 	std::vector<int> &dstWriters = _tcWriter[dstBuffer];
+	std::vector<uint8> &srcArt = _tcArt[srcBuffer];
+	std::vector<uint8> &dstArt = _tcArt[dstBuffer];
+	std::vector<uint8> &srcArtPixels = _tcArtPixels[srcBuffer];
+	std::vector<uint8> &dstArtPixels = _tcArtPixels[dstBuffer];
 	if (srcMask.empty())
 		return;
 
@@ -1985,6 +2110,10 @@ void Screen::copyTrueColourPixel(int srcPage, int srcFrom, int dstPage, int dstT
 		dstIndexes.assign(trueColourCells(), 0);
 		dstWriters.assign(trueColourCells(), -1);
 	}
+	if (dstArt.size() < trueColourCells())
+		dstArt.assign(trueColourCells(), 0);
+	if (dstArtPixels.size() < trueColourCells() * tcCellBytes())
+		dstArtPixels.assign(trueColourCells() * tcCellBytes(), 0);
 
 	if (srcFrom < 0 || srcFrom >= (int)srcMask.size() || dstTo < 0 || dstTo >= (int)dstMask.size())
 		return;
@@ -2002,6 +2131,13 @@ void Screen::copyTrueColourPixel(int srcPage, int srcFrom, int dstPage, int dstT
 	if (!srcWriters.empty() && !dstWriters.empty() &&
 	    (int)srcWriters.size() > srcFrom && (int)dstWriters.size() > dstTo)
 		dstWriters[dstTo] = srcWriters[srcFrom];
+	if (!srcArt.empty() && !dstArt.empty() && srcFrom < (int)srcArt.size() && dstTo < (int)dstArt.size())
+		dstArt[dstTo] = srcArt[srcFrom];
+	if (!srcArtPixels.empty() && !dstArtPixels.empty()) {
+		const size_t artBlock = tcCellBytes();
+		if ((size_t)(srcFrom + 1) * artBlock <= srcArtPixels.size() && (size_t)(dstTo + 1) * artBlock <= dstArtPixels.size())
+			memcpy(&dstArtPixels[(size_t)dstTo * artBlock], &srcArtPixels[(size_t)srcFrom * artBlock], artBlock);
+	}
 }
 
 void Screen::copyTrueColourRow(int srcPage, int srcFrom, int dstPage, int dstTo, int w) {
@@ -2027,6 +2163,10 @@ void Screen::copyTrueColourCells(int srcPage, int dstPage, int srcCell, int dstC
 	std::vector<uint8> &dstPixels = _tcPixels[dstBuffer];
 	std::vector<uint8> &dstMask = _tcMask[dstBuffer];
 	std::vector<uint8> &dstIndexes = _tcIndex[dstBuffer];
+	std::vector<uint8> &srcArt = _tcArt[srcBuffer];
+	std::vector<uint8> &dstArt = _tcArt[dstBuffer];
+	std::vector<uint8> &srcArtPixels = _tcArtPixels[srcBuffer];
+	std::vector<uint8> &dstArtPixels = _tcArtPixels[dstBuffer];
 	if (srcMask.empty())
 		return;
 
@@ -2038,6 +2178,10 @@ void Screen::copyTrueColourCells(int srcPage, int dstPage, int srcCell, int dstC
 		dstMask.assign(trueColourCells(), 0);
 		dstIndexes.assign(trueColourCells(), 0);
 	}
+	if (dstArt.size() < trueColourCells())
+		dstArt.assign(trueColourCells(), 0);
+	if (dstArtPixels.size() < trueColourCells() * tcCellBytes())
+		dstArtPixels.assign(trueColourCells() * tcCellBytes(), 0);
 
 	const uint8 *page = getPagePtr(srcPage);
 	const size_t blockBytes = tcCellBytes();
@@ -2064,6 +2208,13 @@ void Screen::copyTrueColourCells(int srcPage, int dstPage, int srcCell, int dstC
 		const bool stale = (srcMaskValue == 1) && (srcPageValue != srcIndexValue);
 		dstMask[d] = stale ? 0 : srcMaskValue;
 		dstIndexes[d] = srcIndexValue;
+		if (!srcArt.empty() && !dstArt.empty() && s < (int)srcArt.size() && d < (int)dstArt.size())
+			dstArt[d] = srcArt[s];
+		if (!srcArtPixels.empty() && !dstArtPixels.empty()) {
+			const size_t artBlock = tcCellBytes();
+			if ((size_t)(s + 1) * artBlock <= srcArtPixels.size() && (size_t)(d + 1) * artBlock <= dstArtPixels.size())
+				memcpy(&dstArtPixels[(size_t)d * artBlock], &srcArtPixels[(size_t)s * artBlock], artBlock);
+		}
 	}
 }
 
@@ -2090,6 +2241,10 @@ bool Screen::trueColourCellsDiffer(int srcPage, int dstPage, int cell, int count
 	const std::vector<uint8> &dstIndex = _tcIndex[dstBuffer];
 	const std::vector<uint8> &srcPixels = _tcPixels[srcBuffer];
 	const std::vector<uint8> &dstPixels = _tcPixels[dstBuffer];
+	const std::vector<uint8> &srcArt = _tcArt[srcBuffer];
+	const std::vector<uint8> &dstArt = _tcArt[dstBuffer];
+	const std::vector<uint8> &srcArtPixels = _tcArtPixels[srcBuffer];
+	const std::vector<uint8> &dstArtPixels = _tcArtPixels[dstBuffer];
 
 	if (srcMask.empty() || dstMask.empty())
 		return false;
@@ -2108,6 +2263,15 @@ bool Screen::trueColourCellsDiffer(int srcPage, int dstPage, int cell, int count
 		if (!srcIndex.empty() && !dstIndex.empty() &&
 		    srcIndex[cell + i] != dstIndex[cell + i])
 			return true;
+		if (!srcArt.empty() && !dstArt.empty() && (size_t)(cell + i) < srcArt.size() && (size_t)(cell + i) < dstArt.size() &&
+		    srcArt[cell + i] != dstArt[cell + i])
+			return true;
+		if (!srcArtPixels.empty() && !dstArtPixels.empty() && srcMask[cell + i] != 0 && dstMask[cell + i] != 0) {
+			const size_t artAt = (size_t)(cell + i) * tcCellBytes();
+			if (artAt + tcCellBytes() <= srcArtPixels.size() && artAt + tcCellBytes() <= dstArtPixels.size() &&
+			    memcmp(&srcArtPixels[artAt], &dstArtPixels[artAt], tcCellBytes()) != 0)
+				return true;
+		}
 
 		// The mask and the index tell what the cell holds, and two cells
 		// can hold two different pictures with the same mask and the same
@@ -2154,6 +2318,8 @@ void Screen::zoomTrueColourRegion(int srcPage, int x1, int y1, int w1, int h1,
 	std::vector<uint8> &srcIndex = _tcIndex[srcBuffer];
 	std::vector<uint8> &srcArt = _tcArt[srcBuffer];
 	std::vector<int> &srcWriter = _tcWriter[srcBuffer];
+	std::vector<uint8> &srcArtPixels = _tcArtPixels[srcBuffer];
+	std::vector<uint8> &dstArtPixels = _tcArtPixels[dstBuffer];
 	if (srcMask.empty())
 		return;
 
@@ -2167,6 +2333,7 @@ void Screen::zoomTrueColourRegion(int srcPage, int x1, int y1, int w1, int h1,
 		dstMask.assign(trueColourCells(), 0);
 		dstIndex.assign(trueColourCells(), 0);
 		dstArt.assign(trueColourCells(), 0);
+		dstArtPixels.assign(trueColourCells() * tcCellBytes(), 0);
 		dstWriter.assign(trueColourCells(), -1);
 	}
 
@@ -2216,6 +2383,9 @@ void Screen::zoomTrueColourRegion(int srcPage, int x1, int y1, int w1, int h1,
 					const size_t to = dstCell * blockBytes + ((size_t)sy * scale + sx) * 4;
 					if (from + 4 <= srcPixels.size() && to + 4 <= dstPixels.size())
 						memcpy(&dstPixels[to], &srcPixels[from], 4);
+						if (!srcArtPixels.empty() && !dstArtPixels.empty() &&
+						    from + 4 <= srcArtPixels.size() && to + 4 <= dstArtPixels.size())
+							memcpy(&dstArtPixels[to], &srcArtPixels[from], 4);
 				}
 			}
 
@@ -2280,6 +2450,10 @@ void Screen::copyTrueColour(int srcPage, int dstPage, int x1, int y1, int x2, in
 	std::vector<uint8> &dstIndexes = _tcIndex[dstBuffer];
 	std::vector<int> &srcWriters = _tcWriter[srcBuffer];
 	std::vector<int> &dstWriters = _tcWriter[dstBuffer];
+	std::vector<uint8> &srcArt = _tcArt[srcBuffer];
+	std::vector<uint8> &dstArt = _tcArt[dstBuffer];
+	std::vector<uint8> &srcArtPixels = _tcArtPixels[srcBuffer];
+	std::vector<uint8> &dstArtPixels = _tcArtPixels[dstBuffer];
 	if (dstPixels.empty()) {
 		dstPixels.assign(trueColourCells() * tcCellBytes(), 0);
 		dstMask.assign(trueColourCells(), 0);
@@ -2288,6 +2462,10 @@ void Screen::copyTrueColour(int srcPage, int dstPage, int x1, int y1, int x2, in
 	if (dstWriters.size() < trueColourCells())
 		dstWriters.assign(trueColourCells(), -1);
 
+	if (dstArt.size() < trueColourCells())
+		dstArt.assign(trueColourCells(), 0);
+	if (dstArtPixels.size() < trueColourCells() * tcCellBytes())
+		dstArtPixels.assign(trueColourCells() * tcCellBytes(), 0);
 	// The source holds no figure of the pack: the copy covers the figures
 	// that the destination held, so they are gone.
 	if (srcPixels.empty()) {
@@ -2347,6 +2525,15 @@ void Screen::copyTrueColour(int srcPage, int dstPage, int x1, int y1, int x2, in
 			dstIndexes[(size_t)dy * SCREEN_W + dx] = srcIndexes[(size_t)sy * SCREEN_W + sx];
 			if (!srcWriters.empty() && !dstWriters.empty())
 				dstWriters[(size_t)dy * SCREEN_W + dx] = srcWriters[(size_t)sy * SCREEN_W + sx];
+			if (!srcArt.empty() && !dstArt.empty() && (size_t)(sy * SCREEN_W + sx) < srcArt.size())
+				dstArt[(size_t)dy * SCREEN_W + dx] = srcArt[(size_t)sy * SCREEN_W + sx];
+			if (!srcArtPixels.empty() && !dstArtPixels.empty()) {
+				const size_t artBlock = tcCellBytes();
+				const size_t srcArtAt = ((size_t)sy * SCREEN_W + sx) * artBlock;
+				const size_t dstArtAt = ((size_t)dy * SCREEN_W + dx) * artBlock;
+				if (srcArtAt + artBlock <= srcArtPixels.size() && dstArtAt + artBlock <= dstArtPixels.size())
+					memcpy(&dstArtPixels[dstArtAt], &srcArtPixels[srcArtAt], artBlock);
+			}
 		}
 	}
 }
@@ -2734,35 +2921,38 @@ void Screen::composeTrueColour(uint8 *dst, int pitch) {
 					uint8 *out = block + (size_t)sy * pitch;
 					for (int sx = 0; sx < scale; sx++) {
 						const uint8 *pixel = src + ((size_t)sy * scale + sx) * 4;
-						if (pixel[3] == 0) {
-							// The picture of the pack does not write this pixel:
-							// the colour of the cell is the colour of the pixel, and
-							// the art of the room is under it when the room is there.
-							const uint8 *base = 0;
-							if (!artPixels.empty() && !art.empty() && art[index]) {
-								base = &artPixels[index * blockBytes +
-								                  ((size_t)sy * scale + sx) * 4];
-							}
-							if (base && base[3] == 255) {
-								int r = base[0];
-								int g = base[1];
-								int b = base[2];
+						// The base under the pixel: the art of the room when
+						// it is there, otherwise the colour of the cell.
+						const uint8 *base = 0;
+						if (!artPixels.empty() && !art.empty() &&
+						    (art[index] == 1 || art[index] == 2)) {
+							base = &artPixels[index * blockBytes +
+							                  ((size_t)sy * scale + sx) * 4];
+						}
+						int br = cellColor[0];
+						int bg = cellColor[1];
+						int bb = cellColor[2];
+						if (base && base[3] == 255) {
+							br = base[0];
+							bg = base[1];
+							bb = base[2];
 							if (_contentScale > 1) {
 								// The art of the factor of 4: the lamp and the fade
 								// are applied to it numerically, the way they are
 								// applied to the art of the figure itself.
-								r = mixArt(r, _tcArtSrcMul[0], _tcArtTgtMul[0], mixNum, mixDen);
-								g = mixArt(g, _tcArtSrcMul[1], _tcArtTgtMul[1], mixNum, mixDen);
-								b = mixArt(b, _tcArtSrcMul[2], _tcArtTgtMul[2], mixNum, mixDen);
+								br = mixArt(br, _tcArtSrcMul[0], _tcArtTgtMul[0], mixNum, mixDen);
+								bg = mixArt(bg, _tcArtSrcMul[1], _tcArtTgtMul[1], mixNum, mixDen);
+								bb = mixArt(bb, _tcArtSrcMul[2], _tcArtTgtMul[2], mixNum, mixDen);
 							}
-							out[0] = (uint8)r;
-							out[1] = (uint8)g;
-							out[2] = (uint8)b;
-						} else {
-							out[0] = cellColor[0];
-							out[1] = cellColor[1];
-							out[2] = cellColor[2];
 						}
+						const int alpha = pixel[3];
+						if (alpha == 0) {
+							// The picture of the pack does not write this pixel:
+							// the colour of the cell is the colour of the pixel, and
+							// the art of the room is under it when the room is there.
+							out[0] = (uint8)br;
+							out[1] = (uint8)bg;
+							out[2] = (uint8)bb;
 							out[3] = 255;
 							out += 4;
 							continue;
@@ -2785,6 +2975,17 @@ void Screen::composeTrueColour(uint8 *dst, int pitch) {
 							g = rampFigure(g, off, _tcFadeDir);
 							b = rampFigure(b, off, _tcFadeDir);
 						}
+						if (alpha != 255) {
+							// The soft edge and the shadow of the upscale: the
+							// pixel of the picture with the alpha between 0 and
+							// 255 is blended over the base.  The report of the
+							// operator of the 15th of December: the bottle of
+							// the inventory had the hard shadow of the picture
+							// of 1994 instead of the soft shadow of the pack.
+							r = (r * alpha + br * (255 - alpha) + 127) / 255;
+							g = (g * alpha + bg * (255 - alpha) + 127) / 255;
+							b = (b * alpha + bb * (255 - alpha) + 127) / 255;
+						}
 						out[0] = (uint8)r;
 						out[1] = (uint8)g;
 						out[2] = (uint8)b;
@@ -2794,6 +2995,37 @@ void Screen::composeTrueColour(uint8 *dst, int pitch) {
 				}
 
 				_tcFiguresNoEntry++;
+				continue;
+			}
+
+			if (!mask.empty() && mask[index] == 0 && !art.empty() &&
+			    (art[index] == 1 || art[index] == 2) &&
+				    artPixels.size() >= (size_t)(index + 1) * blockBytes) {
+				// The base of the interface of the factor 4: the picture of the
+				// panel that the page holds (the report of the operator of the
+				// 15th of December: the interface was half of the legacy path and
+				// half of the pack).  The figure of the pack clears the mask over
+				// the panel, and the picture of the panel stays the base of the cell.
+				const uint8 *apix = &artPixels[index * blockBytes];
+				for (int sy = 0; sy < scale; sy++) {
+					uint8 *out = block + (size_t)sy * pitch;
+					for (int sx = 0; sx < scale; sx++) {
+						const uint8 *px = apix + ((size_t)sy * scale + sx) * 4;
+						int r = px[0];
+						int g = px[1];
+						int b = px[2];
+						if (_contentScale > 1) {
+							r = mixArt(r, _tcArtSrcMul[0], _tcArtTgtMul[0], mixNum, mixDen);
+							g = mixArt(g, _tcArtSrcMul[1], _tcArtTgtMul[1], mixNum, mixDen);
+							b = mixArt(b, _tcArtSrcMul[2], _tcArtTgtMul[2], mixNum, mixDen);
+						}
+						out[0] = (uint8)r;
+						out[1] = (uint8)g;
+						out[2] = (uint8)b;
+						out[3] = 255;
+						out += 4;
+						}
+				}
 				continue;
 			}
 
@@ -4791,7 +5023,21 @@ void Screen::fillRect(int x1, int y1, int x2, int y2, uint8 color, int pageNum, 
 
 	// The pack of the PNGs: the rectangle covers the figures of the pack
 	// that were under it.
-	clearTrueColourRect(pageNum, x1, y1, x2-x1+1, y2-y1+1);
+	//
+	// The ruling of the operator of the 15th of December: at the factor of
+	// 4 the whole graphical interface is the art of the pack, and the
+	// interface of 1994 does not paint the flat colour of the palette over
+	// it: the fill erases the figures of the pack, and the art of the
+	// panel under the rectangle stays the base of the cell.  At the scale
+	// of 1 the interface is the interface of 1994, and the fill takes the
+	// art away the way it did.
+	if (_contentScale > 1 && _legacyOverlay)
+		// The overlay of the engine (the menu, the box of the dialogue)
+		// covers the art of the screen: the cell is the colour of the
+		// palette of the overlay, and the art under it stays.
+		coverTrueColourRect(pageNum, x1, y1, x2-x1+1, y2-y1+1);
+	else
+		clearTrueColourRect(pageNum, x1, y1, x2-x1+1, y2-y1+1, keepsGuiArt());
 
 	if (_4bitPixelPacking) {
 		color &= 0x0F;
@@ -4882,11 +5128,20 @@ void Screen::drawClippedLine(int x1, int y1, int x2, int y2, int color) {
 void Screen::drawLine(bool vertical, int x, int y, int length, int color) {
 	uint8 *ptr = getPagePtr(_curPage) + y * SCREEN_W * _internalBytesPerPixel + x * _internalBytesPerPixel;
 
-	// The line covers the figures of the pack that were under it.
-	if (vertical)
-		clearTrueColourRect(_curPage, x, y, 1, length);
+	// The line covers the figures of the pack that were under it.  At the
+	// factor of 4 the art of the panel under the line stays (the ruling of
+	// the operator of the 15th of December: the graphical interface of the
+	// upscale is the art of the pack, and the line of 1994 is not painted
+	// over it).
+	if (_contentScale > 1 && _legacyOverlay) {
+		if (vertical)
+			coverTrueColourRect(_curPage, x, y, 1, length);
+		else
+			coverTrueColourRect(_curPage, x, y, length, 1);
+	} else if (vertical)
+		clearTrueColourRect(_curPage, x, y, 1, length, keepsGuiArt());
 	else
-		clearTrueColourRect(_curPage, x, y, length, 1);
+		clearTrueColourRect(_curPage, x, y, length, 1, keepsGuiArt());
 
 	if (_4bitPixelPacking) {
 		color &= 0x0F;
@@ -7457,6 +7712,8 @@ bool Screen::loadBitmapFromPack(const char *filename, int tempPage, int dstPage,
 	std::vector<uint8> &tcPixels = _tcPixels[buffer];
 	std::vector<uint8> &tcMask = _tcMask[buffer];
 	std::vector<uint8> &tcIndex = _tcIndex[buffer];
+	std::vector<uint8> &tcArt = _tcArt[buffer];
+	std::vector<uint8> &tcArtPixels = _tcArtPixels[buffer];
 	if (scale > 1) {
 		if (tcPixels.empty()) {
 			tcPixels.assign(trueColourCells() * tcCellBytes(), 0);
@@ -7468,6 +7725,11 @@ bool Screen::loadBitmapFromPack(const char *filename, int tempPage, int dstPage,
 		// the page held are gone.  The clear is before the draw of the
 		// picture: the picture of the factor 4 is the picture of the
 		// background, and it goes into the blocks of the cells.
+		if (tcArt.size() < trueColourCells())
+			tcArt.assign(trueColourCells(), 0);
+		if (tcArtPixels.size() < trueColourCells() * tcCellBytes())
+			tcArtPixels.assign(trueColourCells() * tcCellBytes(), 0);
+
 		clearTrueColourRect(dstPage, 0, 0, SCREEN_W, _screenHeight);
 	}
 
@@ -7553,6 +7815,21 @@ bool Screen::loadBitmapFromPack(const char *filename, int tempPage, int dstPage,
 				}
 				tcMask[at] = 2;
 				tcIndex[at] = (uint8)index;
+				if (tcArtPixels.size() >= (at + 1) * tcCellBytes()) {
+					memcpy(&tcArtPixels[at * tcCellBytes()], dst, tcCellBytes());
+					// The art of the interface of the game (the playfield,
+					// the inventory of the character, the parchment of the
+					// automap) is the art of the interface of the factor
+					// of 4: the repaint of the interface of 1994 keeps it
+					// (the ruling of the operator of the 15th of
+					// December).  The art of the scene (a room, a screen
+					// of the story) goes with the clear of the page.
+					const bool panel = member == "PLAYFLD.CPS" || member == "PARCH.CPS" ||
+					                   (member.size() == 11 && member.compare(0, 6, "INVENT") == 0 &&
+					                    member.compare(7, 4, ".CPS") == 0);
+					tcArt[at] = panel ? 2 : 1;
+				}
+
 			}
 		}
 	}

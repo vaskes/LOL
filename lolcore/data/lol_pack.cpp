@@ -352,13 +352,23 @@ int Pack::paletteIndex(const std::string &member, uint32 rgb, const std::string 
 
 const PackEntry *Pack::find(const std::string &member, uint32 frame,
 	                     const std::string &pak) const {
+	// The name of the member is the name of the file of the game: the
+	// engine calls it in the spelling of the call site ("autobut.shp" in
+	// the automap), and the pack holds it in the spelling of the manifest.
+	// The two spellings are one name: the name is compared without the
+	// case, the way the palette of the member is found.  The report of the
+	// operator of the 15th of December: the magic atlas of the scale of 4
+	// lost its legends, because the shapes of the automap were called in
+	// lower case and the pack refused every one of them (255 draws).
+	const std::string want = upperName(member);
+	const std::string wantPak = pak.empty() ? std::string() : upperName(pak);
 	for (size_t i = 0; i < _entries.size(); i++) {
 		const PackEntry &entry = _entries[i];
-		if (entry.member == member && entry.frame == frame) {
+		if (upperName(entry.member) == want && entry.frame == frame) {
 			// The pack holds a copy of the member for every container
 			// the engine may read it from: the copy of the container
 			// that is open is the copy the engine reads.
-			if (pak.empty() || entry.pak == pak)
+			if (wantPak.empty() || upperName(entry.pak) == wantPak)
 				return &entry;
 		}
 	}
@@ -366,9 +376,11 @@ const PackEntry *Pack::find(const std::string &member, uint32 frame,
 }
 
 const PackEntry *Pack::firstOf(const std::string &member, const std::string &pak) const {
+	const std::string want = upperName(member);
+	const std::string wantPak = pak.empty() ? std::string() : upperName(pak);
 	for (size_t i = 0; i < _entries.size(); i++) {
-		if (_entries[i].member == member) {
-			if (pak.empty() || _entries[i].pak == pak)
+		if (upperName(_entries[i].member) == want) {
+			if (wantPak.empty() || upperName(_entries[i].pak) == wantPak)
 				return &_entries[i];
 		}
 	}

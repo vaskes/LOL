@@ -521,8 +521,12 @@ int MainMenu::handle(int dim) {
 		height = _static.boxCoords[3];
 	}
 
+	// The box of the main menu is the overlay of the engine: it has no
+	// picture in the pack, and it covers the art of the title screen.
+	_screen->setLegacyOverlay(true);
 	drawBox(x, y, width, height, 1);
 	drawBox(x + 1, y + 1, width - 2, height - 2, 0);
+	_screen->setLegacyOverlay(false);
 
 	int selected = 0;
 

@@ -2539,6 +2539,10 @@ void LoLEngine::initDialogueSequence(int controlMode, int pageNum) {
 		_fadeText = false;
 		int cp = _screen->setCurPage(pageNum);
 
+		// The box of the dialogue is the overlay of the engine: it has no
+		// picture in the pack, and it covers the art of the interface
+		// under it (the ruling of the operator of the 15th of December).
+		_screen->setLegacyOverlay(true);
 		if (_flags.use16ColorMode) {
 			_screen->fillRect(0, 128, 319, 199, 0x44);
 			gui_drawBox(0, 129, 320, 71, 0xEE, 0xCC, -1);
@@ -2548,6 +2552,7 @@ void LoLEngine::initDialogueSequence(int controlMode, int pageNum) {
 			gui_drawBox(0, 129, 320, 71, 136, 251, -1);
 			gui_drawBox(1, 130, 318, 69, 136, 251, 252);
 		}
+		_screen->setLegacyOverlay(false);
 
 		_screen->modifyScreenDim(5, 8, 131, 306, 66);
 		_screen->modifyScreenDim(4, 1, 133, 38, 60);

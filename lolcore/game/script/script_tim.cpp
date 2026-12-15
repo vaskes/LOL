@@ -1102,7 +1102,11 @@ int TIMInterpreter::cmd_execOpcode(const uint16 *param) {
 		return 0;
 	}
 
-	if (opcode > _currentTim->opcodes->size()) {
+	// The opcode of the table: the index 0 is the opcode 0x00, and the
+	// last opcode of the table is the size of the table less one (the
+	// report of the operator of the 15th of December: the opcode of the
+	// size of the table was read beyond the table).
+	if (opcode >= _currentTim->opcodes->size() || !(*_currentTim->opcodes)[opcode]) {
 		warning("Calling unimplemented TIM opcode(0x%.02X/%d) from file '%s'", opcode, opcode, _currentTim->filename);
 		return 0;
 	}
@@ -1250,8 +1254,28 @@ int TIMInterpreter_LoL::freeAnimStruct(int index) {
 }
 
 void TIMInterpreter_LoL::advanceToOpcode(int opcode) {
-	TIM::Function *f = &_currentTim->func[_currentTim->dlgFunc];
+	// The function whose stream is advanced: the function of the dialogue
+	// that is open, and the function that is executed now when no dialogue
+	// is open.  The dialogue function is reset to -1 when the dialogue is
+	// opened (the command dialogueBox), and the command setLoopIp of the
+	// running function asks for the opcode 21 before the dialogue is
+	// answered: the read of the function -1 is the memory before the
+	// table of the functions, and the walk of its stream dies of the
+	// segmentation (the report of the operator of the 15th of December:
+	// the scene of VICTOR.WSA, the command setLoopIp, the core dump).
+	int idx = _currentTim->dlgFunc;
+	if (idx < 0 || idx >= TIM::kCountFuncs)
+		idx = _currentFunc;
+	if (idx < 0 || idx >= TIM::kCountFuncs)
+		return;
+
+	TIM::Function *f = &_currentTim->func[idx];
+	if (!f->ip)
+		return;
+
 	uint16 len = f->ip[0];
+	if (len < 3)
+		return;
 
 	while ((f->ip[2] & 0xFF) != opcode) {
 		if ((f->ip[2] & 0xFF) == 1) {
@@ -1259,6 +1283,8 @@ void TIMInterpreter_LoL::advanceToOpcode(int opcode) {
 			break;
 		}
 		len = f->ip[0];
+		if (len < 3)
+			break;
 		f->ip += len;
 	}
 
@@ -1326,8 +1352,15 @@ int TIMInterpreter_LoL::cmd_setLoopIp(const uint16 *param) {
 	if (_vm->speechEnabled()) {
 		if (_vm->snd_updateCharacterSpeech() == 2)
 			_currentTim->func[_currentFunc].loopIp = _currentTim->func[_currentFunc].ip;
-		else
+		else {
+			// The skip to the continue loop is the skip of the function
+			// that is executed now: the dialogue function may be reset
+			// (the dialogue is open and the command is the loop of the
+			// animation of the dialogue).
+			_currentTim->dlgFunc = _currentFunc;
 			advanceToOpcode(21);
+			_currentTim->dlgFunc = -1;
+		}
 	} else {
 		_currentTim->func[_currentFunc].loopIp = _currentTim->func[_currentFunc].ip;
 	}

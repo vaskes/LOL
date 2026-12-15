@@ -757,6 +757,13 @@ void Screen_LoL::copyBlockAndApplyOverlay(int page1, int x1, int y1, int page2, 
 	if (!calcBounds(iw, ih, x2, y2, w, h, na, nb, nc))
 		return;
 
+	// The draw of the automap writes the page of the indices: the art of
+	// the factor 4 that the page held under the rectangle (the parchment of
+	// the interface) is covered by the draw, and the figure of the pack is
+	// gone there.  The report of the operator of the 15th of December: the
+	// magic atlas of the scale of 4 was an empty parchment.
+	clearTrueColourRect(page2, x2 + ix, y2 + iy, w, h);
+
 	uint8 *src = getPagePtr(page1) + y1 * 320 + x1;
 	uint8 *dst = getPagePtr(page2) + (y2 + iy) * 320;
 

@@ -143,6 +143,14 @@ public:
 	using FuncType = Result (Object::*)(Arg);
 
 	Functor1Mem(Object *obj, FuncType fn) {
+		// The functor of a null function pointer is empty: the call of it
+		// is not a call of a null pointer of a member (the report of the
+		// operator of the 15th of December: the table of the opcodes of
+		// the TIM holds the unimplemented opcodes as the functors of a
+		// null pointer, and the opcode 0x02 of VICTOR4.TIM killed the
+		// game where the check of isValid() let it through).
+		if (!fn)
+			return;
 		*static_cast<Functor1<Arg, Result> *>(this) =
 			[obj, fn](Arg a) -> Result { return (obj->*fn)(a); };
 	}
@@ -155,6 +163,9 @@ public:
 	using FuncType = Result (Object::*)(Arg1, Arg2);
 
 	Functor2Mem(Object *obj, FuncType fn) {
+		// The functor of a null function pointer is empty (see Functor1Mem).
+		if (!fn)
+			return;
 		*static_cast<Functor2<Arg1, Arg2, Result> *>(this) =
 			[obj, fn](Arg1 a, Arg2 b) -> Result { return (obj->*fn)(a, b); };
 	}
@@ -167,6 +178,9 @@ public:
 	using FuncType = Result (Object::*)();
 
 	Functor0Mem(Object *obj, FuncType fn) {
+		// The functor of a null function pointer is empty (see Functor1Mem).
+		if (!fn)
+			return;
 		*static_cast<Functor0<Result> *>(this) =
 			[obj, fn]() -> Result { return (obj->*fn)(); };
 	}
