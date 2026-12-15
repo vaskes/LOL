@@ -5547,9 +5547,11 @@ void LoLEngine::printMapExitButtonText() {
 //
 // The operator of the 15th of December: the panel of the frame is the panel
 // of the atlas and of the backpack.  The window of the plaque (the cells
-// (15,35)-(81,92) of the panel, 67x58 cells, the square inside the frame of
-// two cells that the art of the plaque draws along the big square
-// (13,33)-(83,94)) is the live map of the level of the party;
+// (13,33)-(83,94) of the panel, 71x62 cells, the whole big square of the
+// plaque) is the live map of the level of the party; the report of the
+// operator of the 16th of December: the map uses the whole field that is
+// free, without the frame; the viewport of the map is the cells
+// (17,37)-(79,90) of the panel (9x9 blocks = 63x54 cells) inside it;
 // the stone below the plaque (the rows 106..175 of the panel) is the legend
 // of the map.  The panel is the picture of the live layer of the screen
 // (Screen::setFrameOverlay()): RGBA at the scale of the content, the alpha 0
@@ -5809,9 +5811,9 @@ void LoLEngine::updatePanelOverlay() {
 	bool any = false;
 
 	// The atlas of the panel, in the cells of the frame: the window of the
-	// plaque inside the frame along its big square (67x58 cells) and the
-	// legend below it.
-	const int kAtlasX = Screen::SCREEN_W + 15, kAtlasY = 35, kAtlasW = 67, kAtlasH = 58;
+	// plaque (the whole big square, 71x62 cells), the viewport of the map
+	// inside it (9x9 blocks, the margins of 4 cells) and the legend below it.
+	const int kAtlasX = Screen::SCREEN_W + 13, kAtlasY = 33, kAtlasW = 71, kAtlasH = 62;
 	const int kLegendX = Screen::SCREEN_W + 8, kLegendTextX = Screen::SCREEN_W + 24;
 	const int kLegendTextOnlyX = Screen::SCREEN_W + 6;
 	const int kLegendY = 106, kLegendStep = 8, kLegendMax = 8;
