@@ -100,6 +100,24 @@ void LoLEngine::gui_drawPlayField() {
 	_screen->setCurPage(cp);
 	_screen->copyPage(2, 0);
 	updateDrawPage2();
+
+	// The playfield of 1994 holds its own buttons: the buttons of the
+	// interface are drawn again out of the pack, the way the controls of the
+	// playfield draw them, so the buttons of the playfield are not on the
+	// screen (the report of the operator of the 15th of December: the
+	// buttons of the interface after the dialogue of the guard were the
+	// buttons of the playfield of 1994 up to the moment they were drawn
+	// again by the pack).
+	if (!_currentControlMode && _screen->contentScale() > 1) {
+		int start = 74;
+		int end = 83;
+		if (_flags.isTalkie) {
+			start = 76;
+			end = 85;
+		}
+		for (int i = start; i < end; i++)
+			gui_toggleButtonDisplayMode(i, 2);
+	}
 }
 
 void LoLEngine::gui_drawScene(int pageNum) {

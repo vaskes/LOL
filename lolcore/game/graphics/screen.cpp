@@ -576,7 +576,7 @@ bool Screen::drawMapArt(int pageNum, int x, int y, int w, int h, const std::stri
 // it).
 bool Screen::drawMapArtPart(int pageNum, int cellX, int cellY, const std::string &key,
                             int srcX, int srcY, int srcW, int srcH, bool flipped,
-                            int clipX, int clipY, int clipW, int clipH) {
+                            int clipX, int clipY, int clipW, int clipH, bool clearFirst) {
 	if (!_trueColour || _contentScale <= 1)
 		return false;
 
@@ -682,12 +682,19 @@ bool Screen::drawMapArtPart(int pageNum, int cellX, int cellY, const std::string
 
 			const size_t at = (size_t)py * SCREEN_W + px;
 			uint8 *dst = &pixels[at * blockBytes];
-			memset(dst, 0, blockBytes);
 
 			// The art of the room under the pixels of the picture: the
 			// transparent pixels of the picture do not write over it.
 			uint8 *artDst = &artPixels[at * blockBytes];
+			// The first primitive of the window of the scene (the ground of
+			// the location) starts from the clean block: the art of the last
+			// frame is not the base of this one.
+			if (clearFirst) {
+				memset(dst, 0, blockBytes);
+				memset(artDst, 0, blockBytes);
+			}
 
+			bool written = false;
 			for (int sy = 0; sy < scale; sy++) {
 				for (int sx = 0; sx < scale; sx++) {
 					const int ix = flipped ? (srcX + srcW - 1 - (col * scale + sx))
@@ -697,33 +704,80 @@ bool Screen::drawMapArtPart(int pageNum, int cellX, int cellY, const std::string
 						continue;
 
 					const uint8 *src = &image.pixels[((size_t)iy * image.width + ix) * 4];
-					if (src[3] != 255)
+					const int alpha = src[3];
+					if (alpha == 0)
 						// The transparent pixel of the picture: the art under it
 						// stays (the ground of the location under the wall that
 						// has a hole in it).
 						continue;
 
-					uint8 *out = dst + ((size_t)sy * scale + sx) * 4;
-					out[0] = src[0];
-					out[1] = src[1];
-					out[2] = src[2];
-					out[3] = 255;
+					const size_t sub = ((size_t)sy * scale + sx) * 4;
+					uint8 *out = dst + sub;
+					uint8 *artOut = artDst + sub;
 
-					uint8 *artOut = artDst + ((size_t)sy * scale + sx) * 4;
-					artOut[0] = src[0];
-					artOut[1] = src[1];
-					artOut[2] = src[2];
-					artOut[3] = 255;
+					// The base under the pixel: the art of the room when it is
+					// there, otherwise the pixel of the true colour frame that
+					// the cell already holds.
+					const uint8 *base = 0;
+					if (artOut[3] == 255)
+						base = artOut;
+					else if (out[3] == 255)
+						base = out;
+
+					if (alpha == 255) {
+						out[0] = src[0];
+						out[1] = src[1];
+						out[2] = src[2];
+						out[3] = 255;
+						artOut[0] = src[0];
+						artOut[1] = src[1];
+						artOut[2] = src[2];
+						artOut[3] = 255;
+					} else if (base) {
+						// The soft edge and the shadow of the upscale: the pixel
+						// of the picture is blended over the art under it.  The
+						// report of the operator of the 15th of December: the
+						// ground and the walls of the upscale had the soft edge,
+						// and the hard cut of it took the stones of the floor and
+						// the joints of the walls away (the black spots of the
+						// floor and the black joints of the walls).
+						out[0] = (uint8)((src[0] * alpha + base[0] * (255 - alpha) + 127) / 255);
+						out[1] = (uint8)((src[1] * alpha + base[1] * (255 - alpha) + 127) / 255);
+						out[2] = (uint8)((src[2] * alpha + base[2] * (255 - alpha) + 127) / 255);
+						out[3] = 255;
+						artOut[0] = out[0];
+						artOut[1] = out[1];
+						artOut[2] = out[2];
+						artOut[3] = 255;
+					} else {
+						// The pixel over the transparent page: the colour of the
+						// picture with its own alpha, the composition of the true
+						// colour blends it over the colour of the cell.
+						out[0] = src[0];
+						out[1] = src[1];
+						out[2] = src[2];
+						out[3] = (uint8)alpha;
+						artOut[0] = src[0];
+						artOut[1] = src[1];
+						artOut[2] = src[2];
+						artOut[3] = (uint8)alpha;
+					}
+					written = true;
 				}
 			}
 
-			// The art with its own colour: the fade and the lamp are applied
-			// to it numerically.
-			mask[at] = 2;
-			// The index of the cell is the index of the page: the layer of
-			// the indices of 1994 is the layer of the scale of 1.
-			indexes[at] = page ? page[at] : 0;
-			art[at] = 1;
+			// The cell of the picture of the primitive: a cell that the
+			// picture does not write at all (the transparent cell of the
+			// wall) keeps the cell of the art under it (the floor).
+			if (written) {
+				// The art with its own colour: the fade and the lamp are applied
+				// to it numerically.
+				mask[at] = 2;
+				// The index of the cell is the index of the page: the layer of
+				// the indices of 1994 is the layer of the scale of 1.
+				indexes[at] = page ? page[at] : 0;
+				art[at] = 1;
+			}
 		}
 	}
 
@@ -2932,17 +2986,33 @@ void Screen::composeTrueColour(uint8 *dst, int pitch) {
 						int br = cellColor[0];
 						int bg = cellColor[1];
 						int bb = cellColor[2];
-						if (base && base[3] == 255) {
-							br = base[0];
-							bg = base[1];
-							bb = base[2];
+						if (base && base[3] != 0) {
+							int ar = base[0];
+							int ag = base[1];
+							int ab = base[2];
 							if (_contentScale > 1) {
 								// The art of the factor of 4: the lamp and the fade
 								// are applied to it numerically, the way they are
 								// applied to the art of the figure itself.
-								br = mixArt(br, _tcArtSrcMul[0], _tcArtTgtMul[0], mixNum, mixDen);
-								bg = mixArt(bg, _tcArtSrcMul[1], _tcArtTgtMul[1], mixNum, mixDen);
-								bb = mixArt(bb, _tcArtSrcMul[2], _tcArtTgtMul[2], mixNum, mixDen);
+								ar = mixArt(ar, _tcArtSrcMul[0], _tcArtTgtMul[0], mixNum, mixDen);
+								ag = mixArt(ag, _tcArtSrcMul[1], _tcArtTgtMul[1], mixNum, mixDen);
+								ab = mixArt(ab, _tcArtSrcMul[2], _tcArtTgtMul[2], mixNum, mixDen);
+							}
+							const int ba = base[3];
+							if (ba == 255) {
+								br = ar;
+								bg = ag;
+								bb = ab;
+							} else {
+								// The soft pixel of the art under the figure blends
+								// with the colour of the cell (the report of the
+								// operator of the 15th of December: the ground and
+								// the walls of the upscale had the soft edge, and
+								// the palette of 1994 showed through it - the
+								// yellow spots of the floor).
+								br = (ar * ba + br * (255 - ba) + 127) / 255;
+								bg = (ag * ba + bg * (255 - ba) + 127) / 255;
+								bb = (ab * ba + bb * (255 - ba) + 127) / 255;
 							}
 						}
 						const int alpha = pixel[3];
@@ -3011,13 +3081,31 @@ void Screen::composeTrueColour(uint8 *dst, int pitch) {
 					uint8 *out = block + (size_t)sy * pitch;
 					for (int sx = 0; sx < scale; sx++) {
 						const uint8 *px = apix + ((size_t)sy * scale + sx) * 4;
-						int r = px[0];
-						int g = px[1];
-						int b = px[2];
-						if (_contentScale > 1) {
-							r = mixArt(r, _tcArtSrcMul[0], _tcArtTgtMul[0], mixNum, mixDen);
-							g = mixArt(g, _tcArtSrcMul[1], _tcArtTgtMul[1], mixNum, mixDen);
-							b = mixArt(b, _tcArtSrcMul[2], _tcArtTgtMul[2], mixNum, mixDen);
+						const int alpha = px[3];
+						// The pixel of the picture of the panel that is not
+						// written: the colour of the cell is the colour of the
+						// pixel.
+						int r = cellColor[0];
+						int g = cellColor[1];
+						int b = cellColor[2];
+						if (alpha != 0) {
+							int ar = px[0];
+							int ag = px[1];
+							int ab = px[2];
+							if (_contentScale > 1) {
+								ar = mixArt(ar, _tcArtSrcMul[0], _tcArtTgtMul[0], mixNum, mixDen);
+								ag = mixArt(ag, _tcArtSrcMul[1], _tcArtTgtMul[1], mixNum, mixDen);
+								ab = mixArt(ab, _tcArtSrcMul[2], _tcArtTgtMul[2], mixNum, mixDen);
+							}
+							if (alpha == 255) {
+								r = ar;
+								g = ag;
+								b = ab;
+							} else {
+								r = (ar * alpha + r * (255 - alpha) + 127) / 255;
+								g = (ag * alpha + g * (255 - alpha) + 127) / 255;
+								b = (ab * alpha + b * (255 - alpha) + 127) / 255;
+							}
 						}
 						out[0] = (uint8)r;
 						out[1] = (uint8)g;

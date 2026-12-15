@@ -726,7 +726,7 @@ void KyraRpgEngine::drawMapArtPrimitives() {
 	// when the flag of the level says it.
 	screen()->drawMapArtPart(_sceneDrawPage1, _sceneXoffset, 0, mapArtKey("F"),
 	                         0, 0, 176 * scale, 120 * scale, _wllProcessFlag != 0,
-	                         _sceneXoffset, 0, 176, 120);
+	                         _sceneXoffset, 0, 176, 120, true);
 
 	// The panels of the walls: the game lays them over the ground, in the
 	// order of the layout of the window of the scene.

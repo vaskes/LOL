@@ -128,6 +128,15 @@ void TextDisplayer_LoL::expandField() {
 			stepH = 1;
 		}
 
+		// The box of the dialogue is the overlay of the engine: it has no
+		// picture in the pack, and it covers the art of the interface under it
+		// (the report of the operator of the 15th of December: the field of the
+		// dialogue had the horizontal lines of the texture of the interface of
+		// the upscale - the strips of the expansion of the field copied the
+		// art of the interface under the box).
+		if (_screen->contentScale() > 1)
+			_screen->coverTrueColourRect(0, 83, 140, 235, 39);
+
 		_screen->copyRegion(83, y, 0, 0, 235, h, 0, 2, Screen::CR_NO_P_CHECK);
 
 		uint32 endTime = _vm->_host->getMillis();

@@ -643,7 +643,8 @@ public:
 	 */
 	bool drawMapArtPart(int pageNum, int cellX, int cellY, const std::string &key,
 	                    int srcX, int srcY, int srcW, int srcH, bool flipped,
-	                    int clipX = 0, int clipY = 0, int clipW = 0, int clipH = 0);
+	                    int clipX = 0, int clipY = 0, int clipW = 0, int clipH = 0,
+	                    bool clearFirst = false);
 
 	/**
 	 * Read the palettes the pack was baked with: a picture of the pack holds
