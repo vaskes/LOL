@@ -5551,7 +5551,10 @@ void LoLEngine::printMapExitButtonText() {
 // plaque) is the live map of the level of the party; the report of the
 // operator of the 16th of December: the map uses the whole field that is
 // free, without the frame; the viewport of the map is the cells
-// (17,37)-(79,90) of the panel (9x9 blocks = 63x54 cells) inside it;
+// (17,37)-(79,90) of the panel (9x9 blocks = 63x54 cells) inside it; the map
+// that fits the viewport is scaled to fill the field of the window (55x46
+// cells, the window less the margin of 8 cells) and centred in it (wave
+// W42.61);
 // the stone below the plaque (the rows 106..175 of the panel) is the legend
 // of the map.  The panel is the picture of the live layer of the screen
 // (Screen::setFrameOverlay()): RGBA at the scale of the content, the alpha 0
@@ -5848,6 +5851,32 @@ void LoLEngine::updatePanelOverlay() {
 		          kPaper[0], kPaper[1], kPaper[2], clipX0, clipY0, clipX1, clipY1);
 		any = true;
 
+		// The map of the level is drawn into its own picture of the window of
+		// the plaque (the paper and the whole drawing, with a margin for the
+		// marks that hang over the window) and then laid on the window: the
+		// wave W42.61 scales the map to fill the field of the plaque (the
+		// report of the operator of the 16th of December: the pixels of the
+		// map are pinched, the map must fill the field as his picture does)
+		// and centres it in the window.
+		const int kMapPad = 4;
+		const int mapPicW = (kAtlasW + 2 * kMapPad) * scale;
+		const int mapPicH = (kAtlasH + 2 * kMapPad) * scale;
+		std::vector<uint8> mapPic((size_t)mapPicW * mapPicH * 4, 0);
+		panelFill(mapPic, mapPicW, mapPicH, scale, 0, 0,
+		          kAtlasW + 2 * kMapPad, kAtlasH + 2 * kMapPad,
+		          kPaper[0], kPaper[1], kPaper[2], 0, 0, mapPicW, mapPicH);
+		auto mapFill = [&](int cellX, int cellY, int cellW, int cellH,
+		                   uint8 r, uint8 g, uint8 b) {
+			panelFill(mapPic, mapPicW, mapPicH, scale,
+			          cellX - kAtlasX + kMapPad, cellY - kAtlasY + kMapPad, cellW, cellH,
+			          r, g, b, 0, 0, mapPicW, mapPicH);
+		};
+		auto mapBlit = [&](const uint8 *rgba, int w, int h, int cellX, int cellY) {
+			panelBlit(mapPic, mapPicW, mapPicH, scale, rgba, w, h,
+			          cellX - kAtlasX + kMapPad, cellY - kAtlasY + kMapPad,
+			          0, 0, mapPicW, mapPicH);
+		};
+
 		// The bounds of the map the party has seen: the columns and the
 		// rows of the blocks that have the flags of the map.
 		int col0 = 0, col1 = 31, row0 = 0, row1 = 31;
@@ -5894,9 +5923,11 @@ void LoLEngine::updatePanelOverlay() {
 		const int marginY = (kAtlasH - visRows * 6) / 2;
 		int startCol = col0, startRow = row0;
 		int originX = marginX, originY = marginY;
+		bool mapFit = false;
 		if (anyBlock) {
 			const int spanX = col1 - col0 + 1;
 			const int spanY = row1 - row0 + 1;
+			mapFit = (spanX <= visCols && spanY <= visRows);
 			const int pc = _currentBlock & 0x1F;
 			const int pr = (_currentBlock >> 5) & 0x1F;
 			// The report of the operator of the 16th of December: the map is drawn
@@ -5944,18 +5975,15 @@ void LoLEngine::updatePanelOverlay() {
 			if (((1 << direction) & _levelBlockProperties[block].flags) ||
 			    ((_wllAutomapData[wall] & 0x1F) != 13))
 				return;
-			panelFill(canvas, cw, ch, scale,
-			          bx + _mapCoords[0][direction], by + _mapCoords[1][direction],
-			          _mapCoords[2][direction], _mapCoords[3][direction],
-			          kWall[0], kWall[1], kWall[2], clipX0, clipY0, clipX1, clipY1);
-			panelFill(canvas, cw, ch, scale,
-			          bx + _mapCoords[4][direction], by + _mapCoords[5][direction],
-			          _mapCoords[8][direction], _mapCoords[9][direction],
-			          kWall[0], kWall[1], kWall[2], clipX0, clipY0, clipX1, clipY1);
-			panelFill(canvas, cw, ch, scale,
-			          bx + _mapCoords[6][direction], by + _mapCoords[7][direction],
-			          _mapCoords[8][direction], _mapCoords[9][direction],
-			          kWall[0], kWall[1], kWall[2], clipX0, clipY0, clipX1, clipY1);
+			mapFill(bx + _mapCoords[0][direction], by + _mapCoords[1][direction],
+			        _mapCoords[2][direction], _mapCoords[3][direction],
+			        kWall[0], kWall[1], kWall[2]);
+			mapFill(bx + _mapCoords[4][direction], by + _mapCoords[5][direction],
+			        _mapCoords[8][direction], _mapCoords[9][direction],
+			        kWall[0], kWall[1], kWall[2]);
+			mapFill(bx + _mapCoords[6][direction], by + _mapCoords[7][direction],
+			        _mapCoords[8][direction], _mapCoords[9][direction],
+			        kWall[0], kWall[1], kWall[2]);
 		};
 
 		auto drawMapShapeP = [&](uint8 wall, int bx, int by, int direction) {
@@ -5964,10 +5992,9 @@ void LoLEngine::updatePanelOverlay() {
 				return;
 			const PanelPicture *pic = panelPicture("AUTOBUT.SHP", 11 + (l << 2) + direction);
 			if (pic)
-				panelBlit(canvas, cw, ch, scale, pic->rgba.data(), pic->width, pic->height,
-				          bx + _mapCoords[10][direction] - 2,
-				          by + _mapCoords[11][direction] - 2,
-				          clipX0, clipY0, clipX1, clipY1);
+				mapBlit(pic->rgba.data(), pic->width, pic->height,
+				        bx + _mapCoords[10][direction] - 2,
+				        by + _mapCoords[11][direction] - 2);
 			includeLegend(l);
 		};
 
@@ -5988,8 +6015,7 @@ void LoLEngine::updatePanelOverlay() {
 
 					const int bx = kAtlasX + originX + (gc - startCol) * 7;
 					const int by = kAtlasY + originY + (gr - startRow) * 6;
-					panelFill(canvas, cw, ch, scale, bx, by, 7, 6,
-					          kFloor[0], kFloor[1], kFloor[2], clipX0, clipY0, clipX1, clipY1);
+					mapFill(bx, by, 7, 6, kFloor[0], kFloor[1], kFloor[2]);
 
 					const uint16 b0 = calcNewBlockPosition(bl, 0);
 					const uint16 b2 = calcNewBlockPosition(bl, 2);
@@ -6004,29 +6030,25 @@ void LoLEngine::updatePanelOverlay() {
 					drawBlockWall(b3, w31, bx, by, 3);
 					drawMapShapeP(w31, bx, by, 3);
 					if (_wllAutomapData[w31] & 0xC0)
-						panelFill(canvas, cw, ch, scale, bx, by, 1, 6,
-						          kWall[0], kWall[1], kWall[2], clipX0, clipY0, clipX1, clipY1);
+						mapFill(bx, by, 1, 6, kWall[0], kWall[1], kWall[2]);
 
 					// west wall (direction 1)
 					drawBlockWall(b1, w13, bx, by, 1);
 					drawMapShapeP(w13, bx, by, 1);
 					if (_wllAutomapData[w13] & 0xC0)
-						panelFill(canvas, cw, ch, scale, bx + 6, by, 1, 6,
-						          kWall[0], kWall[1], kWall[2], clipX0, clipY0, clipX1, clipY1);
+						mapFill(bx + 6, by, 1, 6, kWall[0], kWall[1], kWall[2]);
 
 					// east wall (direction 0)
 					drawBlockWall(b0, w02, bx, by, 0);
 					drawMapShapeP(w02, bx, by, 0);
 					if (_wllAutomapData[w02] & 0xC0)
-						panelFill(canvas, cw, ch, scale, bx, by, 7, 1,
-						          kWall[0], kWall[1], kWall[2], clipX0, clipY0, clipX1, clipY1);
+						mapFill(bx, by, 7, 1, kWall[0], kWall[1], kWall[2]);
 
 					// south wall (direction 2)
 					drawBlockWall(b2, w20, bx, by, 2);
 					drawMapShapeP(w20, bx, by, 2);
 					if (_wllAutomapData[w20] & 0xC0)
-						panelFill(canvas, cw, ch, scale, bx, by + 5, 7, 1,
-						          kWall[0], kWall[1], kWall[2], clipX0, clipY0, clipX1, clipY1);
+						mapFill(bx, by + 5, 7, 1, kWall[0], kWall[1], kWall[2]);
 				}
 			}
 
@@ -6038,8 +6060,7 @@ void LoLEngine::updatePanelOverlay() {
 			const int by = kAtlasY + originY + (pr - startRow) * 6;
 			const PanelPicture *cursor = panelPicture("AUTOBUT.SHP", 59 + _currentDirection);
 			if (cursor)
-				panelBlit(canvas, cw, ch, scale, cursor->rgba.data(), cursor->width, cursor->height,
-				          bx - 3, by - 2, clipX0, clipY0, clipX1, clipY1);
+				mapBlit(cursor->rgba.data(), cursor->width, cursor->height, bx - 3, by - 2);
 		}
 
 		// The marks of the legend of the level on the map and the entries
@@ -6072,8 +6093,64 @@ void LoLEngine::updatePanelOverlay() {
 			if (pic) {
 				const int mx = kAtlasX + originX + (gc2 - startCol) * 7 - 3;
 				const int my = kAtlasY + originY + (gr2 - startRow) * 6 - 3;
-				panelBlit(canvas, cw, ch, scale, pic->rgba.data(), pic->width, pic->height,
-				          mx, my, clipX0, clipY0, clipX1, clipY1);
+				mapBlit(pic->rgba.data(), pic->width, pic->height, mx, my);
+			}
+		}
+
+		// The picture of the map on the window of the plaque: the map that
+		// fits the viewport of 9x9 blocks is scaled to fill the field of the
+		// plaque (the window less the margin of 8 cells, 55x46 cells) and
+		// centred in it; a map wider (higher) than the viewport is laid on
+		// the window as it is (the part of the map around the party).
+		{
+			int bx0 = mapPicW, by0 = mapPicH, bx1 = -1, by1 = -1;
+			for (int y = 0; y < mapPicH; y++) {
+				const uint8 *p = &mapPic[(size_t)y * mapPicW * 4];
+				for (int x = 0; x < mapPicW; x++, p += 4) {
+					if (p[0] == kPaper[0] && p[1] == kPaper[1] && p[2] == kPaper[2])
+						continue;
+					if (x < bx0) bx0 = x;
+					if (x > bx1) bx1 = x;
+					if (y < by0) by0 = y;
+					if (y > by1) by1 = y;
+				}
+			}
+			if (bx1 >= bx0 && by1 >= by0) {
+				const int bw = bx1 - bx0 + 1, bh = by1 - by0 + 1;
+				int dx, dy, dw = bw, dh = bh;
+				if (mapFit) {
+					const int fitW = (kAtlasW - 16) * scale;
+					const int fitH = (kAtlasH - 16) * scale;
+					double zoom = (double)fitW / (double)bw;
+					const double zoomH = (double)fitH / (double)bh;
+					if (zoomH < zoom) zoom = zoomH;
+					if (zoom > 2.0) zoom = 2.0;
+					dw = (int)(bw * zoom + 0.5);
+					dh = (int)(bh * zoom + 0.5);
+					dx = clipX0 + (clipX1 - clipX0 - dw) / 2;
+					dy = clipY0 + (clipY1 - clipY0 - dh) / 2;
+				} else {
+					dx = bx0 + (kAtlasX - kMapPad) * scale;
+					dy = by0 + (kAtlasY - kMapPad) * scale;
+				}
+				for (int y = 0; y < dh; y++) {
+					const int py = dy + y;
+					if (py < clipY0 || py >= clipY1 || py < 0 || py >= ch)
+						continue;
+					const int sy = by0 + (int)((long long)y * bh / dh);
+					for (int x = 0; x < dw; x++) {
+						const int px = dx + x;
+						if (px < clipX0 || px >= clipX1 || px < 0 || px >= cw)
+							continue;
+						const int sx = bx0 + (int)((long long)x * bw / dw);
+						const uint8 *s = &mapPic[((size_t)sy * mapPicW + sx) * 4];
+						uint8 *d = &canvas[((size_t)py * cw + px) * 4];
+						d[0] = s[0];
+						d[1] = s[1];
+						d[2] = s[2];
+						d[3] = 255;
+					}
+				}
 			}
 		}
 
