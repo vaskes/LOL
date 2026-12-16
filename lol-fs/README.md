@@ -121,8 +121,7 @@ The full-copy stream form (`keystream = SHAKE256(absorb(entire copy))`;
 operator on the 16th of December 2026**: it does not grow the artifact, but
 it looks like an ordinary archive, while the offset table — although it
 quadruples the size — is the statement that an arbitrary asset is restored
-from coordinates alone by the holder of the copy (the operator: «выглядит
-как насмешка как кодом можно восстановить произвольный ассет»).  The
+from coordinates alone by the holder of the copy.  The
 quadrupling of the size is a non-goal anyway (above).
 
 **Never key on a digest.** A SHA-256 of a commercial release is public
