@@ -1,9 +1,12 @@
 # LOL-FS
 
-> **STATUS: IN PROGRESS** — the assembler of the offset-table (pi-fs) form
-> is written: `lol-fs/lolfs.py` (the wave W43.1).  The extractor, the
-> manifest and the gate are not written yet.  The list of the work is at the
-> end of this file (`## TODO`).
+> **STATUS: SHIPPED (1.0.0)** — the tool is `lol-fs/lolfs.py` (stdlib-only
+> Python, CPU-only): the assembler of the pi-fs offset table (W43.1), the
+> extractor (GOG installer / ISO 9660 / directory), the manifest, the
+> freshness gate and the rebuild (W43.2), with the progress bar and ETA,
+> `--json`, `--version` and `doctor`.  The external hosting of the artifact
+> is the operator's action and is pending the artifact (the HD pack itself
+> is produced by the AI pipeline outside this module).
 
 Possession-gated, CPU-only assembly of the Lands of Lore HD asset pack.
 The user's own, currently purchased game copy is the key. The distributed
@@ -138,6 +141,56 @@ artifact fails loudly (rc 3).  The measured numbers of the wave: the note
 `docs/port/notes/W43.1-LOLFS-PIFS-OFFSET-TABLE.md`; the tests:
 `lol-fs/tests/test_lolfs.py` (synthetic dictionaries only).
 
+## The product: the commands (1.0.0)
+
+One file, stdlib-only, CPU-only:
+
+    python3 lol-fs/lolfs.py keyinfo  COPY              # size, sha256, md5, census
+    python3 lol-fs/lolfs.py encode   --key COPY --in PAYLOAD --out ARTIFACT
+    python3 lol-fs/lolfs.py decode   --key COPY --in ARTIFACT --out PAYLOAD
+    python3 lol-fs/lolfs.py verify   --key COPY --in ARTIFACT
+    python3 lol-fs/lolfs.py extract  SOURCE --out DIR [--kind auto|gog|iso|dir] [--pin SHA|--manifest M]
+    python3 lol-fs/lolfs.py manifest build   --key COPY --out M.json [--extracted DIR] [--artifact A ...]
+    python3 lol-fs/lolfs.py manifest verify  --manifest M.json [--key COPY] [--root DIR]
+    python3 lol-fs/lolfs.py gate     COPY --pin SHA|--manifest M.json
+    python3 lol-fs/lolfs.py rebuild  --key NEW --manifest OLD --payloads DIR --out DIR --manifest-out M
+    python3 lol-fs/lolfs.py doctor
+
+Common flags: `--quiet` (no progress bar), `--json` (one JSON object on
+stdout instead of the human text).  The progress bars with ETA go to stderr
+only — a tty gets the \r bar (label, percent, done/total, rate, ETA), a pipe
+gets a line every 10% for the logs — so stdout stays clean for data.
+
+The end-user flow: `gate` the copy (the freshness), `decode` the artifact
+with the copy, install the pack.  The maintainer's flow: `extract` the
+assets, run the AI pipeline (outside this module), `encode` the payloads,
+`manifest build`, publish externally; on a GOG update: `rebuild`.
+
+The exit codes: 0 ok;  2 the key/gate failed (wrong, corrupt or absent copy);
+3 the artifact or the source failed (truncated, corrupt, unknown form,
+multi-extent ISO);  1 usage.
+
+## External hosting (prepared, pending the artifact)
+
+The artifact (the encoded HD pack) does not exist yet — the HD pack itself
+is produced by the AI pipeline outside this module.  When it exists:
+
+- [ ] the archive.org upload (preservation durability) + the torrent/IPFS
+      (resilience), per the Distribution section above;
+- [ ] the manifest (`lolfs-manifest-1`) published next to it;
+- [ ] the link from this repo — the README is the only place the link lives;
+- [ ] the repo stays code-only: no EA bytes, no derivative art, no artifact.
+
+## The good-faith outreach to EA
+
+An email to copyright@ea.com was sent requesting a non-exclusive license /
+permission to distribute derivative, neuro-generated assets for this 1994
+game.  No answer was expected and none came.
+
+The date of the send is not recorded in the kit: the line entered the
+repository on 16.12.2026 (the commit e5641913).  The exact date is for the
+operator to fill in here.
+
 ## Distribution & posture
 
 - Repo: code only. Git cannot hold tens of GB and should not.
@@ -158,16 +211,30 @@ unanswered.  The risk is named here, not hidden.
 - Track the current GOG installer hash.
 - On a GOG update: re-verify copies, rebuild LOL-FS against the new installer,
   publish the new artifact + manifest.
+- The rebuild is a command: `lolfs rebuild --key NEW --manifest OLD
+  --payloads DIR --out DIR --manifest-out M` — the gate against the old pin
+  is the trigger (an unchanged copy: nothing to do, `--force` to redo), then
+  the fresh extraction, the re-encode of every payload against the new copy,
+  the new manifest.  Publishing stays external (above).
 - Between updates the gate is stable; no server, no phone-home, no online check.
 
 ## TODO
 
-- [ ] Extractor: GOG (`GAME.DAT`), EA App install, retail CD ISO -> assets.
+- [x] Extractor: GOG (`GAME.DAT`), EA App install, retail CD ISO -> assets —
+      `lolfs.py extract`, the pure-stdlib ISO 9660 reader (W43.2).
 - [x] Assembler: offset-table (pi-fs) form — `lol-fs/lolfs.py` (W43.1).
-- [x] SHAKE256 full-copy form — rejected by the operator ruling of 16.12.2026 (the offset table is the form; see `## Encoding`).
-- [ ] Manifest: installer SHA-256 pin + per-asset CRC.
-- [ ] Gate keyed to current GOG installer hash.
-- [ ] Rebuild script triggered on GOG installer change.
-- [ ] External hosting (archive.org + torrent/IPFS); repo link.
-- [ ] Document good-faith EA outreach (date, no response).
-- [ ] Keep repo free of EA bytes and derivative art.
+- [x] SHAKE256 full-copy form — rejected by the operator ruling of 16.12.2026
+      (the offset table is the form; see `## Encoding`).
+- [x] Manifest: installer SHA-256 pin + per-asset CRC — `lolfs.py manifest
+      build/verify`, the format `lolfs-manifest-1` (W43.2).
+- [x] Gate keyed to current GOG installer hash — `lolfs.py gate`, the
+      freshness gate (W43.2).
+- [x] Rebuild script triggered on GOG installer change — `lolfs.py rebuild`,
+      the gate against the old pin is the trigger (W43.2).
+- [ ] External hosting (archive.org + torrent/IPFS); repo link — prepared:
+      the checklist above; pending the artifact, the operator's action.
+- [ ] Document good-faith EA outreach (date, no response) — the section
+      above; the date is for the operator.
+- [x] Keep repo free of EA bytes and derivative art — the standing rule: the
+      tests are synthetic, the artifacts live on the stand, the repo is
+      code-only.
