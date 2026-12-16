@@ -97,13 +97,17 @@ on both; the differences are the wrapper: the GOG image has no `DEMOS/`
 
 ## Encoding
 
-Two interchangeable forms, both requiring the full copy:
+The form is the **offset table (pi-fs)**: every output byte is a reference
+into the copy.  Pure coordinates, no literals in the artifact.
 
-- **Offset table (pi-fs).** Every output byte is a reference into the copy.
-  Pure coordinates, no literals in the artifact.
-- **Full-copy stream.** `keystream = SHAKE256(absorb(entire copy))`;
-  `artifact = pack XOR keystream`. No short key exists; without the copy the
-  stream is unpredictable.
+The full-copy stream form (`keystream = SHAKE256(absorb(entire copy))`;
+`artifact = pack XOR keystream`) was considered and **rejected by the
+operator on the 16th of December 2026**: it does not grow the artifact, but
+it looks like an ordinary archive, while the offset table — although it
+quadruples the size — is the statement that an arbitrary asset is restored
+from coordinates alone by the holder of the copy (the operator: «выглядит
+как насмешка как кодом можно восстановить произвольный ассет»).  The
+quadrupling of the size is a non-goal anyway (above).
 
 **Never key on a digest.** A SHA-256 of a commercial release is public
 (redump / manifests). Keying on the digest would let anyone open the artifact
@@ -160,7 +164,7 @@ unanswered.  The risk is named here, not hidden.
 
 - [ ] Extractor: GOG (`GAME.DAT`), EA App install, retail CD ISO -> assets.
 - [x] Assembler: offset-table (pi-fs) form — `lol-fs/lolfs.py` (W43.1).
-- [ ] Assembler: SHAKE256 full-copy form (the interchangeable second form).
+- [x] SHAKE256 full-copy form — rejected by the operator ruling of 16.12.2026 (the offset table is the form; see `## Encoding`).
 - [ ] Manifest: installer SHA-256 pin + per-asset CRC.
 - [ ] Gate keyed to current GOG installer hash.
 - [ ] Rebuild script triggered on GOG installer change.

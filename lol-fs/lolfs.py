@@ -32,8 +32,11 @@ Container LOLFS1, all integers little-endian (a big-endian host is refused
 loudly at startup):
 
   magic   8s   b"LOLFS1\\0\\0"
-  form    H    1 = offset table (pi-fs);  2 is reserved for the SHAKE256
-               full-copy stream form of the README (not written yet)
+  form    H    1 = offset table (pi-fs), the form of the module.  The
+               SHAKE256 full-copy stream form was rejected by the operator
+               ruling of 16.12.2026 (lol-fs/README.md, "Encoding"): it looks
+               like an ordinary archive, the offset table is the statement.
+               Form 2 stays rejected, not reserved.
   keysha  32s  sha256 of the dictionary file
   keysize Q    size of the dictionary file, bytes
   paylen  Q    size of the payload, bytes
