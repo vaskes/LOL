@@ -64,6 +64,17 @@ The pin is the integrity of the exact copy and the trigger of the rebuild
 (the gate is rebuilt when the installer changes); the key stays the whole
 copy: the sha256 is not the key ("Never key on a digest").
 
+The game image of this copy (`GAME.DAT`, ISO 9660, volume `LOL_V102`,
+306751488 bytes, sha256 `ac718d8a5f485fc71f6e6a53be5e9ac6cf8174a457764ecae4de4f68a6f38040`)
+was checked against our original EU CD ISO (`cd.iso`, volume `LOL_CD`,
+316833792 bytes, sha256 `80f5c0d5eb08db4b9a0b2225335c4a4932b5d3849baf114724aa308fa30cced1`)
+(the wave W42.65): the game data is the same — `DATA/` is 199 files,
+303054826 bytes, byte-identical, the digest of the list `bc3de21ed4dcc3fd`
+on both; the differences are the wrapper: the GOG image has no `DEMOS/`
+(48 files), pads the three `README.*` with the zeros and rebuilds
+`WESTWOOD.001` with its own build paths; the dates are 1994-10-14 against
+1994-02-11.
+
 ## Why a freshness gate
 
 - Pirate mirrors of a 1993 title are stale: a years-old torrent with a couple of
