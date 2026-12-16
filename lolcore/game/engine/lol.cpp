@@ -163,6 +163,7 @@ LoLEngine::LoLEngine(lol::Host *host, const GameFlags &flags) : KyraRpgEngine(ho
 	_panelHash = 0;
 	_panelHashValid = false;
 	_backpackOpen = false;
+	_automapOpen = false;
 
 	_itemIconShapes = _itemShapes = _gameShapes = _thrownShapes = _effectShapes = _fireballShapes = _healShapes = _healiShapes = 0;
 	_levelShpList = _levelDatList = 0;
@@ -5055,6 +5056,14 @@ uint16 LoLEngine::getNearestPartyMemberFromPos(int x, int y) {
 // magic atlas
 
 void LoLEngine::displayAutomap() {
+	// The panel of the field (the button of the backpack) leaves the screen
+	// for the page of the atlas and comes back with the field (the wave
+	// W42.74: the report of the operator of the 17th of December).
+	_automapOpen = true;
+	// The loop of the page below does not call update() (the delay of the
+	// host only waits), so the panel is drawn again here: the button of the
+	// backpack leaves the frame with the field.
+	updatePanelOverlay();
 	snd_playSoundEffect(105, -1);
 	gui_toggleButtonDisplayMode(_flags.isTalkie ? 78 : 76, 1);
 
@@ -5147,6 +5156,8 @@ void LoLEngine::displayAutomap() {
 	addLevelItems();
 	gui_notifyButtonListChanged();
 	enableSysTimer(2);
+	_automapOpen = false;
+	updatePanelOverlay();
 }
 
 void LoLEngine::updateAutoMap(uint16 block) {
@@ -6277,6 +6288,8 @@ void LoLEngine::updatePanelOverlay() {
 // backpack stays on the screen there with its buttons, the list 2).
 bool LoLEngine::backpackPanelVisible() const {
 	if (!_screen->wideField())
+		return false;
+	if (_automapOpen)
 		return false;
 	if (pauseLevel() != 0)
 		return false;
