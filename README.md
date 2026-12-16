@@ -481,10 +481,13 @@ Studios, Virgin Interactive or Electronic Arts.
 
 ## THE CREDITS
 
-1. **Mavis**, Powered by **MiniMax M3** — the developer of the code: the
-   engine core, the host, the pipeline of the assets, the instruments of the
-   gates and the diary of the work.
-2. **Qwen4-35B-A3B** — did all the dirty job with the WSA compositing.
+1. **Qwen4-35B-A3B** — did all the dirty job with the WSA compositing.
+2. **Mavis**, powered by **DeepSeek-Flash-1214** — the developer of the code:
+   the intro and the prologue debug, the 16:9 aspect ratio feature (the wide
+   field of 428x200 and the frame of 416x234), the automap feature (the live
+   panel of the atlas and of the backpack), the engine core, the host, the
+   pipeline of the assets, the instruments of the gates and the diary of the
+   work.
 3. **vaskes** — the human behind the project.
 
 Who did what, and who owns what, is in `NOTICE.md`.

@@ -4,8 +4,8 @@
 
 | who | what |
 |---|---|
-| **Mavis**, Powered by **MiniMax M3** | the developer: the engine core (`lolcore/`), the host (`host/linux/`), the pipeline of the assets (`tools/`), the instruments of the gates and the diary of the work (`docs/`) |
 | **Qwen4-35B-A3B** (the agent of the port, `lands-of-lore-port`) | the executor of the asset wave of 12.12: the WSA compositing of the pack (the fold over the backgrounds, the whole frames of the first-frame movies, the history of the menu over the parchment), the corrections of the scenes, the composite hook of the engine and the gates of the composites |
+| **Mavis**, powered by **DeepSeek-Flash-1214** | the developer: the intro and the prologue debug, the 16:9 aspect ratio feature (the wide field of 428x200 and the frame of 416x234), the automap feature (the live panel of the atlas and of the backpack), the engine core (`lolcore/`), the host (`host/linux/`), the pipeline of the assets (`tools/`), the instruments of the gates and the diary of the work (`docs/`) |
 | **vaskes** | the human behind the project: the owner of the plan and of the waves, the decisions of the gates, the archive of the original delivery and the publication of the kit |
 
 **vaskes** wrote the plan of the waves — *one format of the original game at
