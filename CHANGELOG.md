@@ -18,6 +18,12 @@ The commits that are after the release v0.1.2.
 
 ### 2026-12-16
 
+- **docs(pipelines)** — README upscales x4 not x2, x2 is unstable; SeedVR2 production ready, ESRGAN deprecated (`5d62dc29`)
+  WSA done and SHP next, glyphs/UI by hand with nearest neighbour to prevent tearing; ESRGAN results unacceptable (Mavis, 2026-12-16)
+
+- **docs(changelog)** — rebuild for the donor notice (`d4d38914`)
+  (Mavis, 2026-12-16)
+
 - **docs(notice)** — credit the donor of the automap and inventory idea (`1455d57f`)
   idea taken from Blind77a/LandsOfLore-ThroneOfChaos-ScummVM, no code copied, written from scratch; donor ignored the aspect ratio (Mavis, 2026-12-16)
 
