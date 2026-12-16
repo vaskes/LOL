@@ -3649,6 +3649,20 @@ void Screen::updateFrameIndices() {
 	else
 		_host->grabPalette(pal, 0, 256);
 
+	// The four special colours of the palette of the scene (the slots
+	// 192..195): the game writes the colour of the text into them while it
+	// prints a message (Screen_LoL::copyColor(192, col) and
+	// Screen_LoL::fadeColor(192, 252, ...)), and the palette of the screen
+	// follows the write.  The frame and the overlay do not use them: a
+	// stone pixel of the frame that took the slot 192 (the colour of the
+	// box of the messages, the same as the slot 252) turned white with the
+	// message of the pick-up and red with the message of the wall (the
+	// report of the operator of the 16th of December).  The nearest entry
+	// is looked up among the entries the text does not change, and the
+	// colour of the box is the slot 252 (the same colour, distance 0).
+	const int kSpecialFirst = 192;
+	const int kSpecialCount = 4;
+
 	// The colours of the frame are few: the map of the colour to the entry
 	// of the palette is made once per colour and not once per pixel.
 	std::map<uint32, uint8> nearest;
@@ -3664,6 +3678,8 @@ void Screen::updateFrameIndices() {
 		int best = 0;
 		int bestDistance = 0x7FFFFFFF;
 		for (int i = 0; i < 256; i++) {
+			if (i >= kSpecialFirst && i < kSpecialFirst + kSpecialCount)
+				continue;
 			const int dr = (int)pal[i * 3 + 0] - (int)src[0];
 			const int dg = (int)pal[i * 3 + 1] - (int)src[1];
 			const int db = (int)pal[i * 3 + 2] - (int)src[2];
@@ -3724,6 +3740,8 @@ void Screen::updateFrameIndices() {
 					int best = 0;
 					int bestDistance = 0x7FFFFFFF;
 					for (int i = 0; i < 256; i++) {
+						if (i >= kSpecialFirst && i < kSpecialFirst + kSpecialCount)
+							continue;
 						const int dr = (int)pal[i * 3 + 0] - (int)ov[0];
 						const int dg = (int)pal[i * 3 + 1] - (int)ov[1];
 						const int db = (int)pal[i * 3 + 2] - (int)ov[2];
