@@ -18,6 +18,12 @@ The commits that are after the release v0.1.2.
 
 ### 2026-12-16
 
+- **docs(notes)** — W42.62 the small frames of SHP and the bake of the factor 4 (`b1c4c385`)
+  frames with the short side 1..3 px get resolution 4..12 under the node minimum 16, ComfyUI 400, the wrapper counts problems and goes on; tiny marks by hand nearest neighbour; ITEMICN.SHP is in progress, 138+2 frames complete in the old x4, none tiny (Mavis, 2026-12-16)
+
+- **docs(changelog)** — rebuild for the production models note (`306d0e1a`)
+  (Mavis, 2026-12-16)
+
 - **docs(pipelines)** — name the exact production SeedVR2 models (`4479813b`)
   DiT seedvr2_7b_fp16.safetensors + VAE ema_vae_fp16.safetensors, exact/lab/seed 42/blocks_to_swap 36/sdpa, other models give different results (Mavis, 2026-12-16)
 
