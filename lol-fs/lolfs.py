@@ -65,6 +65,12 @@ Commands:
   gate     KEY --pin SHA|--manifest M   the freshness gate: the copy must be
                                          the pinned current one (the README's
                                          stale-mirror lockout)
+  rebuild  --key NEW --manifest OLD --payloads DIR --out DIR --manifest-out M
+                                         the maintainer's rebuild on a GOG
+                                         installer change: the gate against the
+                                         old pin, the fresh extraction, the
+                                         re-encode of every payload, the new
+                                         manifest; publishing stays external
   doctor                                 the environment self-check
 
 Common flags: --quiet (no progress on stderr), --json (one JSON object on
@@ -960,30 +966,45 @@ def cmd_verify(args):
     return 0
 
 
+def _detect_kind(src):
+    """auto: a directory, an MZ executable (the GOG installer), or an ISO."""
+    if os.path.isdir(src):
+        return "dir"
+    with open(src, "rb") as f:
+        head = f.read(2)
+        is_iso = False
+        if head != b"MZ":
+            f.seek(16 * SECTOR)
+            blk = f.read(6)
+            is_iso = len(blk) == 6 and blk[0] == 1 and blk[1:6] == b"CD001"
+    if head == b"MZ":
+        return "gog"
+    if is_iso:
+        return "iso"
+    raise LolFsError(
+        "%s: unknown source — not a directory, not an MZ executable, no ISO "
+        "9660 descriptor at sector 16" % src, 3)
+
+
+def _run_extract(src, outdir, kind, quiet=False, workdir=None,
+                 keep_work=False, innoextract=None):
+    os.makedirs(outdir, exist_ok=True)
+    if kind == "gog":
+        workdir = workdir or os.path.join(outdir, ".gog_work")
+        return extract_gog(src, outdir, workdir, innoextract=innoextract,
+                           quiet=quiet, keep_work=keep_work)
+    if kind == "iso":
+        return extract_iso(src, outdir, quiet=quiet)
+    return extract_dir(src, outdir, quiet=quiet)
+
+
 def cmd_extract(args):
     quiet, as_json = args.quiet, args.json
     t0 = time.time()
     src = args.source
     kind = args.kind
     if kind == "auto":
-        if os.path.isdir(src):
-            kind = "dir"
-        else:
-            with open(src, "rb") as f:
-                head = f.read(2)
-                is_iso = False
-                if head != b"MZ":
-                    f.seek(16 * SECTOR)
-                    blk = f.read(6)
-                    is_iso = len(blk) == 6 and blk[0] == 1 and blk[1:6] == b"CD001"
-            if head == b"MZ":
-                kind = "gog"
-            elif is_iso:
-                kind = "iso"
-            else:
-                raise LolFsError(
-                    "%s: unknown source — not a directory, not an MZ "
-                    "executable, no ISO 9660 descriptor at sector 16" % src, 3)
+        kind = _detect_kind(src)
     gate = "skipped"
     if kind in ("gog", "iso"):
         gate, _ = gate_source(src, pin=args.pin, manifest=args.manifest,
@@ -991,16 +1012,9 @@ def cmd_extract(args):
     elif args.pin or args.manifest:
         sys.stderr.write("LOLFS NOTE: the freshness gate pins a file copy; a "
                          "directory source is not gated\n")
-    os.makedirs(args.out, exist_ok=True)
-    if kind == "gog":
-        workdir = args.workdir or os.path.join(args.out, ".gog_work")
-        res = extract_gog(src, args.out, workdir,
-                          innoextract=args.innoextract, quiet=quiet,
-                          keep_work=args.keep_work)
-    elif kind == "iso":
-        res = extract_iso(src, args.out, quiet=quiet)
-    else:
-        res = extract_dir(src, args.out, quiet=quiet)
+    res = _run_extract(src, args.out, kind, quiet=quiet,
+                       workdir=args.workdir, keep_work=args.keep_work,
+                       innoextract=args.innoextract)
     res["gate"] = gate
     res["total_s"] = round(time.time() - t0, 2)
     if as_json:
@@ -1066,30 +1080,31 @@ def _walk_files(root):
     return out
 
 
-def manifest_build(args):
-    quiet = args.quiet
-    t0 = time.time()
-    copy_name = os.path.basename(args.key)
+def _build_manifest_dict(key_path, extracted=None, artifact_paths=(),
+                         quiet=False):
+    """The manifest dictionary: the copy pin, the per-asset census of a tree,
+    the artifact headers.  Shared by `manifest build` and `rebuild`."""
     t = {}
+    copy_name = os.path.basename(key_path)
     t0 = time.time()
-    p = Progress(os.path.getsize(args.key), "manifest: sha256 of the copy", quiet)
-    sha = sha256_file(args.key, progress=p)
+    p = Progress(os.path.getsize(key_path), "manifest: sha256 of the copy", quiet)
+    sha = sha256_file(key_path, progress=p)
     p.finish()
     t["copy_s"] = round(time.time() - t0, 2)
     t0 = time.time()
-    md5 = md5_file(args.key)
+    md5 = md5_file(key_path)
     t["copy_md5_s"] = round(time.time() - t0, 2)
     m = {
         "format": "lolfs-manifest-1",
         "tool": "lolfs %s" % LOLFS_VERSION,
         "created_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-        "copy": {"name": copy_name, "size": os.path.getsize(args.key),
+        "copy": {"name": copy_name, "size": os.path.getsize(key_path),
                  "sha256": sha, "md5": md5},
         "assets": [],
         "artifacts": [],
     }
-    if args.extracted:
-        files = _walk_files(args.extracted)
+    if extracted:
+        files = _walk_files(extracted)
         total = sum(os.path.getsize(pth) for pth, _ in files)
         pr = Progress(total, "manifest: %d assets" % len(files), quiet)
         done = 0
@@ -1099,26 +1114,31 @@ def manifest_build(args):
             m["assets"].append({"path": rel, "size": size, "crc32": crc,
                                 "sha256": psha})
         pr.finish()
-        m["assets_root"] = args.extracted
-    for a in args.artifact:
+        m["assets_root"] = extracted
+    for a in artifact_paths:
         entry = read_artifact_header(a)
         entry["file_sha256"] = sha256_file(a)
         m["artifacts"].append(entry)
+    return m, t
+
+
+def manifest_build(args):
+    m, t = _build_manifest_dict(args.key, args.extracted, args.artifact,
+                                args.quiet)
     with open(args.out, "w") as f:
         json.dump(m, f, indent=1)
         f.write("\n")
     result = {"command": "manifest-build", "out": args.out,
               "copy": m["copy"], "assets": len(m["assets"]),
-              "artifacts": len(m["artifacts"]),
-              "timings_s": t, "total_s": round(time.time() - t0, 2)}
+              "artifacts": len(m["artifacts"]), "timings_s": t}
     if args.json:
         print(json.dumps(result))
         return 0
     print("manifest:   %s" % args.out)
-    print("copy:       %s (%d bytes, sha256 %s)" % (copy_name, m["copy"]["size"], sha))
+    print("copy:       %s (%d bytes, sha256 %s)" % (m["copy"]["name"], m["copy"]["size"], m["copy"]["sha256"]))
     print("assets:     %d" % len(m["assets"]))
     print("artifacts:  %d" % len(m["artifacts"]))
-    print("time:       %.2f s" % result["total_s"])
+    print("time:       %.2f s (copy hashing)" % (t["copy_s"] + t["copy_md5_s"]))
     return 0
 
 
@@ -1233,6 +1253,96 @@ def cmd_gate(args):
         return 0
     print("gate:       %s — the copy is the pinned current one" % status)
     print("key:        %s (sha256 %s)" % (args.key, sha))
+    return 0
+
+
+def cmd_rebuild(args):
+    """The maintainer's rebuild when GOG ships a new installer: the gate
+    against the old pin, the fresh extraction, the re-encode of every payload
+    against the new copy, the new manifest.  Publishing the artifact and the
+    manifest externally stays the operator's action (the README)."""
+    quiet, as_json = args.quiet, args.json
+    t0 = time.time()
+    with open(args.manifest) as f:
+        old = json.load(f)
+    old_sha = old.get("copy", {}).get("sha256")
+    p = Progress(os.path.getsize(args.key), "rebuild: sha256 of the new copy", quiet)
+    new_sha = sha256_file(args.key, progress=p)
+    p.finish()
+    changed = new_sha != old_sha
+    if not changed and not args.force:
+        print("rebuild:    the copy is the pinned one (sha256 %s) — GOG has "
+              "not changed; nothing to rebuild (--force to redo anyway)"
+              % new_sha)
+        return 0
+    result = {"command": "rebuild", "old_copy_sha256": old_sha,
+              "new_copy_sha256": new_sha, "changed": changed,
+              "forced": bool(args.force)}
+    # 1. the fresh asset tree
+    if args.no_extract:
+        if not args.tree:
+            raise LolFsError(
+                "rebuild --no-extract needs --tree (the asset tree the new "
+                "manifest records)", 1)
+        tree = args.tree
+        result["extracted"] = None
+    else:
+        tree = args.tree_out or os.path.join(args.out, "tree")
+        kind = _detect_kind(args.key)
+        res = _run_extract(args.key, tree, kind, quiet=quiet,
+                           workdir=args.workdir, keep_work=args.keep_work,
+                           innoextract=args.innoextract)
+        result["extracted"] = {"files": res["files"], "bytes": res["bytes"],
+                               "mode": res["mode"]}
+    # 2. the re-encode of every payload against the new copy
+    os.makedirs(args.out, exist_ok=True)
+    rt = {}
+    dic, keysize, keysha = load_dictionary(args.key, quiet=quiet, timings=rt)
+    payload_names = sorted(n for n in os.listdir(args.payloads)
+                           if os.path.isfile(os.path.join(args.payloads, n)))
+    if not payload_names:
+        raise LolFsError("%s: no payload files to encode" % args.payloads, 1)
+    artifact_paths = []
+    encoded = []
+    for name in payload_names:
+        src = os.path.join(args.payloads, name)
+        with open(src, "rb") as f:
+            payload = f.read()
+        offsets = encode_payload(payload, dic, quiet=quiet)
+        crc = zlib.crc32(payload)
+        dst = os.path.join(args.out, name + ".lolfS")
+        write_artifact(dst, keysize, keysha, len(payload), crc, offsets)
+        artifact_paths.append(dst)
+        encoded.append({"payload": name, "size": len(payload),
+                        "crc32": "%08x" % crc, "artifact": dst})
+    result["encoded"] = encoded
+    # 3. the new manifest
+    m, mt = _build_manifest_dict(args.key, tree, artifact_paths, quiet)
+    with open(args.manifest_out, "w") as f:
+        json.dump(m, f, indent=1)
+        f.write("\n")
+    result["manifest"] = args.manifest_out
+    result["manifest_copy_sha256"] = m["copy"]["sha256"]
+    result["timings_s"] = {**rt, **mt}
+    result["total_s"] = round(time.time() - t0, 2)
+    if as_json:
+        print(json.dumps(result))
+        return 0
+    print("rebuild:    %s" % ("the copy changed (old pin %s, new %s)"
+                               % (old_sha, new_sha) if changed else
+                               "forced (--force; the copy is the pinned one)"))
+    if result["extracted"]:
+        print("extracted:  %d files, %d bytes -> %s"
+              % (result["extracted"]["files"], result["extracted"]["bytes"], tree))
+    print("encoded:    %d payloads -> %d artifacts (%s)"
+          % (len(encoded), len(encoded), args.out))
+    for e in encoded:
+        print("            %s (%d bytes, crc32 %s)"
+              % (e["payload"], e["size"], e["crc32"]))
+    print("manifest:   %s (new pin %s)" % (args.manifest_out, m["copy"]["sha256"]))
+    print("next:       publish the artifacts + the manifest externally; the "
+          "repo stays code-only")
+    print("time:       %.2f s" % result["total_s"])
     return 0
 
 
@@ -1354,6 +1464,24 @@ def main(argv=None):
     p.add_argument("--pin", help="the sha256 of the current copy")
     p.add_argument("--manifest", help="a manifest whose copy pin is checked")
     p.set_defaults(fn=cmd_gate)
+
+    p = sub.add_parser("rebuild", parents=[common],
+                       help="the maintainer's rebuild on a GOG installer change")
+    p.add_argument("--key", required=True, help="the new copy (the GOG installer)")
+    p.add_argument("--manifest", required=True, help="the old manifest (its pin is the trigger)")
+    p.add_argument("--payloads", required=True, help="the directory of the payload files to re-encode")
+    p.add_argument("--out", required=True, help="where the new artifacts are written")
+    p.add_argument("--manifest-out", required=True, help="where the new manifest is written")
+    p.add_argument("--tree-out", help="where the fresh asset tree is extracted (default <out>/tree)")
+    p.add_argument("--tree", help="with --no-extract: the asset tree the new manifest records")
+    p.add_argument("--no-extract", action="store_true",
+                   help="skip the extraction (--tree is required then)")
+    p.add_argument("--force", action="store_true",
+                   help="rebuild even when the copy did not change")
+    p.add_argument("--innoextract", help="the path of innoextract")
+    p.add_argument("--workdir", help="where GAME.DAT is unpacked")
+    p.add_argument("--keep-work", action="store_true")
+    p.set_defaults(fn=cmd_rebuild)
 
     p = sub.add_parser("doctor", help="the environment self-check")
     p.set_defaults(fn=cmd_doctor)

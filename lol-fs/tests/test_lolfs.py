@@ -653,5 +653,113 @@ class ManifestTest(unittest.TestCase):
         self.assertEqual(doc["assets"]["ok"], 2)
 
 
+class RebuildTest(unittest.TestCase):
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp(prefix="lolfs-rebuild-")
+        self._err = sys.stderr
+        sys.stderr = io.StringIO()
+        # the old copy and the new copy: two synthetic dictionaries
+        self.key_old = os.path.join(self.tmp, "key_old.bin")
+        self.key_new = os.path.join(self.tmp, "key_new.bin")
+        with open(self.key_old, "wb") as f:
+            f.write(synth(1 << 20, 0x10D))
+        with open(self.key_new, "wb") as f:
+            f.write(synth(1 << 20, 0xBEEF))
+        self.sha_old = lolfs.sha256_file(self.key_old)
+        self.sha_new = lolfs.sha256_file(self.key_new)
+        # the asset tree and the payloads
+        self.tree = os.path.join(self.tmp, "tree")
+        os.makedirs(os.path.join(self.tree, "DATA"))
+        with open(os.path.join(self.tree, "DATA", "A.PAK"), "wb") as f:
+            f.write(synth(4096, 21))
+        self.payloads = os.path.join(self.tmp, "payloads")
+        os.makedirs(self.payloads)
+        for name, seed in (("ASSET1.BIN", 31), ("ASSET2.BIN", 32)):
+            with open(os.path.join(self.payloads, name), "wb") as f:
+                f.write(synth(8192, seed))
+        # the old manifest: built against the old copy
+        self.old_manifest = os.path.join(self.tmp, "old_manifest.json")
+        self.old_arts = os.path.join(self.tmp, "old_arts")
+        os.makedirs(self.old_arts)
+        old_arts = []
+        with open(self.key_old, "rb") as f:
+            dic = lolfs.Dictionary(f.read(), quiet=True)
+        for name in sorted(os.listdir(self.payloads)):
+            payload = synth(8192, 31 if name == "ASSET1.BIN" else 32)
+            offsets = lolfs.encode_payload(payload, dic, quiet=True)
+            art = os.path.join(self.old_arts, name + ".lolfS")
+            lolfs.write_artifact(art, 1 << 20, self.sha_old, len(payload),
+                                 zlib.crc32(payload), offsets)
+            old_arts.append(art)
+        r = self._cli("manifest", "build", "--key", self.key_old, "--out",
+                      self.old_manifest, "--extracted", self.tree,
+                      "--artifact", old_arts[0], "--artifact", old_arts[1],
+                      "--quiet")
+        self.assertEqual(r.returncode, 0, r.stderr)
+
+    def tearDown(self):
+        sys.stderr = self._err
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def _cli(self, *args):
+        tool = os.path.join(HERE, os.pardir, "lolfs.py")
+        return subprocess.run([sys.executable, tool] + list(args),
+                              capture_output=True, text=True)
+
+    def test_rebuild_on_a_changed_copy(self):
+        out = os.path.join(self.tmp, "new_arts")
+        new_manifest = os.path.join(self.tmp, "new_manifest.json")
+        tree_out = os.path.join(self.tmp, "tree_new")
+        r = self._cli("rebuild", "--key", self.key_new, "--manifest",
+                      self.old_manifest, "--payloads", self.payloads,
+                      "--out", out, "--manifest-out", new_manifest,
+                      "--no-extract", "--tree", self.tree, "--quiet")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("the copy changed", r.stdout)
+        self.assertIn("2 payloads -> 2 artifacts", r.stdout)
+        # the new manifest pins the new copy and the new artifacts
+        import json as _json
+        with open(new_manifest) as f:
+            m = _json.load(f)
+        self.assertEqual(m["copy"]["sha256"], self.sha_new)
+        self.assertEqual(len(m["artifacts"]), 2)
+        for a in m["artifacts"]:
+            self.assertEqual(a["copy_sha256"], self.sha_new)
+        # the new artifacts decode with the new copy and give the payloads back
+        for name in ("ASSET1.BIN", "ASSET2.BIN"):
+            r = self._cli("verify", "--key", self.key_new, "--in",
+                          os.path.join(out, name + ".lolfS"), "--quiet")
+            self.assertEqual(r.returncode, 0, r.stderr)
+        # the gate: the new copy passes, the old copy is stale
+        r = self._cli("gate", self.key_new, "--manifest", new_manifest, "--quiet")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        r = self._cli("gate", self.key_old, "--manifest", new_manifest, "--quiet")
+        self.assertEqual(r.returncode, 2)
+        # a second rebuild on an unchanged copy: nothing to do
+        r = self._cli("rebuild", "--key", self.key_new, "--manifest",
+                      new_manifest, "--payloads", self.payloads,
+                      "--out", out, "--manifest-out", new_manifest,
+                      "--no-extract", "--tree", self.tree, "--quiet")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("nothing to rebuild", r.stdout)
+        # ... and with --force it proceeds
+        r = self._cli("rebuild", "--key", self.key_new, "--manifest",
+                      new_manifest, "--payloads", self.payloads,
+                      "--out", out, "--manifest-out", new_manifest,
+                      "--no-extract", "--tree", self.tree, "--force", "--quiet")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("forced", r.stdout)
+
+    def test_rebuild_needs_tree_with_no_extract(self):
+        r = self._cli("rebuild", "--key", self.key_new, "--manifest",
+                      self.old_manifest, "--payloads", self.payloads,
+                      "--out", os.path.join(self.tmp, "x1"),
+                      "--manifest-out", os.path.join(self.tmp, "x2.json"),
+                      "--no-extract", "--quiet")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("--tree", r.stderr)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
