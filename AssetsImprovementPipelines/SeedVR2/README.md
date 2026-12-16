@@ -1,9 +1,11 @@
 # SeedVR2 — the upscale of the graphics of the port
 
 > **STATUS: PRODUCTION READY — quality acceptable.**
-> The pass of the WSA is finished and the pass of the SHP is next.
-> The production run is the factor 4 (`--upscale_factor=4`,
-> output `game/graphics/png_x4`).
+> The passes of the CPS, the WSA and the SHP are finished (the production run
+> is the factor 4, `--upscale_factor=4`, output `game/graphics/png_x4`), and
+> the whole pass is made by the driver `x4_pipeline.py` (the blocks CPS, WSA
+> and SHP, the state of the tree of the factor 4, the manifest of the factor
+> 4).
 >
 > **The exact production models** (the workflow `seedvr2_upscale.json`):
 > the DiT **`seedvr2_7b_fp16.safetensors`** (7B, fp16) and the VAE
@@ -14,8 +16,9 @@
 > different results and are not the production ones.
 >
 > The factor 2 of SeedVR2 is unstable and gives a bad blurry or unusable
-> result.  Some classes of SHP (glyphs, UI elements) are upscaled by hand
-> with the nearest neighbour to prevent tearing.
+> result.  The tiny marks of the SHP (the short side of 1..3 pixels: the
+> glyphs and the UI elements) and the frames the model missed are upscaled by
+> the nearest neighbour x4 to prevent tearing.
 
 ## What this is
 
@@ -39,6 +42,7 @@ The files of the folder:
 
 | the file | what it is |
 |---|---|
+| `x4_pipeline.py` | the driver of the production pass of the factor 4: the blocks CPS, WSA and SHP, the state `game/graphics/png_x4/x4_state.tsv`, the nearest neighbour for the tiny marks of the SHP, the manifest of the factor 4 |
 | `upscale_gfx.py` | the wrapper: it talks to the server of ComfyUI over its API and makes every picture of a folder bigger |
 | `seedvr2_upscale.json` | the workflow of the upscale (the format of the API of ComfyUI) |
 | `requirements.txt` | what the wrapper needs (the library of the pictures) |
@@ -53,6 +57,7 @@ The files of the folder:
 | the server | ComfyUI 0.48.0 (the version that is tested; the pack of the nodes asks for the latest one) |
 | the licence of the core | GPL-3.0 (the file `LICENSE` of the tree of ComfyUI) |
 | the API | `http://127.0.0.1:8188` (the default of the wrapper) |
+| the second server | the same ComfyUI on the second card: the same start with `--port 8189` (the SHP block uses both servers; the WSA stays on 8188) |
 | the start that is tested | `python3 main.py --extra-model-paths-config /app/ComfyUI/user/extra_model_paths.yaml --listen 0.0.0.0 --port 8188 --lowvram --reserve-vram 0.5 --enable-triton-backend --enable-manager --use-sage-attention` |
 
 The flags of the start are the flags of the memory (`--lowvram` and
@@ -317,6 +322,178 @@ prompt (`/history/<id>`) and the download of the result (`/view`).  The
 workflow of the template is **not** changed: the nodes of the copy of it are
 the ones that are changed, so the file of the workflow stays as it is.
 
+## The pipeline of the production pass: `x4_pipeline.py`
+
+The wrapper `upscale_gfx.py` upscales one folder of pictures.  The production
+pass of the pack is wider: the pack has 18 197 pictures in three kinds (the
+screens CPS, the movies WSA, the shapes SHP), the manifest of the pack holds
+the same picture in the rows of two containers, the tree of the factor 4 was
+made by the chain of the runs before the driver, and the pack is baked again
+by every wave.  The driver `x4_pipeline.py` does the whole pass:
+
+* it reads the manifest of the pack (`game/graphics/png/manifest.tsv`) and the
+  state of the tree of the factor 4 (`game/graphics/png_x4/x4_state.tsv`);
+* for every picture of the block it decides: **up to date** (the sha256 of the
+  picture of the factor 1 is the sha256 of the state, the size of the factor 4
+  is the size of the factor 1 times 4, the method is `seedvr2` or `nearest`),
+  **stale** (the picture of the factor 1 was baked again and its sha256
+  changed, or the size of the factor 4 is wrong), **missing** (the picture of
+  the factor 4 is not there), **tiny** (the short side times 4 is less than
+  16) or **forced** (`--force` or `--force-members`);
+* it sends the pictures to the models with the wrapper (`upscale_gfx.py` with
+  the workflow `seedvr2_upscale.json`, the picture by picture, never the
+  sequence workflow), a member split into the chunks of the pictures between
+  the servers of the block;
+* it makes the tiny marks and, in the SHP block, every picture that is missed
+  after the pass of the model by the nearest neighbour x4;
+* it saves the state after every chunk and rebuilds the manifest of the factor
+  4 (`tools/make_x4_manifest.py`).
+
+### The rules of the blocks
+
+| the block | what it holds | the server | the workflow | the nearest neighbour |
+|---|---|---|---|---|
+| CPS | the screens of the game (145 pictures) | 8188 | `seedvr2_upscale.json` | the missed pictures only with `--nearest-missing` (the default: a missed picture is a failure) |
+| WSA | the movies of the scenes and the cinematics (7 179 pictures) | **8188 only** | `seedvr2_upscale.json`, the picture by picture | the same as the CPS |
+| SHP | the shapes (11 768 pictures) | **both**, 8188 and 8189 | `seedvr2_upscale.json` | the tiny marks (the short side times 4 less than 16) and **every** picture that is missed after the pass of the model |
+
+The rules of the blocks are the lessons of the waves W42.51..W42.69:
+
+* **The WSA only on the first GPU (8188).**  The second GPU (8189) gives the
+  wrong sizes for the sparse frames of the movie: the flag `SITEFLAG.WSA`
+  (six frames of 72x32, most of them transparent) came back from 8189 with
+  sizes that are not 288x128.
+* **The SHP on both GPUs.**  The SHP is the biggest block, and the frames of
+  one member are independent: the member is split into the near-equal chunks
+  by the pictures and the chunks go to the servers in parallel (the 256 frames
+  of `WRAITH.SHP` — 128 to each GPU).
+* **The tiny marks — the nearest neighbour.**  The node
+  `SeedVR2VideoUpscaler` takes the resolution of the short side of 16 at least
+  (its field `resolution` has the minimum of 16), and the wrapper asks the
+  short side times 4.  A mark with the short side of 1..3 pixels (the class of
+  the glyphs and the UI marks) the model cannot make; it is upscaled by the
+  nearest neighbour x4 (the rule of the operator: the marks of that class are
+  upscaled by the nearest neighbour to prevent tearing).
+* **The missed frames of the SHP — the nearest neighbour.**  Whatever the
+  model left behind in the SHP (an error of the server, a timeout, the tiny
+  mark) is filled by the nearest neighbour x4 after the pass of the model.
+
+### The state of the tree of the factor 4
+
+`game/graphics/png_x4/x4_state.tsv` keeps a row per picture of the pack:
+
+| the column | what it is |
+|---|---|
+| `png` | the path of the picture of the pack (e.g. `SHP/ORC.SHP/frame_001.png`) |
+| `sha256_x1` | the sha256 of the picture of the factor 1 the picture of the factor 4 was made of |
+| `method` | `seedvr2` (the model) or `nearest` (the nearest neighbour x4) |
+| `width_x4`, `height_x4` | the size of the picture of the factor 4 |
+| `time` | when it was made |
+
+The state is keyed by the sha256 of the picture of the factor 1 and not by the
+time of the file: a wave bakes the pack again and rewrites every picture of
+the factor 1, so the time of the files says nothing about what is stale.  The
+tree of the factor 4 that was made before the state file is **adopted**: a
+picture whose size of the factor 4 is right and that has no row in the state
+becomes a row of the state (`method=seedvr2`, the sha256 of the picture of the
+factor 1 of today); `--no-adopt` turns the adoption off.  The state is saved
+after every chunk (the temporary file `x4_state.tsv.tmp` and the rename), so an
+interrupted run does not lose what it has made.
+
+### After a wave bakes the pack again
+
+1. the picture of the factor 1 is rewritten by the bake, its sha256 changes,
+   and the next run of the pipeline finds the picture stale and makes it
+   again;
+2. a member whose pictures were fixed by a wave but whose sha256 the state has
+   not seen yet (the state was adopted from the tree) is forced by the name:
+   `--force-members <the member>` (the black and the blue of the monsters of
+   W42.68 — `APARITIN.SHP`, `WRAITH.SHP`, `TCABAL.SHP`, `HEAL.SHP`,
+   `HEALI.SHP`);
+3. the run rebuilds `game/graphics/png/manifest_x4.tsv`, and the summary of
+   the run says how many rows of the manifest are still without the picture of
+   the factor 4.
+
+### The commands
+
+    # the plan of the whole pass (nothing is written, nothing goes to the server)
+    python3 AssetsImprovementPipelines/SeedVR2/x4_pipeline.py \
+        --root /home/vaskes/loltest/LOL --kind all --dry-run
+
+    # the whole pass
+    python3 AssetsImprovementPipelines/SeedVR2/x4_pipeline.py \
+        --root /home/vaskes/loltest/LOL --kind all --log /tmp/pl/x4.log
+
+    # one block
+    python3 AssetsImprovementPipelines/SeedVR2/x4_pipeline.py \
+        --root /home/vaskes/loltest/LOL --kind SHP
+
+    # the members that were fixed by a wave: made again whatever the state says
+    python3 AssetsImprovementPipelines/SeedVR2/x4_pipeline.py \
+        --root /home/vaskes/loltest/LOL --kind SHP \
+        --force-members APARITIN.SHP WRAITH.SHP TCABAL.SHP HEAL.SHP HEALI.SHP
+
+The options:
+
+| the option | what it does |
+|---|---|
+| `--root` | the root of the port (the folder of the tree `game/`); the default `/home/vaskes/loltest/LOL` |
+| `--kind` | the blocks: `CPS`, `WSA`, `SHP` or `all` (the default) |
+| `--members` | the members to work with (the names, e.g. `APARITIN.SHP`) |
+| `--force` | make the selected pictures again whatever the state says |
+| `--force-members` | make all the pictures of the members again whatever the state says |
+| `--no-adopt` | do not adopt the tree that was made before the state file |
+| `--server` | the server of ComfyUI (the default is per block); the option can be given more than once |
+| `--timeout` | the seconds of one picture of the model (the default 900) |
+| `--nearest-missing` | fill the missed pictures of the CPS and the WSA by the nearest neighbour as well (the SHP block fills them always) |
+| `--dry-run` | print the plan; nothing is sent to the server and nothing is written |
+| `--no-manifest` | do not rebuild the manifest of the factor 4 |
+| `--state` | the file of the state (the default `game/graphics/png_x4/x4_state.tsv`) |
+| `--log` | the file of the log of the run |
+
+### What was measured
+
+The first run of the driver over the whole pack, the kit of the work, the
+16th of December 2026, 20:14:55–20:38:06 (23 min 11 s), both servers of the
+models up (8188 and 8189):
+
+| the block | the pictures of the pack | up to date (adopted) | to the model | the nearest neighbour | failed |
+|---|---|---|---|---|---|
+| CPS | 136 | 136 | 0 | 0 | 0 |
+| WSA | 6 293 | 6 293 | 0 | 0 | 0 |
+| SHP | 11 768 | 11 248 | 324 | 196 | 0 |
+| all | 18 197 | 17 677 | 324 | 196 | 0 |
+
+The tree of the factor 4 of the passes of W42.51..W42.68 was adopted (17 677
+pictures of 18 197); the members fixed by W42.68 were forced and went to the
+model again: `APARITIN.SHP` 16 pictures, `WRAITH.SHP` 256 (128 to each GPU:
+1079 s and 1087 s), `TCABAL.SHP` 16, `HEAL.SHP` 4, `HEALI.SHP` 32 (the member
+is in two containers, `GENERAL.PAK` and `ENG/GENERAL.PAK`) — 324 pictures, 0
+problems.  The 196 tiny marks of the SHP went to the nearest neighbour:
+`TOWER1.SHP` 52, `URBISH.SHP` 35, `CIMMERIA.SHP` 33, `CAVE1.SHP` 33,
+`MINE1.SHP` 18, `RUIN.SHP` 7, `KEEP.SHP` 5, `CATWALK.SHP` 4, `AUTOBUT.SHP` 4,
+`YVEL1.SHP` 2, `THROWN.SHP` 1, `MANRDOOR.SHP` 1, `MANOR.SHP` 1 (the short side
+of 1..3 pixels, e.g. 1x1, 2x3, 3x40).
+
+The checks after the run:
+
+* the state `game/graphics/png_x4/x4_state.tsv`: **18 197** rows (CPS 136, WSA
+  6 293, SHP 11 768), `seedvr2` 18 001, `nearest` 196; every picture of the
+  factor 4 is there and its size is exactly the size of the factor 1 times 4
+  (0 bad of 18 197);
+* the manifest of the factor 4 (`game/graphics/png/manifest_x4.tsv`): **23 261**
+  rows, **0** without the picture of the factor 4 (before the run: 196 rows
+  without, all SHP), the columns `width_x4`/`height_x4` match the files (0
+  wrong of 23 261);
+* the second dry-run of the driver (20:38:31): CPS 136, WSA 6 293, SHP 11 768
+  up to date, 0 to the model, 0 to the nearest neighbour: the state works;
+* the colours of the forced members: the mean colour of the picture of the
+  factor 4 differs from the picture of the factor 1 by 1.3 of 255 at most
+  (`WRAITH.SHP` 1.3, `TCABAL.SHP` 0.7, `APARITIN.SHP` 0.4, `HEAL.SHP` 0.1,
+  `HEALI.SHP` 0.0); 95.5% / 96.5% of the opaque pixels of `HEAL.SHP` /
+  `HEALI.SHP` are blue-dominant — the pictures of the factor 4 were made of
+  the blue healing of W42.68.
+
 ## The palette of the original
 
 The sprites of the game are 16 colours (the VGA palette of 1994), and the
@@ -403,11 +580,13 @@ of the hood are rounded.  So the `sharp` model is not the way out for the
 sprites of the game.
 
 **The state of the production pass.**  The pipeline is production ready and
-the quality is acceptable.  The pass of the WSA is finished and the pass of
-the SHP is next; the production run is the factor 4.  Some classes of SHP
-(glyphs, UI elements) will be upscaled by hand with the nearest neighbour to
-prevent tearing.  The factor 2 of SeedVR2 is unstable and gives a bad blurry
-or unusable result.
+the quality is acceptable.  The passes of the CPS, the WSA and the SHP are
+finished (the production run is the factor 4), and the whole pass is made by
+the driver `x4_pipeline.py`: the pictures that are up to date stay, the stale
+and the forced ones are made again, the tiny marks of the SHP (the short side
+of 1..3 pixels) and the frames the model missed are upscaled by the nearest
+neighbour x4, and the manifest of the factor 4 is rebuilt.  The factor 2 of
+SeedVR2 is unstable and gives a bad blurry or unusable result.
 
 ## The limits and the open questions
 
@@ -425,6 +604,7 @@ or unusable result.
 * The quality of the upscale is the verdict of the operator: the picture of
   the 1994 art is the picture of the game, and a neural network makes it
   another picture.  The verdict for the factor 4 is given: production ready,
-  quality acceptable (the WSA pass is finished, the SHP pass is next); the
+  quality acceptable (the passes of the CPS, the WSA and the SHP are
+  finished); the
   factor 2 is unstable and unacceptable.  The gate of the work does not
   measure the quality of the upscale, it measures the port.

@@ -13,12 +13,29 @@ build the port and to play it.
 
 | the pipeline | what it does | the status | the folder |
 |---|---|---|---|
-| SeedVR2 | the upscale of the graphics of the pack: the pictures of the PNGs made bigger by a neural network | **production ready** — quality acceptable; the WSA pass is finished and the SHP pass is next; some classes of SHP (glyphs, UI elements) are upscaled by hand with the nearest neighbour to prevent tearing | [`SeedVR2/`](SeedVR2/) |
+| SeedVR2 | the upscale of the graphics of the pack: the pictures of the PNGs made bigger by a neural network | **production ready** — quality acceptable; the production pass of the factor 4 over CPS, WSA and SHP is done by the driver `SeedVR2/x4_pipeline.py`; the tiny marks of the SHP (the short side of 1..3 pixels) and the frames the model missed are upscaled by the nearest neighbour x4 | [`SeedVR2/`](SeedVR2/) |
 | ESRGAN | the direct pass of the ESRGAN models of the pixel art over the pack | **deprecated** — the results are unacceptable | [`ESRGAN/`](ESRGAN/) |
 
 The production pass is SeedVR2 with the factor 4
 (`--upscale_factor=4 --output=game/graphics/png_x4`).  The factor 2 of
 SeedVR2 is unstable and gives a bad blurry or unusable result.
+
+## The production pipeline of the factor 4
+
+The whole pass of the factor 4 over the three kinds of the pack (CPS, WSA,
+SHP) has its driver: `SeedVR2/x4_pipeline.py`.  One command reads the
+manifest of the pack, goes over the blocks CPS, WSA and SHP, sends the
+pictures that are not up to date to the servers of the models, fills the
+missed frames of the SHP by the nearest neighbour, keeps the state in
+`game/graphics/png_x4/x4_state.tsv` and rebuilds the manifest of the factor 4
+(`game/graphics/png/manifest_x4.tsv`):
+
+    python3 AssetsImprovementPipelines/SeedVR2/x4_pipeline.py \
+        --root <the root of the port> --kind all
+
+The rules of the blocks (which server, which workflow, what goes to the
+nearest neighbour), the state and the options are in the README of
+[`SeedVR2/`](SeedVR2/).
 
 The exact models of the production pass (the workflow
 `SeedVR2/seedvr2_upscale.json`):

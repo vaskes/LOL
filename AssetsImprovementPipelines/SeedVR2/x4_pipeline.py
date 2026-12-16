@@ -1,0 +1,611 @@
+#!/usr/bin/env python3
+"""The pipeline of the factor 4 of the pack: CPS, WSA and SHP.
+
+The production pass of the port: every picture of the pack of the factor 1
+(game/graphics/png) gets the picture of the factor 4 (game/graphics/png_x4),
+made by the SeedVR2 workflow of the CPS (seedvr2_upscale.json: the DiT 7B
+fp16, the picture by picture, not the sequence workflow), and the manifest
+of the pack is rebuilt with the columns of the factor 4
+(tools/make_x4_manifest.py).
+
+The three blocks of the pipeline and their rules (the measures of the waves
+W42.51..W42.68):
+
+  * CPS  -- the screens of the game, the workflow of the CPS; the server of
+    the first GPU (8188).  The pictures of the full screen (320x200);
+  * WSA  -- the movies of the scenes and the cinematics, the workflow of the
+    CPS picture by picture (the sequence workflow mixes the neighbouring
+    frames of the movie in the picture: the title of the game was blurred).
+    The server of the first GPU ONLY (8188): the second GPU (8189) gives the
+    wrong sizes for the sparse frames of the flag SITEFLAG.WSA;
+  * SHP  -- the shapes, the workflow of the CPS; both servers (8188 and
+    8189, the members are split between them by the pictures).  The frames
+    that the model cannot make -- the tiny marks of the game with the short
+    side of 1..3 pixels: the node SeedVR2VideoUpscaler wants the resolution
+    of the short side of at least 16, and the wrapper asks the short side
+    times 4 -- are made by the nearest neighbour x4 (the upper bound of the
+    rule of the operator: the class of the glyphs and UI marks is upscaled
+    by the nearest neighbour to prevent tearing), and every picture of the
+    SHP that is missing in the tree of the factor 4 after the pass of the
+    model is filled the same way.
+
+The pipeline keeps the state of the tree of the factor 4 in the file
+game/graphics/png_x4/x4_state.tsv (the sha256 of the picture of the factor
+1 that the picture of the factor 4 was made of, the method seedvr2 or
+nearest, the size of the result).  A picture whose factor 1 is changed (the
+bake of a wave rewrites the pack) is stale in the state and is made again;
+the tree that was made before the state file is adopted as the state of the
+pictures whose size is right (--no-adopt turns the adoption off).
+
+    python3 AssetsImprovementPipelines/SeedVR2/x4_pipeline.py \
+        --root /home/vaskes/loltest/LOL --kind SHP --dry-run
+    python3 AssetsImprovementPipelines/SeedVR2/x4_pipeline.py \
+        --root /home/vaskes/loltest/LOL --kind all
+    python3 AssetsImprovementPipelines/SeedVR2/x4_pipeline.py \
+        --root /home/vaskes/loltest/LOL --kind SHP \
+        --force-members APARITIN.SHP WRAITH.SHP TCABAL.SHP HEAL.SHP HEALI.SHP
+
+The rule of the folder (AssetsImprovementPipelines/README.md): the pipeline
+makes the new tree, and the pack of the port (game/graphics/png) is never
+touched.
+"""
+import argparse
+import concurrent.futures
+import datetime
+import hashlib
+import os
+import shutil
+import struct
+import subprocess
+import sys
+import threading
+import time
+
+from PIL import Image
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+UPSCALER = os.path.join(HERE, "upscale_gfx.py")
+
+KINDS = ("CPS", "WSA", "SHP")
+
+# The servers of the model for a block of the pipeline.  The WSA block takes
+# the first GPU only (the sparse frames of the movie of the flag come out of
+# the second GPU in a wrong size); the SHP block takes both.
+SERVERS_OF_KIND = {
+    "CPS": ["http://127.0.0.1:8188"],
+    "WSA": ["http://127.0.0.1:8188"],
+    "SHP": ["http://127.0.0.1:8188", "http://127.0.0.1:8189"],
+}
+
+# The factor of the production pass and the least short side of the result
+# that the node SeedVR2VideoUpscaler takes (its field resolution has the
+# minimum of 16).
+FACTOR = 4
+MIN_RESOLUTION = 16
+
+STATE_HEADER = ["png", "sha256_x1", "method", "width_x4", "height_x4", "time"]
+STATE_NAME = "x4_state.tsv"
+
+
+def now_text():
+    return datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+
+
+def sha256_of(path):
+    digest = hashlib.sha256()
+    with open(path, "rb") as handle:
+        for chunk in iter(lambda: handle.read(1 << 20), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def png_size(path):
+    try:
+        with open(path, "rb") as handle:
+            head = handle.read(24)
+    except OSError:
+        return None
+    if len(head) < 24 or head[:8] != b"\x89PNG\r\n\x1a\n":
+        return None
+    if head[12:16] != b"IHDR":
+        return None
+    return struct.unpack(">II", head[16:24])
+
+
+def read_manifest(root):
+    """The pictures of the pack of the factor 1: png -> (width, height).
+
+    The manifest of the pack has a row per container of the member, and the
+    same picture stands in the rows of two containers: the map is by the
+    path of the picture.
+    """
+    path = os.path.join(root, "game/graphics/png/manifest.tsv")
+    pictures = {}
+    with open(path, encoding="utf-8") as handle:
+        header = handle.readline().rstrip("\n").split("\t")
+        c_png = header.index("png")
+        c_w = header.index("width")
+        c_h = header.index("height")
+        for line in handle:
+            row = line.rstrip("\n").split("\t")
+            if len(row) <= max(c_png, c_w, c_h):
+                continue
+            png = row[c_png]
+            if png not in pictures:
+                pictures[png] = (int(row[c_w]), int(row[c_h]))
+    return pictures
+
+
+def load_state(path):
+    state = {}
+    if not os.path.exists(path):
+        return state
+    with open(path, encoding="utf-8") as handle:
+        header = handle.readline().rstrip("\n").split("\t")
+        column = dict((name, number) for number, name in enumerate(header))
+        for line in handle:
+            row = line.rstrip("\n").split("\t")
+            if len(row) < len(header) or not row[column["png"]]:
+                continue
+            state[row[column["png"]]] = {
+                "sha256_x1": row[column["sha256_x1"]],
+                "method": row[column["method"]],
+                "width_x4": row[column["width_x4"]],
+                "height_x4": row[column["height_x4"]],
+                "time": row[column["time"]],
+            }
+    return state
+
+
+def save_state(path, state):
+    directory = os.path.dirname(os.path.abspath(path))
+    if directory:
+        os.makedirs(directory, exist_ok=True)
+    temporary = path + ".tmp"
+    with open(temporary, "w", encoding="utf-8") as handle:
+        handle.write("\t".join(STATE_HEADER) + "\n")
+        for png in sorted(state):
+            entry = state[png]
+            handle.write("\t".join([
+                png, entry["sha256_x1"], entry["method"],
+                str(entry["width_x4"]), str(entry["height_x4"]),
+                entry["time"],
+            ]) + "\n")
+    os.replace(temporary, path)
+
+
+def member_of(png):
+    parts = png.split("/")
+    return parts[0], parts[1]
+
+
+def relative_of(png):
+    """The path of the picture inside the folder of the member."""
+    parts = png.split("/")
+    return "/".join(parts[2:])
+
+
+def nearest_x4(source, target, factor=FACTOR):
+    """The nearest replication of the picture of the factor 1."""
+    with Image.open(source) as image:
+        picture = image.convert("RGBA")
+    width, height = picture.size
+    result = picture.resize((width * factor, height * factor), Image.NEAREST)
+    directory = os.path.dirname(target)
+    if directory:
+        os.makedirs(directory, exist_ok=True)
+    result.save(target)
+    return result.size
+
+
+class Logger(object):
+    def __init__(self, path):
+        self.path = path
+        self.lock = threading.Lock()
+        if path:
+            directory = os.path.dirname(os.path.abspath(path))
+            if directory:
+                os.makedirs(directory, exist_ok=True)
+
+    def __call__(self, text):
+        line = "%s %s" % (now_text(), text)
+        with self.lock:
+            print(line, flush=True)
+            if self.path:
+                with open(self.path, "a", encoding="utf-8") as handle:
+                    handle.write(line + "\n")
+
+
+def run_chunk(command, log):
+    """The wrapper of the upscale for one chunk of the pictures of a member.
+
+    The output of the wrapper is kept in the log: the errors of the frames
+    are printed there and are read by the caller out of the tree.
+    """
+    process = subprocess.run(command, stdout=subprocess.PIPE,
+                             stderr=subprocess.STDOUT, text=True)
+    for line in process.stdout.splitlines():
+        if line.strip():
+            log("    " + line)
+    return process.returncode
+
+
+def plan_kind(kind, pictures, state, source_root, target_root, adopt, force,
+              force_members, only_members, log):
+    """The work of one block of the pipeline.
+
+    Returns the planned pictures: the list for the model (by the member),
+    the list for the nearest neighbour, the counters.
+    """
+    seedvr2 = {}
+    nearest = []
+    counters = {"up_to_date": 0, "adopted": 0, "forced": 0,
+                "stale": 0, "missing": 0, "tiny": 0}
+    for png in sorted(pictures):
+        kind_of_png, member = member_of(png)
+        if kind_of_png != kind:
+            continue
+        if only_members and member not in only_members:
+            continue
+        width, height = pictures[png]
+        source = os.path.join(source_root, png)
+        if not os.path.isfile(source):
+            log("  the picture of the factor 1 is not there: %s" % png)
+            continue
+        target = os.path.join(target_root, png)
+        size_x4 = png_size(target)
+        expected = (width * FACTOR, height * FACTOR)
+        size_ok = size_x4 == expected
+        sha = sha256_of(source)
+        entry = state.get(png)
+        forced = force or member in force_members
+
+        if forced:
+            counters["forced"] += 1
+            action = "work"
+        elif entry and entry["sha256_x1"] == sha and entry["method"] in (
+                "seedvr2", "nearest") and size_ok:
+            counters["up_to_date"] += 1
+            continue
+        elif entry is None and size_ok and adopt:
+            # The tree of the factor 4 that was made before the state file:
+            # the picture is taken as the picture of the current factor 1.
+            state[png] = {"sha256_x1": sha, "method": "seedvr2",
+                          "width_x4": size_x4[0], "height_x4": size_x4[1],
+                          "time": now_text()}
+            counters["adopted"] += 1
+            continue
+        elif entry is not None and (entry["sha256_x1"] != sha or not size_ok):
+            counters["stale"] += 1
+            action = "work"
+        elif size_x4 is None:
+            counters["missing"] += 1
+            action = "work"
+        else:
+            counters["stale"] += 1
+            action = "work"
+
+        if action != "work":
+            continue
+        tiny = min(width, height) * FACTOR < MIN_RESOLUTION or \
+            min(width, height) < 1
+        if tiny:
+            counters["tiny"] += 1
+            nearest.append((png, width, height, sha))
+        else:
+            seedvr2.setdefault(member, []).append((png, width, height, sha))
+    return seedvr2, nearest, counters
+
+
+def fill_nearest(items, source_root, target_root, state, log, why):
+    """The nearest replication of the pictures."""
+    for png, width, height, sha in items:
+        source = os.path.join(source_root, png)
+        target = os.path.join(target_root, png)
+        size = nearest_x4(source, target)
+        state[png] = {"sha256_x1": sha, "method": "nearest",
+                      "width_x4": size[0], "height_x4": size[1],
+                      "time": now_text()}
+        log("  nearest: %s (%dx%d -> %dx%d; %s)"
+            % (png, width, height, size[0], size[1], why))
+
+
+def chunks_of(member, items, servers):
+    """The pictures of a member split between the servers of the block.
+
+    The frames of one member are independent, and a big member (the 256
+    frames of WRAITH.SHP) takes hours on one GPU: the member is split into
+    the chunks of the near-equal size by the pictures, one chunk a server.
+    """
+    count = len(items)
+    parts = min(len(servers), max(1, count // 4))
+    if parts <= 1:
+        return [items]
+    size = (count + parts - 1) // parts
+    return [items[i:i + size] for i in range(0, count, size)]
+
+
+def make_chunk_dir(chunk_root, member, number, items, source_root):
+    """The folder of a chunk of the pictures of a member: the symlinks of the
+    pictures of the factor 1 in the same relative layout."""
+    directory = os.path.join(chunk_root, "%s_%03d" % (member, number))
+    if os.path.exists(directory):
+        shutil.rmtree(directory)
+    for png, _width, _height, _sha in items:
+        relative = relative_of(png)
+        source = os.path.join(source_root, png)
+        link = os.path.join(directory, relative)
+        parent = os.path.dirname(link)
+        if parent:
+            os.makedirs(parent, exist_ok=True)
+        os.symlink(source, link)
+    return directory
+
+
+def run_kind(kind, plan_args, args, log, state):
+    """The block of one kind: the model, then the nearest neighbour for the
+    missed pictures of the SHP."""
+    source_root, target_root = plan_args["source_root"], plan_args["target_root"]
+    pictures = plan_args["pictures"]
+    seedvr2, nearest, counters = plan_kind(
+        kind, pictures, state, source_root, target_root, args.adopt,
+        args.force, args.force_members, args.only_members, log)
+
+    servers = args.servers or SERVERS_OF_KIND[kind]
+    to_seedvr2 = sum(len(items) for items in seedvr2.values())
+    log("== block %s: the pictures of the factor 1: %d"
+        % (kind, sum(1 for p in pictures if p.startswith(kind + "/"))))
+    log("   up to date: %d, adopted: %d, stale: %d, missing: %d, tiny: %d"
+        % (counters["up_to_date"], counters["adopted"], counters["stale"],
+           counters["missing"], counters["tiny"]))
+    log("   to the model: %d pictures in %d members (the servers: %s)"
+        % (to_seedvr2, len(seedvr2), ", ".join(servers)))
+    log("   to the nearest neighbour: %d pictures" % len(nearest))
+
+    if args.dry_run:
+        for member in sorted(seedvr2):
+            log("   %s: %d pictures to the model" % (member, len(seedvr2[member])))
+        for png, width, height, _sha in nearest:
+            log("   nearest: %s (%dx%d)" % (png, width, height))
+        return {"model": to_seedvr2, "nearest": len(nearest), "failed": 0,
+                "counters": counters}
+
+    # The stale and the forced pictures of the factor 4 are removed: the
+    # wrapper with --skip_existing makes the picture again only when the
+    # output is not there.
+    for member, items in seedvr2.items():
+        for png, _width, _height, _sha in items:
+            target = os.path.join(target_root, png)
+            if os.path.exists(target):
+                os.remove(target)
+
+    nearest_now = nearest
+    fill_nearest(nearest_now, source_root, target_root, state, log,
+                 "the tiny mark: the node of the model takes the short side "
+                 "of 16 at least")
+    save_state(args.state, state)
+
+    failed = []
+    if seedvr2:
+        chunk_root = os.path.join(target_root, ".chunks")
+        if os.path.exists(chunk_root):
+            shutil.rmtree(chunk_root)
+        tasks = []
+        for member in sorted(seedvr2):
+            items = seedvr2[member]
+            chunks = chunks_of(member, items, servers)
+            for number, chunk in enumerate(chunks):
+                directory = make_chunk_dir(chunk_root, member, number, chunk,
+                                           source_root)
+                tasks.append({"member": member, "directory": directory,
+                              "items": chunk})
+        # the chunks to the servers: the big ones first, the least loaded
+        # server next
+        load = [0] * len(servers)
+        by_server = [[] for _ in servers]
+        for task in sorted(tasks, key=lambda t: -len(t["items"])):
+            slot = min(range(len(servers)), key=lambda i: load[i])
+            by_server[slot].append(task)
+            load[slot] += len(task["items"])
+
+        def worker(slot):
+            server = servers[slot]
+            for task in by_server[slot]:
+                member = task["member"]
+                started = time.time()
+                log("  the model: %s, %d pictures, the server %s"
+                    % (member, len(task["items"]), server))
+                code = run_chunk([
+                    sys.executable, UPSCALER,
+                    "--path=" + task["directory"],
+                    "--upscale_factor=%d" % FACTOR,
+                    "--output=" + os.path.join(target_root, KIND_DIR[kind],
+                                               member),
+                    "--server=" + server,
+                    "--timeout=%d" % args.timeout,
+                    "--skip_existing",
+                ], log)
+                made = 0
+                for png, _width, _height, sha in task["items"]:
+                    target = os.path.join(target_root, png)
+                    size = png_size(target)
+                    if size is None:
+                        failed.append(png)
+                        continue
+                    state[png] = {"sha256_x1": sha, "method": "seedvr2",
+                                  "width_x4": size[0], "height_x4": size[1],
+                                  "time": now_text()}
+                    made += 1
+                save_state(args.state, state)
+                log("  the model: %s: %d of %d pictures in %ds (rc=%d)"
+                    % (member, made, len(task["items"]),
+                       int(time.time() - started), code))
+                shutil.rmtree(task["directory"], ignore_errors=True)
+
+        with concurrent.futures.ThreadPoolExecutor(
+                max_workers=len(servers)) as pool:
+            futures = [pool.submit(worker, slot)
+                       for slot in range(len(servers)) if by_server[slot]]
+            for future in futures:
+                future.result()
+        shutil.rmtree(chunk_root, ignore_errors=True)
+
+    # The SHP block: every picture that is missing in the tree of the factor
+    # 4 after the pass of the model takes the nearest neighbour (the rule of
+    # the operator: the missing frames of the SHP are upscaled by the
+    # nearest neighbour).
+    missed = []
+    for png in sorted(pictures):
+        kind_of_png, member = member_of(png)
+        if kind_of_png != kind:
+            continue
+        if args.only_members and member not in args.only_members:
+            continue
+        target = os.path.join(target_root, png)
+        if png_size(target) is None:
+            missed.append(png)
+    if missed and (kind == "SHP" or args.nearest_missing):
+        items = []
+        for png in missed:
+            width, height = pictures[png]
+            source = os.path.join(source_root, png)
+            items.append((png, width, height, sha256_of(source)))
+        log("  the missed pictures of the block %s: %d -> nearest neighbour"
+            % (kind, len(items)))
+        fill_nearest(items, source_root, target_root, state, log,
+                     "missed after the pass of the model")
+        missed = []
+        save_state(args.state, state)
+    elif missed:
+        log("  the missed pictures of the block %s: %d (no nearest: the "
+            "block fills the SHP only)" % (kind, len(missed)))
+        failed.extend(missed)
+
+    return {"model": to_seedvr2, "nearest": len(nearest_now),
+            "failed": len(failed), "counters": counters}
+
+
+# The folder of the member inside the tree of the factor 4 (the same layout
+# as the tree of the pack: game/graphics/png/<KIND>/<MEMBER>/...).
+KIND_DIR = {"CPS": "CPS", "WSA": "WSA", "SHP": "SHP"}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    parser.add_argument("--root", default="/home/vaskes/loltest/LOL",
+                        help="the root of the port (the folder of the tree game/)")
+    parser.add_argument("--kind", nargs="+", default=["all"],
+                        choices=list(KINDS) + ["all"],
+                        help="the blocks of the pipeline (the default: all)")
+    parser.add_argument("--members", nargs="+", default=None,
+                        help="the members to work with (the names, e.g. APARITIN.SHP)")
+    parser.add_argument("--force", action="store_true",
+                        help="make the selected pictures again whatever the state says")
+    parser.add_argument("--force-members", nargs="+", default=[],
+                        help="make all the pictures of the members again")
+    parser.add_argument("--no-adopt", dest="adopt", action="store_false",
+                        help="do not adopt the tree that was made before the state file")
+    parser.add_argument("--server", dest="servers", action="append",
+                        help="the server of ComfyUI (the default is per kind)")
+    parser.add_argument("--timeout", type=int, default=900,
+                        help="the seconds of one picture of the model")
+    parser.add_argument("--nearest-missing", action="store_true",
+                        help="fill the missed pictures of the CPS and the WSA "
+                             "by the nearest neighbour as well (the SHP block "
+                             "fills them always)")
+    parser.add_argument("--dry-run", action="store_true",
+                        help="print the plan; nothing is sent to the server "
+                             "and nothing is written")
+    parser.add_argument("--no-manifest", dest="manifest",
+                        action="store_false",
+                        help="do not rebuild the manifest of the factor 4")
+    parser.add_argument("--state", default=None,
+                        help="the file of the state (the default: "
+                             "game/graphics/png_x4/x4_state.tsv)")
+    parser.add_argument("--log", default=None,
+                        help="the file of the log of the run")
+    args = parser.parse_args()
+
+    root = os.path.abspath(args.root)
+    source_root = os.path.join(root, "game/graphics/png")
+    target_root = os.path.join(root, "game/graphics/png_x4")
+    if args.state is None:
+        args.state = os.path.join(target_root, STATE_NAME)
+    if args.members:
+        args.only_members = set(args.members)
+    else:
+        args.only_members = None
+    args.force_members = set(args.force_members)
+
+    kinds = list(KINDS) if "all" in args.kind else [
+        kind for kind in KINDS if kind in args.kind]
+
+    log = Logger(args.log)
+    log("the pipeline of the factor %d: the root %s, the blocks: %s"
+        % (FACTOR, root, ", ".join(kinds)))
+    if not os.path.isfile(os.path.join(source_root, "manifest.tsv")):
+        log("there is no manifest of the pack: %s" % source_root)
+        return 1
+
+    pictures = read_manifest(root)
+    state = load_state(args.state)
+    log("the pictures of the pack: %d, the state: %d records"
+        % (len(pictures), len(state)))
+
+    plan_args = {"source_root": source_root, "target_root": target_root,
+                 "pictures": pictures}
+    summary = {}
+    failed_total = 0
+    for kind in kinds:
+        result = run_kind(kind, plan_args, args, log, state)
+        summary[kind] = result
+        failed_total += result["failed"]
+    if not args.dry_run:
+        save_state(args.state, state)
+
+    if not args.dry_run and args.manifest:
+        log("the manifest of the factor 4")
+        code = run_chunk([sys.executable,
+                          os.path.join(root, "tools/make_x4_manifest.py"), root],
+                         log)
+        if code != 0:
+            log("the manifest of the factor 4 is not rebuilt: rc=%d" % code)
+            return 1
+
+    # the summary: the rows of the manifest of the factor 4 without the
+    # picture of the factor 4
+    manifest = os.path.join(source_root, "manifest_x4.tsv")
+    if not args.dry_run and os.path.isfile(manifest):
+        without = {}
+        with open(manifest, encoding="utf-8") as handle:
+            header = handle.readline().rstrip("\n").split("\t")
+            c_png = header.index("png")
+            c_x4 = header.index("png_x4")
+            for line in handle:
+                row = line.rstrip("\n").split("\t")
+                if len(row) <= max(c_png, c_x4):
+                    continue
+                if not row[c_x4]:
+                    kind_of_png, _member = member_of(row[c_png])
+                    without[kind_of_png] = without.get(kind_of_png, 0) + 1
+        log("the manifest of the factor 4: %d rows without the picture "
+            "of the factor 4 %s" % (sum(without.values()), without))
+
+    for kind in kinds:
+        result = summary[kind]
+        log("== %s: the model %d pictures, the nearest %d, failed %d"
+            % (kind, result["model"], result["nearest"], result["failed"]))
+        if args.dry_run:
+            c = result["counters"]
+            log("   up to date %d, adopted %d, stale %d, missing %d, tiny %d"
+                % (c["up_to_date"], c["adopted"], c["stale"],
+                   c["missing"], c["tiny"]))
+    if failed_total:
+        log("FAILED: %d pictures" % failed_total)
+        return 1
+    log("the pipeline is done")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
