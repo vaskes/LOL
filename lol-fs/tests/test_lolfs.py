@@ -981,7 +981,14 @@ class ReviewRegressionTest(unittest.TestCase):
                            capture_output=True, text=True)
         self.assertEqual(r.returncode, 0, r.stderr)
         peak_kb = int(r.stdout.strip().splitlines()[-1])
-        self.assertLess(peak_kb, 50 * 1024, "encode peak RSS %d KiB" % peak_kb)
+        # The numpy fast path holds uint64 temporaries (~8x the 1 MiB chunk,
+        # several live at once), so its bounded peak is higher than the pure
+        # path's (~33 MiB); both are flat in the payload (chunked), which is
+        # the promise.  The bound catches a monolithic materialisation (which
+        # would be hundreds of MiB for this payload and grow with it), not the
+        # pure-vs-numpy difference.
+        bound = (200 if lolfs._np is not None else 50) * 1024
+        self.assertLess(peak_kb, bound, "encode peak RSS %d KiB" % peak_kb)
 
     def test_golden_hash_pins_the_format(self):
         # a fixed dictionary + a fixed payload must produce a byte-identical
@@ -1181,6 +1188,63 @@ class IndependentReviewTest(unittest.TestCase):
         self.assertTrue(os.path.exists(os.path.join(out, "REAL.BIN")))
         self.assertFalse(os.path.exists(os.path.join(out, "LINKDIR")))
         self.assertIn("directory symlink", r.stderr)  # the note counts it
+
+
+@unittest.skipIf(lolfs._np is None,
+                 "numpy not available — the pure-Python path is the reference "
+                 "here; the fast path is verified on the stand, which has numpy")
+class NumpyEquivalenceTest(unittest.TestCase):
+    """The numpy fast path must be byte-identical to the pure-Python one: the
+    artifact format, the golden hash and cross-machine reproducibility all
+    depend on it.  Skipped where numpy is absent (the pure path is the
+    reference there)."""
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp(prefix="lolfs-npeq-")
+        self._err = sys.stderr
+        sys.stderr = io.StringIO()
+        self.key = os.path.join(self.tmp, "key.bin")
+        with open(self.key, "wb") as f:
+            f.write(synth(1 << 20, 0xC0FFEE))
+
+    def tearDown(self):
+        sys.stderr = self._err
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def test_numpy_encode_is_byte_identical_to_pure_python(self):
+        # a multi-chunk payload (> NUMPY_CHUNK) exercises the global index that
+        # carries across the numpy chunks; the offsets must equal the pure
+        # reference exactly
+        dic, _, _ = lolfs.load_dictionary(self.key, quiet=True)
+        n = lolfs.NUMPY_CHUNK + (1 << 20)  # 9 MiB -> two numpy chunks
+        payload = synth(n, 7)
+        ppath = os.path.join(self.tmp, "pay.bin")
+        with open(ppath, "wb") as f:
+            f.write(payload)
+        pure = lolfs.encode_payload(payload, dic, quiet=True)
+        art = os.path.join(self.tmp, "art.lolfs")
+        lolfs.encode_stream(ppath, dic, art, quiet=True)
+        with open(art, "rb") as f:
+            f.read(lolfs.HEADER_SIZE)
+            body = f.read()
+        self.assertEqual(body, bytes(pure))
+
+    def test_numpy_decode_roundtrips(self):
+        # encode with the pure reference, gather with the numpy path -> the
+        # payload comes back byte-identical (the CRC check inside decode_stream
+        # would fire on any wrong gather)
+        dic, _, sha = lolfs.load_dictionary(self.key, quiet=True)
+        payload = synth(3 << 20, 8)
+        pure = lolfs.encode_payload(payload, dic, quiet=True)
+        art = os.path.join(self.tmp, "art2.lolfs")
+        lolfs.write_artifact(art, dic.size, sha, len(payload),
+                             zlib.crc32(payload), pure)
+        out = os.path.join(self.tmp, "out.bin")
+        lolfs.decode_stream(self.key, sha, dic.size, len(payload),
+                            zlib.crc32(payload), art, out, quiet=True,
+                            gated=True)
+        with open(out, "rb") as f:
+            self.assertEqual(f.read(), payload)
 
 
 if __name__ == "__main__":

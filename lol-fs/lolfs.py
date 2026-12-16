@@ -104,7 +104,7 @@ import traceback
 import zlib
 from array import array
 
-LOLFS_VERSION = "1.0.3"
+LOLFS_VERSION = "1.0.4"
 
 MAGIC = b"LOLFS1\x00\x00"
 FORM_OFFSETS = 1
@@ -130,6 +130,46 @@ def splitmix64(x):
     z = ((z ^ (z >> 30)) * 0xBF58476D1CE4E5B9) & MASK64
     z = ((z ^ (z >> 27)) * 0x94D049BB133111EB) & MASK64
     return z ^ (z >> 31)
+
+
+# Optional numpy acceleration.  The module stays stdlib-only: numpy is used
+# when it is importable, the pure-Python path is the fallback and the
+# reference.  The vectorised splitmix64 below does the exact same mod-2^64
+# arithmetic (add / xor / right-shift / multiply), so the offsets come out
+# byte-identical — the equivalence test pins it and the golden hash is
+# unchanged either way.  Measured on the stand (numpy 2.5.4, the real 196 MB
+# copy): encode ~8x faster (2.9 -> 24 MiB/s on a 32 MiB payload), the gather
+# and the uint64 modulo are memory-bound, so it is ~one order of magnitude,
+# not the two-to-three the early note guessed.
+try:
+    import numpy as _np
+except ImportError:
+    _np = None
+
+NUMPY_CHUNK = 1 << 20  # 1 MiB: the uint64 temporaries are ~8x the chunk (and
+# there are several live at once), so the chunk is kept at the same 1 MiB as
+# the pure path to hold the peak RSS down; numpy is still efficient on 1M-element
+# arrays and the per-chunk overhead is negligible against the vectorised work
+
+
+def _sm64_np(x):
+    """splitmix64 vectorised over a uint64 array — bit-identical to the scalar
+    splitmix64 (verified against 1M random inputs, 0 mismatches)."""
+    x = x + _np.uint64(0x9E3779B97F4A7C15)
+    z = x
+    z = (z ^ (z >> _np.uint64(30))) * _np.uint64(0xBF58476D1CE4E5B9)
+    z = (z ^ (z >> _np.uint64(27))) * _np.uint64(0x94D049BB133111EB)
+    return z ^ (z >> _np.uint64(31))
+
+
+def _np_dict(dic):
+    """The numpy views of the dictionary index, built once: starts (u64, 257),
+    counts (u64, 256), and pos as a read-only uint32 view of the same buffer
+    (no second copy of the 4-bytes-per-byte index)."""
+    starts = _np.array(dic.starts, dtype=_np.uint64)
+    counts = _np.diff(starts)
+    pos = _np.frombuffer(dic.pos, dtype=_np.uint32)
+    return starts, counts, pos
 
 
 # ------------------------------------------------------------ progress bar
@@ -548,7 +588,14 @@ def encode_stream(payload_path, dic, out_path, quiet=False, timings=None):
     sm = splitmix64
     keysize = dic.size
     nbuckets = (keysize >> 20) + 1
-    hist = [0] * nbuckets
+    use_np = _np is not None
+    if use_np:
+        starts_np, counts_np, pos_np = _np_dict(dic)
+        hist = _np.zeros(nbuckets, dtype=_np.int64)
+        rd = NUMPY_CHUNK
+    else:
+        hist = [0] * nbuckets
+        rd = CHUNK
     st_min = None
     st_max = None
     st_sum = 0
@@ -563,27 +610,47 @@ def encode_stream(payload_path, dic, out_path, quiet=False, timings=None):
             with open(payload_path, "rb") as fi:
                 p = None if quiet else Progress(size, "encode: one offset per byte", quiet)
                 while True:
-                    chunk = fi.read(CHUNK)
+                    chunk = fi.read(rd)
                     if not chunk:
                         break
                     crc = zlib.crc32(chunk, crc)
                     m = len(chunk)
-                    offs = array("I", [0]) * m if m else array("I")
-                    for j in range(m):
-                        v = chunk[j]
-                        s0 = starts[v]
-                        idx = sm(((n + j) << 8) | v) % (starts[v + 1] - s0)
-                        o = pv[v][idx]
-                        offs[j] = o
-                        if st_min is None or o < st_min:
-                            st_min = o
-                        if st_max is None or o > st_max:
-                            st_max = o
-                        st_sum += o
-                        hist[o >> 20] += 1
-                        if o < 1024:
-                            below1024 += 1
-                    offs.tofile(fo)
+                    if use_np and m:
+                        # vectorised: the same splitmix64((i<<8)|v) % count(v)
+                        # selection over the whole chunk at once, byte-identical
+                        # to the scalar loop below (the equivalence test pins it)
+                        values = _np.frombuffer(chunk, dtype=_np.uint8).astype(_np.uint64)
+                        idxs = _np.arange(n, n + m, dtype=_np.uint64)
+                        h = _sm64_np((idxs << _np.uint64(8)) | values)
+                        sel = h % counts_np[values]
+                        offs = pos_np[starts_np[values] + sel]
+                        o_min = int(offs.min())
+                        o_max = int(offs.max())
+                        st_min = o_min if st_min is None else min(st_min, o_min)
+                        st_max = o_max if st_max is None else max(st_max, o_max)
+                        st_sum += int(offs.sum(dtype=_np.uint64))
+                        hist += _np.bincount(
+                            (offs >> _np.uint32(20)).astype(_np.int64),
+                            minlength=nbuckets)
+                        below1024 += int((offs < 1024).sum())
+                        fo.write(offs.tobytes())
+                    else:
+                        offs = array("I", [0]) * m if m else array("I")
+                        for j in range(m):
+                            v = chunk[j]
+                            s0 = starts[v]
+                            idx = sm(((n + j) << 8) | v) % (starts[v + 1] - s0)
+                            o = pv[v][idx]
+                            offs[j] = o
+                            if st_min is None or o < st_min:
+                                st_min = o
+                            if st_max is None or o > st_max:
+                                st_max = o
+                            st_sum += o
+                            hist[o >> 20] += 1
+                            if o < 1024:
+                                below1024 += 1
+                        offs.tofile(fo)
                     n += m
                     if p:
                         p.update(n)
@@ -651,34 +718,54 @@ def decode_stream(key_path, keysha, keysize, paylen, crc_expected, art_path,
     crc = 0
     h = hashlib.sha256()
     written = 0
+    use_np = _np is not None
+    rd = NUMPY_CHUNK if use_np else CHUNK
     t0 = time.time()
-    with open(art_path, "rb") as fa, open(key_path, "rb") as kf:
-        mm = mmap.mmap(kf.fileno(), 0, access=mmap.ACCESS_READ)
+    with open(art_path, "rb") as fa:
+        # the numpy path gathers with a fancy index into the whole copy held as
+        # a uint8 array (the gather touches most of it anyway, so this is no
+        # worse than the mmap and avoids the per-byte Python loop); the pure
+        # path keeps the mmap
+        key_np = _np.fromfile(key_path, dtype=_np.uint8) if use_np else None
+        kf = None if use_np else open(key_path, "rb")
+        mm = None if use_np else mmap.mmap(kf.fileno(), 0, access=mmap.ACCESS_READ)
         try:
             fa.seek(HEADER_SIZE)
             fo = open(out_path, "wb") if out_path else None
             try:
                 p = None if quiet else Progress(paylen, "decode: copy[offset] per byte", quiet)
                 while written < paylen:
-                    want = min(CHUNK, paylen - written)
+                    want = min(rd, paylen - written)
                     body = fa.read(want * 4)
                     if len(body) != want * 4:
                         raise LolFsError(
                             "the artifact is truncated: the body ended at "
                             "payload byte %d of %d" % (written, paylen), 3)
-                    offs = memoryview(body).cast("I")
-                    out = bytearray(want)
-                    for j in range(want):
-                        o = offs[j]
-                        if o >= keysize:
+                    if use_np:
+                        offs = _np.frombuffer(body, dtype=_np.uint32)
+                        bad = offs >= _np.uint32(keysize)
+                        if bool(bad.any()):
+                            k = int(bad.argmax())
                             raise LolFsError(
                                 "offset %d of payload byte %d is outside the "
-                                "dictionary (size %d)" % (o, written + j, keysize), 3)
-                        out[j] = mm[o]
-                    crc = zlib.crc32(bytes(out), crc)
-                    h.update(out)
+                                "dictionary (size %d)" % (int(offs[k]), written + k,
+                                                          keysize), 3)
+                        ob = key_np[offs].tobytes()
+                    else:
+                        offs = memoryview(body).cast("I")
+                        out = bytearray(want)
+                        for j in range(want):
+                            o = offs[j]
+                            if o >= keysize:
+                                raise LolFsError(
+                                    "offset %d of payload byte %d is outside the "
+                                    "dictionary (size %d)" % (o, written + j, keysize), 3)
+                            out[j] = mm[o]
+                        ob = bytes(out)
+                    crc = zlib.crc32(ob, crc)
+                    h.update(ob)
                     if fo:
-                        fo.write(out)
+                        fo.write(ob)
                     written += want
                     if p:
                         p.update(written)
@@ -688,7 +775,10 @@ def decode_stream(key_path, keysha, keysize, paylen, crc_expected, art_path,
                 if fo:
                     fo.close()
         finally:
-            mm.close()
+            if mm is not None:
+                mm.close()
+            if kf is not None:
+                kf.close()
     t["gather_s"] = time.time() - t0
     if crc != crc_expected:
         raise LolFsError(

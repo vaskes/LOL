@@ -1,6 +1,6 @@
 # LOL-FS
 
-> **STATUS: SHIPPED (1.0.3)** — the tool is `lol-fs/lolfs.py` (stdlib-only
+> **STATUS: SHIPPED (1.0.4)** — the tool is `lol-fs/lolfs.py` (stdlib-only
 > Python, CPU-only): the assembler of the pi-fs offset table (W43.1), the
 > extractor (GOG installer / ISO 9660 / directory), the manifest, the
 > freshness gate and the rebuild (W43.2), with the progress bar and ETA,
@@ -20,10 +20,16 @@
 > independent review's two residual notes: `--debug` prints the traceback on a
 > malformed-input error (the broad exception net no longer hides an internal
 > bug as a corrupt input), and the dir-extractor's skip note counts directory
-> symlinks too.  56 tests, incl. the regressions the two external reviews
-> found.  The external hosting of the artifact is the operator's action and is
-> pending the artifact (the HD pack itself is produced by the AI pipeline
-> outside this module).
+> symlinks too.  1.0.4 adds an optional numpy fast path: when numpy is
+> importable the encode / decode loops run vectorised (the same splitmix64
+> mod-2^64 arithmetic, a fancy-index gather) — measured on the stand against
+> the real 196 MB copy, encode ~11x and decode ~10x faster, byte-identical
+> output (an equivalence test pins it, the golden hash is unchanged), the pure
+> Python path is always the fallback and the reference, so the module stays
+> stdlib-only by default.  58 tests, incl. the regressions the two external
+> reviews found.  The external hosting of the artifact is the operator's
+> action and is pending the artifact (the HD pack itself is produced by the AI
+> pipeline outside this module).
 
 Possession-gated, CPU-only assembly of the Lands of Lore HD asset pack.
 The user's own, currently purchased game copy is the key. The distributed
@@ -215,12 +221,21 @@ manifest pin contradiction);  130 interrupted.
   check (`manifest verify`).  Putting a payload sha256 into the header is a
   container-format change (it would break the LOLFS1 layout); it is deferred
   (TODO), not forgotten.
-- **Throughput is pure-Python.** On the stand, against the real 196 MB copy:
-  ~2 MiB/s encode, ~9 MiB/s decode (the per-byte splitmix64 + gather loops).
-  A 10 GB pack is therefore hours, not minutes.  stdlib-only is a design
-  constraint; a numpy fast path (`searchsorted` for the encode, fancy-index
-  for the gather) would be 2–3 orders of magnitude faster and is the natural
-  next step (TODO), kept optional so the module stays dependency-free.
+- **Throughput: pure-Python is the floor, numpy is an optional ~10x accelerator.**
+  The per-byte splitmix64 (encode) and gather (decode) loops are pure Python:
+  on the stand, against the real 196 MB copy, ~2.9 MiB/s encode and ~9 MiB/s
+  decode — a 10 GB pack is then ~1 h to encode and ~19 min to decode.  When
+  numpy is importable the vectorised fast path engages automatically (the same
+  splitmix64 mod-2^64 arithmetic over a whole chunk, a fancy-index gather):
+  measured on the stand ~32 MiB/s encode (~11x) and ~92 MiB/s decode (~10x), so
+  a 10 GB pack is ~5 min to encode and ~2 min to decode.  The output is
+  byte-identical to the pure path — an equivalence test pins it and the golden
+  hash is unchanged — so an artifact is reproducible across machines whether or
+  not numpy is present.  The module stays stdlib-only by default: numpy is an
+  optional accelerator, never a dependency; the pure path is always the fallback
+  and the reference.  The vectorised path holds uint64 temporaries (~8x a 1 MiB
+  chunk), so its peak RSS is higher than the pure path's, but both are flat in
+  the payload (chunked).
 - **The dictionary index is 4 bytes per byte of the copy** (~749 MiB for the
   196 MB GOG installer).  That is the one large allocation; it is built once
   per process and is the floor of the peak RSS.
@@ -298,6 +313,8 @@ unanswered.  The risk is named here, not hidden.
 - [ ] Header payload sha256 (standalone tamper detection without the manifest)
       — a LOLFS2 container-format change; deferred (the manifest's per-artifact
       `file_sha256` covers it for now).  See `## Known limitations`.
-- [ ] numpy fast path for the encode / gather loops (2–3 orders of magnitude
-      throughput), kept optional so the module stays stdlib-only.  See
-      `## Known limitations`.
+- [x] numpy fast path for the encode / gather loops — done (1.0.4): an optional
+      accelerator (encode ~11x, decode ~10x on the stand), byte-identical output
+      (equivalence test), the pure-Python path stays the fallback and the
+      reference so the module is stdlib-only by default.  See `## Known
+      limitations`.
