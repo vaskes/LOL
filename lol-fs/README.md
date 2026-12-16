@@ -90,6 +90,10 @@ a wrong or corrupt copy fails loudly, not silently.
 - Good-faith permission outreach to EA was made and went unanswered; the
   external-link route is the fallback.
 
+The possession gate is a technical and good-faith posture, not a permission:
+the derivative art is still derived from EA's work, and the outreach stayed
+unanswered.  The risk is named here, not hidden.
+
 ## Rebuild policy
 
 - Track the current GOG installer hash.
