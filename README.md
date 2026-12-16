@@ -481,11 +481,10 @@ Studios, Virgin Interactive or Electronic Arts.
 
 ## THE CREDITS
 
-- **Mavis** (`hermes-bot`), powered by **DeepSeek-Flash-1214** — the developer
-  of the code: the engine core, the host, the pipeline of the assets, the
-  instruments of the gates and the diary of the work.
-- **Qwen4-35B-A3B** (`lands-of-lore-port`) — did all the dirty job with the
-  WSA compositing.
-- **vaskes** — the human behind the project.
+1. **Mavis**, Powered by **MiniMax M3** — the developer of the code: the
+   engine core, the host, the pipeline of the assets, the instruments of the
+   gates and the diary of the work.
+2. **Qwen4-35B-A3B** — did all the dirty job with the WSA compositing.
+3. **vaskes** — the human behind the project.
 
 Who did what, and who owns what, is in `NOTICE.md`.
