@@ -1,8 +1,9 @@
 # LOL-FS
 
-> **STATUS: TODO** — this folder holds the plan only; the extractor, the
-> assembler, the manifest and the gate are not written yet.  The list of the
-> work is at the end of this file (`## TODO`).
+> **STATUS: IN PROGRESS** — the assembler of the offset-table (pi-fs) form
+> is written: `lol-fs/lolfs.py` (the wave W43.1).  The extractor, the
+> manifest and the gate are not written yet.  The list of the work is at the
+> end of this file (`## TODO`).
 
 Possession-gated, CPU-only assembly of the Lands of Lore HD asset pack.
 The user's own, currently purchased game copy is the key. The distributed
@@ -111,6 +112,28 @@ without the copy. The key is the entire copy, not a 32-byte summary.
 Integrity: pin SHA-256 of the exact installer; per-asset CRC in the manifest;
 a wrong or corrupt copy fails loudly, not silently.
 
+## The assembler: the pi-fs offset-table form (W43.1)
+
+`lol-fs/lolfs.py` — stdlib-only Python, CPU-only:
+
+    python3 lol-fs/lolfs.py keyinfo  COPY             # size, sha256, md5, census
+    python3 lol-fs/lolfs.py encode  --key COPY --in PAYLOAD --out ARTIFACT
+    python3 lol-fs/lolfs.py decode  --key COPY --in ARTIFACT --out PAYLOAD
+    python3 lol-fs/lolfs.py verify  --key COPY --in ARTIFACT
+
+The dictionary is the WHOLE copy: every byte of the payload becomes one
+uint32 LE offset into the entire body (196353632 bytes < 2^28, so the whole
+copy is addressable, not a prefix of it), picked uniformly over the positions
+of that byte value by splitmix64(index, value).  No sequence search: the
+dictionary is a compressed installer of high entropy (measured: a random
+4-byte sequence occurs 0 times in it, expected 0.05), so every byte stands
+alone.  The artifact LOLFS1 holds pure coordinates — a 62-byte header (the
+sha256 pin of the dictionary, the CRC32 of the payload) + 4 bytes per payload
+byte; a wrong or corrupt copy fails loudly (rc 2), a truncated or corrupt
+artifact fails loudly (rc 3).  The measured numbers of the wave: the note
+`docs/port/notes/W43.1-LOLFS-PIFS-OFFSET-TABLE.md`; the tests:
+`lol-fs/tests/test_lolfs.py` (synthetic dictionaries only).
+
 ## Distribution & posture
 
 - Repo: code only. Git cannot hold tens of GB and should not.
@@ -136,7 +159,8 @@ unanswered.  The risk is named here, not hidden.
 ## TODO
 
 - [ ] Extractor: GOG (`GAME.DAT`), EA App install, retail CD ISO -> assets.
-- [ ] Assembler: offset-table and/or SHAKE256 full-copy form.
+- [x] Assembler: offset-table (pi-fs) form — `lol-fs/lolfs.py` (W43.1).
+- [ ] Assembler: SHAKE256 full-copy form (the interchangeable second form).
 - [ ] Manifest: installer SHA-256 pin + per-asset CRC.
 - [ ] Gate keyed to current GOG installer hash.
 - [ ] Rebuild script triggered on GOG installer change.
