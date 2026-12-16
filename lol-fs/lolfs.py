@@ -49,6 +49,13 @@ Commands:
   encode   --key K --in P --out A [--stats-full]
   decode   --key K --in A --out P
   verify   --key K --in A                decode into memory, check pin and CRC
+  extract  SOURCE --out DIR [--kind auto|gog|iso|dir] [--pin SHA|--manifest M]
+                                         the copy -> the asset tree: a GOG
+                                         installer (innoextract -> GAME.DAT ->
+                                         ISO 9660), an ISO 9660 image (the
+                                         retail CD), or a directory (an EA App
+                                         install); the freshness gate runs
+                                         first when a pin is given
   doctor                                 the environment self-check
 
 Common flags: --quiet (no progress on stderr), --json (one JSON object on
@@ -66,8 +73,10 @@ import hashlib
 import json
 import mmap
 import os
+import re
 import shutil
 import struct
+import subprocess
 import sys
 import time
 import zlib
@@ -462,6 +471,326 @@ def offset_stats(offsets, keysize, full):
     return st
 
 
+# ---------------------------------------------------------------- ISO 9660
+
+SECTOR = 2048
+_QNAME = re.compile(r'"([^"]+)"')
+
+
+def _iso_record(r):
+    """One ISO 9660 directory record (the offsets measured on the GOG image,
+    16.12.2026): len@0, extent LE u32@2 + BE u32@6, size LE u32@10 + BE
+    u32@14, date@18..24, flags@25 (0x02 = directory), unit@26, gap@27,
+    volseq@28..29, idlen@32, ident@33."""
+    ext = struct.unpack("<I", r[2:6])[0]
+    ext_be = struct.unpack(">I", r[6:10])[0]
+    size = struct.unpack("<I", r[10:14])[0]
+    size_be = struct.unpack(">I", r[14:18])[0]
+    flags = r[25]
+    idlen = r[32]
+    ident = r[33:33 + idlen]
+    return ext, ext_be, size, size_be, flags, ident
+
+
+def iso_open(path):
+    """Open an ISO 9660 image and check the primary volume descriptor."""
+    f = open(path, "rb")
+    f.seek(16 * SECTOR)
+    blk = f.read(SECTOR)
+    if len(blk) < SECTOR or blk[0] != 1 or blk[1:6] != b"CD001":
+        f.close()
+        raise LolFsError(
+            "%s: not an ISO 9660 image (no primary volume descriptor at "
+            "sector 16)" % path, 3)
+    block_size = struct.unpack("<H", blk[100:102])[0]
+    if block_size != SECTOR:
+        # the GOG image LOL_V102 of this title (measured 16.12.2026) carries
+        # the logical block size at 128..131 (LE u16 + BE u16), not at the
+        # standard 100..101 — accept both, fail loudly on neither
+        alt = struct.unpack("<H", blk[128:130])[0]
+        alt_be = struct.unpack(">H", blk[130:132])[0]
+        if alt == SECTOR or alt_be == SECTOR:
+            block_size = SECTOR
+        else:
+            f.close()
+            raise LolFsError(
+                "%s: ISO 9660 logical block size %d (128: %d/%d), only %d is "
+                "supported" % (path, block_size, alt, alt_be, SECTOR), 3)
+    # the volume space size: the LE u32 and the BE u32 must agree (the GOG
+    # image stores 149781 sectors at 80..87 as the pair, measured)
+    vol_lo = struct.unpack("<I", blk[80:84])[0]
+    vol_hi = struct.unpack(">I", blk[84:88])[0]
+    if vol_lo != vol_hi:
+        f.close()
+        raise LolFsError(
+            "%s: the volume space halves disagree (LE %d, BE %d)"
+            % (path, vol_lo, vol_hi), 3)
+    vol_space = vol_lo
+    volume_id = blk[40:72].rstrip(b" \x00").decode("ascii", "replace")
+    # warn on a Joliet/Rock Ridge supplementary descriptor (the 1994 images
+    # of this title are plain ISO 9660: PVD at 16, terminator at 17)
+    n = 1
+    while n < 32:
+        f.seek((16 + n) * SECTOR)
+        d = f.read(1)
+        if not d:
+            break
+        t = d[0]
+        if t == 255 or t == 0:
+            break
+        if t == 2:
+            sys.stderr.write(
+                "LOLFS NOTE: %s carries a Joliet descriptor (sector %d); the "
+                "ISO 9660 names are used\n" % (path, 16 + n))
+        n += 1
+    rr = blk[156:156 + 34]
+    if rr[0] < 34:
+        f.close()
+        raise LolFsError("%s: the root directory record is malformed (len %d)"
+                         % (path, rr[0]), 3)
+    ext, ext_be, size, size_be, flags, _ = _iso_record(rr)
+    if ext_be != ext or size_be != size:
+        f.close()
+        raise LolFsError(
+            "%s: the root record halves disagree (extent %d/%d, size %d/%d)"
+            % (path, ext, ext_be, size, size_be), 3)
+    if not (flags & 0x02):
+        f.close()
+        raise LolFsError("%s: the root record is not a directory" % path, 3)
+    if vol_space and not (0 < ext < vol_space):
+        f.close()
+        raise LolFsError("%s: the root extent %d is outside the volume (%d "
+                         "sectors)" % (path, ext, vol_space), 3)
+    return f, {"volume_id": volume_id, "volume_space": vol_space,
+               "root_extent": ext, "root_size": size}
+
+
+def _iso_name(ident):
+    """The file identifier to a safe relative name (the ";N" version suffix
+    of the 8.3 format is dropped)."""
+    name = ident.decode("ascii", "replace")
+    name = re.sub(r";\d*$", "", name)
+    if not name or name in (".", "..") or "/" in name or "\\" in name:
+        raise LolFsError("unsafe ISO 9660 file identifier %r" % (ident,), 3)
+    return name
+
+
+def iso_entries(f, extent, size, prefix="", depth=0, seen=None):
+    """Every file of a directory tree: (relpath, extent, size), recursively."""
+    if depth > 16:
+        raise LolFsError("the ISO directory tree is deeper than 16", 3)
+    seen = seen if seen is not None else set()
+    key = (extent, size)
+    if key in seen:
+        raise LolFsError("the ISO directory tree has a cycle at (%d, %d)"
+                         % (extent, size), 3)
+    seen.add(key)
+    f.seek(extent * SECTOR)
+    data = f.read(size)
+    out = []
+    off = 0
+    while off < len(data):
+        rec = data[off]
+        if rec == 0:
+            off = (off // SECTOR + 1) * SECTOR
+            continue
+        if off + rec > len(data) or rec < 33:
+            raise LolFsError(
+                "the ISO record at %d of the directory (%d, %d) is malformed "
+                "(len %d)" % (off, extent, size, rec), 3)
+        r = data[off:off + rec]
+        ext, ext_be, esize, esize_be, flags, ident = _iso_record(r)
+        off += rec
+        if ext_be != ext or esize_be != esize:
+            raise LolFsError(
+                "the ISO record (%d, %d) at %d: the little- and big-endian "
+                "halves disagree (extent %d/%d, size %d/%d) — an unexpected "
+                "image format" % (extent, size, off, ext, ext_be, esize,
+                                  esize_be), 3)
+        if ident in (b"\x00", b"\x01"):
+            continue
+        name = _iso_name(ident)
+        if flags & 0x02:
+            out.extend(iso_entries(f, ext, esize, prefix + name + "/",
+                                   depth + 1, seen))
+        else:
+            out.append((prefix + name, ext, esize))
+    return out
+
+
+def _iso_check_contiguous(entries, image_size):
+    """The extractor reads contiguous extents only: every file range must fit
+    in the image and the file ranges must not overlap (a multi-extent file
+    would overlap or repeat another range) — fail loudly, never silently."""
+    ranges = []
+    for name, ext, size in entries:
+        if size == 0:
+            continue
+        end = ext + (size + SECTOR - 1) // SECTOR
+        if end * SECTOR > image_size:
+            raise LolFsError(
+                "%s: the file extent (%d, %d sectors) runs past the end of "
+                "the image (%d sectors)" % (name, ext, end - ext,
+                                            image_size // SECTOR), 3)
+        ranges.append((ext, end, name))
+    ranges.sort()
+    prev_end, prev_name = -1, ""
+    for ext, end, name in ranges:
+        if ext < prev_end:
+            raise LolFsError(
+                "multi-extent or overlapping ISO records: %s at sector %d "
+                "overlaps %s — the extractor reads contiguous extents only"
+                % (name, ext, prev_name), 3)
+        prev_end, prev_name = end, name
+
+
+def extract_iso(path, outdir, quiet=False):
+    """An ISO 9660 image -> the asset tree of DIR.  Returns the census."""
+    t0 = time.time()
+    f, pvd = iso_open(path)
+    try:
+        image_size = os.path.getsize(path)
+        entries = iso_entries(f, pvd["root_extent"], pvd["root_size"])
+        _iso_check_contiguous(entries, image_size)
+        total = sum(s for _, _, s in entries)
+        p = Progress(total, "extract: %d files" % len(entries), quiet)
+        done = 0
+        for name, ext, size in entries:
+            target = os.path.join(outdir, name)
+            d = os.path.dirname(target)
+            if d:
+                os.makedirs(d, exist_ok=True)
+            f.seek(ext * SECTOR)
+            with open(target, "wb") as o:
+                remaining = size
+                while remaining > 0:
+                    chunk = f.read(min(CHUNK, remaining))
+                    if not chunk:
+                        raise LolFsError(
+                            "%s: the file %s ends at sector %d, the image "
+                            "does not" % (path, name, ext), 3)
+                    o.write(chunk)
+                    remaining -= len(chunk)
+                    done += len(chunk)
+                    p.update(done)
+        p.finish("%d files, %s" % (len(entries), human(total)))
+    finally:
+        f.close()
+    return {"mode": "iso", "source": path, "out": outdir,
+            "volume_id": pvd["volume_id"], "files": len(entries),
+            "bytes": total, "extract_s": round(time.time() - t0, 2)}
+
+
+# ------------------------------------------------------------- the GOG path
+
+def inno_find(installer, want, innoextract=None):
+    """The name of `want` inside the Inno Setup installer, via `innoextract -l`."""
+    ix = innoextract or shutil.which("innoextract")
+    if not ix:
+        raise LolFsError(
+            "innoextract is not found — install it (the GOG path needs it), "
+            "or unpack GAME.DAT yourself and run `extract --kind iso` on it",
+            3)
+    r = subprocess.run([ix, "-l", installer], capture_output=True, text=True)
+    if r.returncode != 0:
+        raise LolFsError("innoextract -l failed (rc %d): %s"
+                         % (r.returncode, r.stderr.strip()), 3)
+    names = []
+    for line in r.stdout.splitlines():
+        names.extend(_QNAME.findall(line))
+    for n in names:
+        if os.path.basename(n).lower() == want.lower():
+            return ix, n
+    raise LolFsError(
+        "the installer holds no %s (%d entries listed)" % (want, len(names)), 3)
+
+
+def extract_gog(installer, outdir, workdir, innoextract=None, quiet=False,
+                keep_work=False):
+    """A GOG installer -> GAME.DAT (innoextract) -> the ISO 9660 asset tree."""
+    with open(installer, "rb") as f:
+        if f.read(2) != b"MZ":
+            raise LolFsError(
+                "%s: not a Windows executable (no MZ header) — the GOG path "
+                "needs the installer itself" % installer, 3)
+    ix, dat_name = inno_find(installer, "GAME.DAT", innoextract)
+    os.makedirs(workdir, exist_ok=True)
+    r = subprocess.run([ix, "-I", dat_name, "-d", workdir, installer],
+                       capture_output=True, text=True)
+    if r.returncode != 0:
+        raise LolFsError("innoextract failed (rc %d): %s"
+                         % (r.returncode, (r.stderr or r.stdout).strip()), 3)
+    game_dat = os.path.join(workdir, dat_name)
+    if not os.path.exists(game_dat):
+        raise LolFsError("innoextract reported success but %s is absent"
+                         % game_dat, 3)
+    res = extract_iso(game_dat, outdir, quiet=quiet)
+    res["mode"] = "gog"
+    res["installer"] = installer
+    res["game_dat"] = game_dat
+    if not keep_work:
+        try:
+            os.unlink(game_dat)
+            os.rmdir(workdir)
+        except OSError:
+            pass
+    return res
+
+
+def extract_dir(src, outdir, quiet=False):
+    """A directory (an EA App install) -> a copy of the tree as the assets."""
+    t0 = time.time()
+    files = []
+    for root, _dirs, names in os.walk(src):
+        for n in names:
+            files.append(os.path.join(root, n))
+    files.sort()
+    total = sum(os.path.getsize(p) for p in files)
+    p = Progress(total, "extract: %d files" % len(files), quiet)
+    done = 0
+    for srcp in files:
+        rel = os.path.relpath(srcp, src)
+        target = os.path.join(outdir, rel)
+        d = os.path.dirname(target)
+        if d:
+            os.makedirs(d, exist_ok=True)
+        with open(srcp, "rb") as fi, open(target, "wb") as o:
+            while True:
+                chunk = fi.read(CHUNK)
+                if not chunk:
+                    break
+                o.write(chunk)
+                done += len(chunk)
+                p.update(done)
+    p.finish("%d files, %s" % (len(files), human(total)))
+    return {"mode": "dir", "source": src, "out": outdir,
+            "files": len(files), "bytes": total,
+            "extract_s": round(time.time() - t0, 2)}
+
+
+def gate_source(path, pin=None, manifest=None, quiet=False):
+    """The freshness gate: the copy must be the pinned current one.  A stale
+    pirate build does not match the gate; a current download does (README)."""
+    if manifest:
+        with open(manifest) as f:
+            m = json.load(f)
+        copy = m.get("copy", {})
+        pin = copy.get("sha256") or pin
+        if not pin:
+            raise LolFsError("%s: the manifest carries no copy sha256"
+                             % manifest, 3)
+    if not pin:
+        return "skipped"
+    p = Progress(os.path.getsize(path), "gate: sha256 of the copy", quiet)
+    sha = sha256_file(path, progress=p)
+    p.finish()
+    if sha != pin:
+        raise LolFsError(
+            "the copy is not the pinned current one: sha256 %s, the pin says "
+            "%s — a stale or wrong copy (the freshness gate)" % (sha, pin), 2)
+    return "ok"
+
+
 # ---------------------------------------------------------------- commands
 
 def cmd_keyinfo(args):
@@ -621,6 +950,64 @@ def cmd_verify(args):
     return 0
 
 
+def cmd_extract(args):
+    quiet, as_json = args.quiet, args.json
+    t0 = time.time()
+    src = args.source
+    kind = args.kind
+    if kind == "auto":
+        if os.path.isdir(src):
+            kind = "dir"
+        else:
+            with open(src, "rb") as f:
+                head = f.read(2)
+                is_iso = False
+                if head != b"MZ":
+                    f.seek(16 * SECTOR)
+                    blk = f.read(6)
+                    is_iso = len(blk) == 6 and blk[0] == 1 and blk[1:6] == b"CD001"
+            if head == b"MZ":
+                kind = "gog"
+            elif is_iso:
+                kind = "iso"
+            else:
+                raise LolFsError(
+                    "%s: unknown source — not a directory, not an MZ "
+                    "executable, no ISO 9660 descriptor at sector 16" % src, 3)
+    gate = "skipped"
+    if kind in ("gog", "iso"):
+        gate = gate_source(src, pin=args.pin, manifest=args.manifest,
+                           quiet=quiet)
+    elif args.pin or args.manifest:
+        sys.stderr.write("LOLFS NOTE: the freshness gate pins a file copy; a "
+                         "directory source is not gated\n")
+    os.makedirs(args.out, exist_ok=True)
+    if kind == "gog":
+        workdir = args.workdir or os.path.join(args.out, ".gog_work")
+        res = extract_gog(src, args.out, workdir,
+                          innoextract=args.innoextract, quiet=quiet,
+                          keep_work=args.keep_work)
+    elif kind == "iso":
+        res = extract_iso(src, args.out, quiet=quiet)
+    else:
+        res = extract_dir(src, args.out, quiet=quiet)
+    res["gate"] = gate
+    res["total_s"] = round(time.time() - t0, 2)
+    if as_json:
+        print(json.dumps(res))
+        return 0
+    print("source:     %s" % src)
+    print("mode:       %s" % res["mode"])
+    print("gate:       %s" % res["gate"])
+    if "volume_id" in res:
+        print("volume id:  %s" % res["volume_id"])
+    print("files:      %d" % res["files"])
+    print("bytes:      %d (%s)" % (res["bytes"], human(res["bytes"])))
+    print("out:        %s" % args.out)
+    print("time:       %.2f s" % res["total_s"])
+    return 0
+
+
 def cmd_doctor(args):
     """The environment self-check: the interpreter, the host, the tools."""
     rows = []
@@ -701,6 +1088,20 @@ def main(argv=None):
     p.add_argument("--key", required=True)
     p.add_argument("--in", dest="input", required=True)
     p.set_defaults(fn=cmd_verify)
+
+    p = sub.add_parser("extract", parents=[common],
+                       help="the copy -> the asset tree (GOG installer, ISO 9660, or a directory)")
+    p.add_argument("source")
+    p.add_argument("--out", required=True)
+    p.add_argument("--kind", choices=["auto", "gog", "iso", "dir"],
+                   default="auto")
+    p.add_argument("--innoextract", help="the path of innoextract")
+    p.add_argument("--workdir", help="where GAME.DAT is unpacked (default <out>/.gog_work)")
+    p.add_argument("--keep-work", action="store_true",
+                   help="keep the unpacked GAME.DAT after the extraction")
+    p.add_argument("--pin", help="the sha256 the copy must match (the freshness gate)")
+    p.add_argument("--manifest", help="a manifest whose copy pin gates the extraction")
+    p.set_defaults(fn=cmd_extract)
 
     p = sub.add_parser("doctor", help="the environment self-check")
     p.set_defaults(fn=cmd_doctor)

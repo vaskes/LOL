@@ -9,7 +9,10 @@ Run:  python3 lol-fs/tests/test_lolfs.py
 """
 
 import importlib.util
+import io
 import os
+import shutil
+import struct
 import subprocess
 import sys
 import tempfile
@@ -51,8 +54,15 @@ class LolfSTestCase(unittest.TestCase):
             f.write(cls.dict_a)
         with open(cls.dict_b_path, "wb") as f:
             f.write(cls.dict_b)
-        cls.dic = lolfs.Dictionary(cls.dict_a)
+        cls.dic = lolfs.Dictionary(cls.dict_a, quiet=True)
         cls.sha_a = lolfs.sha256_file(cls.dict_a_path)
+
+    def setUp(self):
+        self._err = sys.stderr
+        sys.stderr = io.StringIO()  # the progress noise stays out of the test log
+
+    def tearDown(self):
+        sys.stderr = self._err
 
     @classmethod
     def tearDownClass(cls):
@@ -330,6 +340,201 @@ class LolfSTestCase(unittest.TestCase):
         self.assertEqual(lolfs.HEADER.size, 62)
         self.assertEqual(lolfs.MAGIC, b"LOLFS1\x00\x00")
         self.assertEqual(lolfs.HEADER.format, "<8sH32sQQI")
+
+
+def build_synthetic_iso(path, overlap=False):
+    """A minimal synthetic ISO 9660 image — no game bytes: PVD at sector 16,
+    terminator at 17, root directory at 18, files at 19/20-22/24, the SUBDIR
+    at 23, 32 sectors of 2048 bytes.  With overlap=True the TEST1 record is
+    moved onto the extent of BIG.BIN (the multi-extent trap)."""
+    SEC = 2048
+    sectors = {}
+
+    def put(n, data):
+        sectors[n] = (data + bytes(SEC))[:SEC]
+
+    def rec(name, extent, size, flags):
+        r = bytearray(33 + len(name))
+        r[0] = 33 + len(name)
+        struct.pack_into("<I", r, 2, extent)
+        struct.pack_into(">I", r, 6, extent)
+        struct.pack_into("<I", r, 10, size)
+        struct.pack_into(">I", r, 14, size)
+        r[18:25] = bytes([94, 12, 16, 0, 0, 0, 0])
+        r[25] = flags
+        r[28:32] = bytes([1, 0, 0, 1])
+        r[32] = len(name)
+        r[33:] = name
+        return bytes(r)
+
+    pvd = bytearray(SEC)
+    pvd[0] = 1
+    pvd[1:6] = b"CD001"
+    pvd[6] = 1
+    pvd[8:40] = b"SYNTH              "
+    pvd[40:72] = b"SYNTH_TEST          "
+    struct.pack_into("<I", pvd, 80, 32)
+    struct.pack_into(">I", pvd, 84, 32)
+    struct.pack_into("<H", pvd, 100, SEC)
+    rr = bytearray(34)
+    rr[0] = 34
+    struct.pack_into("<I", rr, 2, 18)
+    struct.pack_into(">I", rr, 6, 18)
+    struct.pack_into("<I", rr, 10, SEC)
+    struct.pack_into(">I", rr, 14, SEC)
+    rr[18:25] = bytes([94, 12, 16, 0, 0, 0, 0])
+    rr[25] = 0x02
+    rr[28:32] = bytes([1, 0, 0, 1])
+    rr[32] = 1
+    rr[33] = 0x00
+    pvd[156:190] = rr
+    put(16, bytes(pvd))
+    term = bytearray(SEC)
+    term[0] = 255
+    term[1:6] = b"CD001"
+    term[6] = 1
+    put(17, bytes(term))
+    root = b"".join([
+        rec(b"\x00", 18, SEC, 0x02),
+        rec(b"\x01", 18, SEC, 0x02),
+        rec(b"TEST1;1", 20 if overlap else 19, 11, 0x00),
+        rec(b"BIG.BIN;1", 20, 5000, 0x00),
+        rec(b"SUBDIR", 23, SEC, 0x02),
+        rec(b"EMPTY;1", 26, 0, 0x00),
+    ])
+    put(18, root)
+    subdir = (rec(b"\x00", 23, SEC, 0x02) + rec(b"\x01", 23, SEC, 0x02)
+              + rec(b"INNER.TXT;1", 24, 15, 0x00))
+    put(23, subdir)
+    big = synth(5000, 79)
+    put(19, b"HELLO LOLFS")
+    put(20, big[0:2048])
+    put(21, big[2048:4096])
+    put(22, big[4096:5000])
+    put(24, b"THE INNER FILE\n")
+    with open(path, "wb") as f:
+        for n in range(32):
+            f.write(sectors.get(n, bytes(SEC)))
+
+
+class ExtractorTest(unittest.TestCase):
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp(prefix="lolfs-extract-")
+        self._err = sys.stderr
+        sys.stderr = io.StringIO()  # the progress noise stays out
+
+    def tearDown(self):
+        sys.stderr = self._err
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def test_extract_synthetic_iso(self):
+        iso = os.path.join(self.tmp, "synth.iso")
+        build_synthetic_iso(iso)
+        out = os.path.join(self.tmp, "iso_out")
+        res = lolfs.extract_iso(iso, out, quiet=True)
+        self.assertEqual(res["mode"], "iso")
+        self.assertEqual(res["volume_id"], "SYNTH_TEST")
+        self.assertEqual(res["files"], 4)
+        self.assertEqual(res["bytes"], 11 + 5000 + 15)
+        with open(os.path.join(out, "TEST1"), "rb") as f:
+            self.assertEqual(f.read(), b"HELLO LOLFS")
+        with open(os.path.join(out, "BIG.BIN"), "rb") as f:
+            self.assertEqual(f.read(), synth(5000, 79))
+        with open(os.path.join(out, "SUBDIR", "INNER.TXT"), "rb") as f:
+            self.assertEqual(f.read(), b"THE INNER FILE\n")
+        self.assertEqual(os.path.getsize(os.path.join(out, "EMPTY")), 0)
+
+    def test_extract_rejects_non_iso(self):
+        bad = os.path.join(self.tmp, "bad.iso")
+        with open(bad, "wb") as f:
+            f.write(synth(64 * 2048, 5))
+        with self.assertRaises(lolfs.LolFsError) as cm:
+            lolfs.iso_open(bad)
+        self.assertEqual(cm.exception.code, 3)
+        self.assertIn("not an ISO 9660 image", str(cm.exception))
+
+    def test_extract_rejects_overlapping_records(self):
+        iso = os.path.join(self.tmp, "overlap.iso")
+        build_synthetic_iso(iso, overlap=True)
+        out = os.path.join(self.tmp, "overlap_out")
+        with self.assertRaises(lolfs.LolFsError) as cm:
+            lolfs.extract_iso(iso, out, quiet=True)
+        self.assertEqual(cm.exception.code, 3)
+        self.assertIn("multi-extent or overlapping", str(cm.exception))
+
+    def test_extract_dir_mode(self):
+        src = os.path.join(self.tmp, "ea_src")
+        os.makedirs(os.path.join(src, "sub"))
+        with open(os.path.join(src, "A.PAK"), "wb") as f:
+            f.write(synth(1000, 3))
+        with open(os.path.join(src, "sub", "B.DIP"), "wb") as f:
+            f.write(synth(500, 4))
+        out = os.path.join(self.tmp, "dir_out")
+        res = lolfs.extract_dir(src, out, quiet=True)
+        self.assertEqual(res["mode"], "dir")
+        self.assertEqual(res["files"], 2)
+        self.assertEqual(res["bytes"], 1500)
+        with open(os.path.join(out, "A.PAK"), "rb") as f:
+            self.assertEqual(f.read(), synth(1000, 3))
+        with open(os.path.join(out, "sub", "B.DIP"), "rb") as f:
+            self.assertEqual(f.read(), synth(500, 4))
+
+    def test_extract_cli_auto_kind_and_gate(self):
+        tool = os.path.join(HERE, os.pardir, "lolfs.py")
+        iso = os.path.join(self.tmp, "cli.iso")
+        build_synthetic_iso(iso)
+        sha = lolfs.sha256_file(iso)
+        out1 = os.path.join(self.tmp, "cli_out1")
+        r = subprocess.run([sys.executable, tool, "extract", iso, "--out",
+                            out1, "--pin", sha, "--quiet"],
+                           capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("files:      4", r.stdout)
+        self.assertIn("gate:       ok", r.stdout)
+        out2 = os.path.join(self.tmp, "cli_out2")
+        r = subprocess.run([sys.executable, tool, "extract", iso, "--out",
+                            out2, "--pin", "0" * 64, "--quiet"],
+                           capture_output=True, text=True)
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("freshness gate", r.stderr)
+        # auto: a directory source
+        src = os.path.join(self.tmp, "cli_src")
+        os.makedirs(src)
+        with open(os.path.join(src, "X.PAK"), "wb") as f:
+            f.write(synth(10, 6))
+        out3 = os.path.join(self.tmp, "cli_out3")
+        r = subprocess.run([sys.executable, tool, "extract", src, "--out",
+                            out3, "--json", "--quiet"],
+                           capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        import json as _json
+        doc = _json.loads(r.stdout)
+        self.assertEqual(doc["mode"], "dir")
+        self.assertEqual(doc["gate"], "skipped")
+        self.assertEqual(doc["files"], 1)
+        # auto: an unknown source fails loudly
+        bad = os.path.join(self.tmp, "bad.bin")
+        with open(bad, "wb") as f:
+            f.write(synth(4096, 7))
+        r = subprocess.run([sys.executable, tool, "extract", bad, "--out",
+                            os.path.join(self.tmp, "cli_out4"), "--quiet"],
+                           capture_output=True, text=True)
+        self.assertEqual(r.returncode, 3)
+        self.assertIn("unknown source", r.stderr)
+
+    def test_extract_cli_gog_needs_innoextract_or_pe(self):
+        # a non-MZ file forced into the gog kind fails loudly before anything else
+        tool = os.path.join(HERE, os.pardir, "lolfs.py")
+        bad = os.path.join(self.tmp, "notpe.exe")
+        with open(bad, "wb") as f:
+            f.write(synth(4096, 8))
+        r = subprocess.run([sys.executable, tool, "extract", bad, "--out",
+                            os.path.join(self.tmp, "gog_out"), "--kind",
+                            "gog", "--quiet"],
+                           capture_output=True, text=True)
+        self.assertEqual(r.returncode, 3)
+        self.assertIn("MZ", r.stderr)
 
 
 if __name__ == "__main__":
