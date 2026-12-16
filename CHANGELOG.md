@@ -18,6 +18,12 @@ The commits that are after the release v0.1.2.
 
 ### 2026-12-16
 
+- **fix(maps)** — the sweep of the primitives loads the list of the archives of the game before the dump (`9f03367a`)
+  the palette of the level (ALTPAL2.PAL, ALTPAL1.PAL, CAV_PLT3.PAL) is a member of the archives, and the sweep ran before the list was loaded, so the four levels with the palette file (LEVEL02, LEVEL03, LEVEL24, LEVEL25) kept the palette of the previous level of the table; the art of the maps of the four levels is made again (67 pictures of the factor of 1 and 67 of the factor of 4) (Mavis, 2026-12-16)
+
+- **docs(changelog)** — rebuild for W42.62 (`bd92bc98`)
+  (Mavis, 2026-12-16)
+
 - **docs(notes)** — W42.62 the small frames of SHP and the bake of the factor 4 (`b1c4c385`)
   frames with the short side 1..3 px get resolution 4..12 under the node minimum 16, ComfyUI 400, the wrapper counts problems and goes on; tiny marks by hand nearest neighbour; ITEMICN.SHP is in progress, 138+2 frames complete in the old x4, none tiny (Mavis, 2026-12-16)
 
