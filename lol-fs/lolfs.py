@@ -103,7 +103,7 @@ import time
 import zlib
 from array import array
 
-LOLFS_VERSION = "1.0.1"
+LOLFS_VERSION = "1.0.2"
 
 MAGIC = b"LOLFS1\x00\x00"
 FORM_OFFSETS = 1
@@ -840,6 +840,12 @@ def _iso_name(ident):
     name = re.sub(r";\d*$", "", name)
     if not name or name in (".", "..") or "/" in name or "\\" in name:
         raise LolFsError("unsafe ISO 9660 file identifier %r" % (ident,), 3)
+    # a NUL or any other control / non-printable character is not a file name:
+    # a NUL would crash the open() with an embedded-null ValueError, the rest
+    # are unrepresentable on disk — refuse loudly with a clean message
+    if any(not (" " <= c <= "~") for c in name):
+        raise LolFsError(
+            "ISO 9660 name %r holds a non-printable character" % (name,), 3)
     if any(c in _WIN_CHARS for c in name):
         raise LolFsError(
             "ISO 9660 name %r holds a Windows-reserved character" % (name,), 3)
@@ -853,8 +859,12 @@ def _iso_name(ident):
     return name
 
 
-def iso_entries(f, extent, size, prefix="", depth=0, seen=None):
-    """Every file of a directory tree: (relpath, extent, size), recursively."""
+def iso_entries(f, extent, size, image_size, prefix="", depth=0, seen=None):
+    """Every file of a directory tree: (relpath, extent, size), recursively.
+    `image_size` bounds-checks every directory record: a corrupt record whose
+    extent lies past the image end, or whose declared size the image cannot
+    hold, would otherwise silently lose its whole subtree (the review: a ghost
+    directory read as b'' -> zero files, rc 0)."""
     if depth > 16:
         raise LolFsError("the ISO directory tree is deeper than 16", 3)
     seen = seen if seen is not None else set()
@@ -863,8 +873,16 @@ def iso_entries(f, extent, size, prefix="", depth=0, seen=None):
         raise LolFsError("the ISO directory tree has a cycle at (%d, %d)"
                          % (extent, size), 3)
     seen.add(key)
+    if extent * SECTOR + size > image_size:
+        raise LolFsError(
+            "the ISO directory record (extent %d, size %d) runs past the end "
+            "of the image (%d bytes)" % (extent, size, image_size), 3)
     f.seek(extent * SECTOR)
     data = f.read(size)
+    if len(data) != size:
+        raise LolFsError(
+            "the ISO directory record (extent %d, size %d) holds %d bytes — "
+            "the image is truncated or corrupt" % (extent, size, len(data)), 3)
     out = []
     off = 0
     while off < len(data):
@@ -889,8 +907,8 @@ def iso_entries(f, extent, size, prefix="", depth=0, seen=None):
             continue
         name = _iso_name(ident)
         if flags & 0x02:
-            out.extend(iso_entries(f, ext, esize, prefix + name + "/",
-                                   depth + 1, seen))
+            out.extend(iso_entries(f, ext, esize, image_size,
+                                   prefix + name + "/", depth + 1, seen))
         else:
             out.append((prefix + name, ext, esize))
     return out
@@ -928,7 +946,8 @@ def extract_iso(path, outdir, quiet=False):
     f, pvd = iso_open(path)
     try:
         image_size = os.path.getsize(path)
-        entries = iso_entries(f, pvd["root_extent"], pvd["root_size"])
+        entries = iso_entries(f, pvd["root_extent"], pvd["root_size"],
+                              image_size)
         _iso_check_contiguous(entries, image_size)
         # duplicate names (case-insensitive, on the full relative path) would
         # silently overwrite on disk: the second record wins and the first is
@@ -1038,12 +1057,33 @@ def extract_gog(installer, outdir, workdir, innoextract=None, quiet=False,
 def extract_dir(src, outdir, quiet=False):
     """A directory (an EA App install) -> a copy of the tree as the assets."""
     t0 = time.time()
+    # the output must not be the source or live inside it: copying onto the
+    # source truncates the very files being read (the review: A.PAK 5000 -> 0
+    # bytes, rc 0 — silent, irreversible data loss).  Refuse loudly.
+    src_real = os.path.realpath(src)
+    out_real = os.path.realpath(outdir)
+    if out_real == src_real or out_real.startswith(src_real + os.sep):
+        raise LolFsError(
+            "the output directory %s is the source %s or inside it — the copy "
+            "would overwrite the source; extract into a separate directory"
+            % (outdir, src), 1)
     files = []
+    skipped_links = 0
     for root, _dirs, names in os.walk(src):
         for n in names:
-            files.append(os.path.join(root, n))
+            p = os.path.join(root, n)
+            if os.path.islink(p):
+                # a symlink to a file outside the tree would have its target's
+                # bytes copied into the published asset tree (the review); skip
+                # it loudly rather than follow it into arbitrary readable files
+                skipped_links += 1
+                continue
+            files.append(p)
     files.sort()
     total = sum(os.path.getsize(p) for p in files)
+    if skipped_links:
+        sys.stderr.write("LOLFS NOTE: %d symlink(s) skipped — their targets "
+                         "are not part of the asset tree\n" % skipped_links)
     p = Progress(total, "extract: %d files" % len(files), quiet)
     done = 0
     for srcp in files:
@@ -1076,6 +1116,8 @@ def gate_source(path, pin=None, manifest=None, quiet=False):
     if manifest:
         with open(manifest) as f:
             m = json.load(f)
+        if not isinstance(m, dict):
+            raise LolFsError("%s: the manifest is not a JSON object" % manifest, 3)
         copy = m.get("copy", {})
         manifest_pin = copy.get("sha256")
         if not manifest_pin:
@@ -1543,6 +1585,11 @@ def _validate_manifest(m, path):
 
 
 def manifest_build(args):
+    if args.extracted and not os.path.isdir(args.extracted):
+        # a typo'd --extracted would silently yield an empty manifest (the
+        # review: _walk_files on a missing root returns [], rc 0, assets 0)
+        raise LolFsError("manifest build --extracted %s: not a directory"
+                         % args.extracted, 1)
     m, t = _build_manifest_dict(args.key, args.extracted, args.artifact,
                                 args.quiet)
     _atomic_write(args.out, (json.dumps(m, indent=1) + "\n").encode())
@@ -1688,12 +1735,27 @@ def cmd_rebuild(args):
     t0 = time.time()
     with open(args.manifest) as f:
         old = json.load(f)
+    if not isinstance(old, dict):
+        raise LolFsError("%s: the old manifest is not a JSON object"
+                         % args.manifest, 3)
     old_sha = old.get("copy", {}).get("sha256")
+    if not old_sha:
+        # the rebuild trigger IS the gate against the old pin; without it the
+        # trigger is vacuous (changed would always be True) — refuse loudly
+        raise LolFsError(
+            "%s: the old manifest carries no copy sha256 — the rebuild trigger "
+            "(the gate against the old pin) needs it" % args.manifest, 3)
     p = Progress(os.path.getsize(args.key), "rebuild: sha256 of the new copy", quiet)
     new_sha = sha256_file(args.key, progress=p)
     p.finish()
     changed = new_sha != old_sha
     if not changed and not args.force:
+        if as_json:
+            print(json.dumps({"command": "rebuild", "rebuilt": False,
+                              "changed": False, "forced": False,
+                              "old_copy_sha256": old_sha,
+                              "new_copy_sha256": new_sha}))
+            return 0
         print("rebuild:    the copy is the pinned one (sha256 %s) — GOG has "
               "not changed; nothing to rebuild (--force to redo anyway)"
               % new_sha)
@@ -1707,6 +1769,10 @@ def cmd_rebuild(args):
             raise LolFsError(
                 "rebuild --no-extract needs --tree (the asset tree the new "
                 "manifest records)", 1)
+        if not os.path.isdir(args.tree):
+            # a typo'd --tree would silently yield an empty manifest (the
+            # review: _walk_files on a missing root returns [], rc 0)
+            raise LolFsError("rebuild --tree %s: not a directory" % args.tree, 1)
         tree = args.tree
         result["extracted"] = None
     else:
@@ -1939,9 +2005,12 @@ def main(argv=None):
         sys.stderr.write("LOLFS FAIL (code 130): interrupted\n")
         return 130
     except (struct.error, json.JSONDecodeError, UnicodeError, KeyError,
-            ValueError, TypeError, OverflowError, MemoryError) as e:
-        # a corrupt header, a corrupt manifest, a binary name, a hostile input:
-        # the loud, typed way — never a bare traceback
+            AttributeError, ValueError, TypeError, OverflowError,
+            MemoryError) as e:
+        # a corrupt header, a corrupt manifest (a JSON list, a missing field),
+        # a binary name, a hostile input: the loud, typed way — never a bare
+        # traceback.  AttributeError covers a manifest that is valid JSON but
+        # the wrong shape (a list has no .get).
         sys.stderr.write("LOLFS FAIL (code 3): malformed input: %s: %s\n"
                          % (type(e).__name__, e))
         return 3

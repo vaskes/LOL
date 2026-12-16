@@ -1,6 +1,6 @@
 # LOL-FS
 
-> **STATUS: SHIPPED (1.0.1)** — the tool is `lol-fs/lolfs.py` (stdlib-only
+> **STATUS: SHIPPED (1.0.2)** — the tool is `lol-fs/lolfs.py` (stdlib-only
 > Python, CPU-only): the assembler of the pi-fs offset table (W43.1), the
 > extractor (GOG installer / ISO 9660 / directory), the manifest, the
 > freshness gate and the rebuild (W43.2), with the progress bar and ETA,
@@ -10,10 +10,16 @@
 > a size sanity that defeats the header bomb, the ISO extractor refuses
 > duplicate / multi-extent names and Windows-hostile identifiers, the rebuild
 > walks the payload tree recursively, and the manifest is relocatable (no
-> absolute build-machine paths).  46 tests, incl. the regressions the two
-> reviews found.  The external hosting of the artifact is the operator's
-> action and is pending the artifact (the HD pack itself is produced by the
-> AI pipeline outside this module).
+> absolute build-machine paths).  1.0.2 adds the independent-review fixes:
+> `extract --kind dir` refuses an `--out` that collides with the source and
+> skips symlinks, corrupt ISO directory records (extent past the image, an
+> oversized size) and NUL / control-character identifiers fail loudly (rc 3),
+> the rebuild's nothing-to-do path honours `--json`, a missing `--tree` /
+> `--extracted` and a pinless old manifest are refused, and a JSON-list
+> manifest fails rc 3 in the gate and the rebuild.  54 tests, incl. the
+> regressions the two external reviews found.  The external hosting of the
+> artifact is the operator's action and is pending the artifact (the HD pack
+> itself is produced by the AI pipeline outside this module).
 
 Possession-gated, CPU-only assembly of the Lands of Lore HD asset pack.
 The user's own, currently purchased game copy is the key. The distributed

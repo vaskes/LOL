@@ -349,13 +349,17 @@ class LolfSTestCase(unittest.TestCase):
         self.assertEqual(lolfs.HEADER.format, "<8sH32sQQI")
 
 
-def build_synthetic_iso(path, overlap=False, dup=False):
+def build_synthetic_iso(path, overlap=False, dup=False, ghost_dir=False,
+                        big_size=False, nul_name=False):
     """A minimal synthetic ISO 9660 image — no game bytes: PVD at sector 16,
     terminator at 17, root directory at 18, files at 19/20-22/24, the SUBDIR
     at 23, 32 sectors of 2048 bytes.  With overlap=True the TEST1 record is
     moved onto the extent of BIG.BIN (the multi-extent trap).  With dup=True a
     second record with the same name as TEST1 sits on a free extent (the
-    duplicate-name trap: a silent overwrite without the guard)."""
+    duplicate-name trap: a silent overwrite without the guard).  With
+    ghost_dir=True the SUBDIR extent lies past the image end; with big_size=True
+    its declared size is 0xFFFFFFFF (the corrupt-directory traps); with
+    nul_name=True a file identifier carries a NUL byte (the binary-name trap)."""
     SEC = 2048
     sectors = {}
 
@@ -410,9 +414,11 @@ def build_synthetic_iso(path, overlap=False, dup=False):
     root_recs = [
         rec(b"\x00", 18, SEC, 0x02),
         rec(b"\x01", 18, SEC, 0x02),
-        rec(b"TEST1;1", 20 if overlap else 19, 11, 0x00),
+        rec(b"EV\x00IL;1" if nul_name else b"TEST1;1",
+            20 if overlap else 19, 11, 0x00),
         rec(b"BIG.BIN;1", 20, 5000, 0x00),
-        rec(b"SUBDIR", 23, SEC, 0x02),
+        rec(b"SUBDIR", 9999 if ghost_dir else 23,
+            0xFFFFFFFF if big_size else SEC, 0x02),
         rec(b"EMPTY;1", 26, 0, 0x00),
     ]
     if dup:
@@ -989,6 +995,153 @@ class ReviewRegressionTest(unittest.TestCase):
                       "--quiet")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(lolfs.sha256_file(art), GOLDEN_ARTIFACT_SHA256)
+
+
+class IndependentReviewTest(unittest.TestCase):
+    """The regressions for the independent reviewer's (the «большой Квен»
+    review) findings that survived the 1.0.1 hardening — each verified against
+    the current code as a real bug: dir-extract collision data loss, symlink
+    following, corrupt ISO directory records, a NUL in an identifier, the
+    rebuild --json / --tree / pinless-manifest paths, and a JSON-list manifest."""
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp(prefix="lolfs-indrev-")
+        self._err = sys.stderr
+        sys.stderr = io.StringIO()
+        self.key = os.path.join(self.tmp, "key.bin")
+        with open(self.key, "wb") as f:
+            f.write(synth(1 << 16, 0xC0FFEE))
+        self.payloads = os.path.join(self.tmp, "payloads")
+        os.makedirs(self.payloads)
+        with open(os.path.join(self.payloads, "A.BIN"), "wb") as f:
+            f.write(synth(4096, 5))
+
+    def tearDown(self):
+        sys.stderr = self._err
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def _cli(self, *args):
+        tool = os.path.join(HERE, os.pardir, "lolfs.py")
+        return subprocess.run([sys.executable, tool] + list(args),
+                              capture_output=True, text=True)
+
+    def _manifest(self):
+        m = os.path.join(self.tmp, "m.json")
+        r = self._cli("manifest", "build", "--key", self.key, "--out", m,
+                      "--quiet")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return m
+
+    def test_extract_dir_out_equals_source_is_refused(self):
+        # SEC-1: --out onto the source truncated the source to 0 bytes, rc 0
+        src = os.path.join(self.tmp, "src")
+        os.makedirs(src)
+        with open(os.path.join(src, "A.PAK"), "wb") as f:
+            f.write(synth(5000, 3))
+        r = self._cli("extract", src, "--out", src, "--kind", "dir", "--quiet")
+        self.assertEqual(r.returncode, 1)
+        with open(os.path.join(src, "A.PAK"), "rb") as f:
+            self.assertEqual(len(f.read()), 5000)  # the source is intact
+
+    def test_extract_dir_skips_symlinks(self):
+        # SEC-2: a symlink to a file outside the tree had its target copied in
+        src = os.path.join(self.tmp, "src2")
+        os.makedirs(src)
+        with open(os.path.join(src, "REAL.BIN"), "wb") as f:
+            f.write(synth(100, 4))
+        outside = os.path.join(self.tmp, "outside.bin")
+        with open(outside, "wb") as f:
+            f.write(b"SECRET" * 20)
+        try:
+            os.symlink(outside, os.path.join(src, "LINK.BIN"))
+        except OSError:
+            self.skipTest("symlinks not supported here")
+        out = os.path.join(self.tmp, "out2")
+        r = self._cli("extract", src, "--out", out, "--kind", "dir", "--quiet")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertTrue(os.path.exists(os.path.join(out, "REAL.BIN")))
+        self.assertFalse(os.path.exists(os.path.join(out, "LINK.BIN")))
+
+    def test_iso_nul_identifier_is_rc3(self):
+        # LOG-3: a NUL in an identifier crashed open() (ValueError, rc 1); now
+        # a clean rc 3
+        iso = os.path.join(self.tmp, "nul.iso")
+        build_synthetic_iso(iso, nul_name=True)
+        with self.assertRaises(lolfs.LolFsError) as cm:
+            lolfs.extract_iso(iso, os.path.join(self.tmp, "o"), quiet=True)
+        self.assertEqual(cm.exception.code, 3)
+        self.assertIn("non-printable", str(cm.exception))
+
+    def test_iso_corrupt_directory_records_are_rc3(self):
+        # LOG-5: a ghost directory (extent past the image) and an oversized size
+        # claim were silently accepted (rc 0, subtree lost / truncated)
+        for kw in ({"ghost_dir": True}, {"big_size": True}):
+            iso = os.path.join(self.tmp, "corrupt_%s.iso" % list(kw)[0])
+            build_synthetic_iso(iso, **kw)
+            with self.assertRaises(lolfs.LolFsError) as cm:
+                lolfs.extract_iso(iso, os.path.join(self.tmp, "o"), quiet=True)
+            self.assertEqual(cm.exception.code, 3)
+
+    def test_rebuild_nothing_to_do_is_json(self):
+        # LOG-6a: the nothing-to-do path emitted human text under --json
+        manifest = self._manifest()
+        r = self._cli("rebuild", "--key", self.key, "--manifest", manifest,
+                      "--payloads", self.payloads,
+                      "--out", os.path.join(self.tmp, "arts"),
+                      "--manifest-out", os.path.join(self.tmp, "m2.json"),
+                      "--no-extract", "--tree", self.tmp, "--json", "--quiet")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        doc = json.loads(r.stdout)  # must parse as JSON
+        self.assertEqual(doc["command"], "rebuild")
+        self.assertFalse(doc["rebuilt"])
+
+    def test_rebuild_missing_tree_and_extracted_are_rc1(self):
+        # LOG-6b: a typo'd --tree / --extracted yielded an empty manifest rc 0
+        manifest = self._manifest()
+        r = self._cli("rebuild", "--key", self.key, "--manifest", manifest,
+                      "--payloads", self.payloads,
+                      "--out", os.path.join(self.tmp, "a"),
+                      "--manifest-out", os.path.join(self.tmp, "b.json"),
+                      "--no-extract", "--tree", os.path.join(self.tmp, "nope"),
+                      "--force", "--quiet")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("not a directory", r.stderr)
+        r = self._cli("manifest", "build", "--key", self.key,
+                      "--out", os.path.join(self.tmp, "c.json"),
+                      "--extracted", os.path.join(self.tmp, "nope2"), "--quiet")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("not a directory", r.stderr)
+
+    def test_rebuild_without_old_pin_is_rc3(self):
+        # LOG-7: an old manifest without copy.sha256 made the trigger vacuous
+        old = os.path.join(self.tmp, "old.json")
+        with open(old, "w") as f:
+            json.dump({"format": "lolfs-manifest-1", "assets": [],
+                       "artifacts": []}, f)
+        r = self._cli("rebuild", "--key", self.key, "--manifest", old,
+                      "--payloads", self.payloads,
+                      "--out", os.path.join(self.tmp, "a"),
+                      "--manifest-out", os.path.join(self.tmp, "b.json"),
+                      "--no-extract", "--tree", self.tmp, "--quiet")
+        self.assertEqual(r.returncode, 3)
+        self.assertIn("no copy sha256", r.stderr)
+
+    def test_json_list_manifest_is_rc3_not_traceback(self):
+        # LOG-2c: a manifest that is a JSON list (valid JSON, wrong shape)
+        # raised AttributeError (uncaught, rc 1) in gate and rebuild
+        lst = os.path.join(self.tmp, "list.json")
+        with open(lst, "w") as f:
+            f.write("[]")
+        r = self._cli("gate", self.key, "--manifest", lst, "--quiet")
+        self.assertEqual(r.returncode, 3)
+        self.assertNotIn("Traceback", r.stderr)
+        r = self._cli("rebuild", "--key", self.key, "--manifest", lst,
+                      "--payloads", self.payloads,
+                      "--out", os.path.join(self.tmp, "a"),
+                      "--manifest-out", os.path.join(self.tmp, "b.json"),
+                      "--no-extract", "--tree", self.tmp, "--quiet")
+        self.assertEqual(r.returncode, 3)
+        self.assertNotIn("Traceback", r.stderr)
 
 
 if __name__ == "__main__":
