@@ -5628,7 +5628,11 @@ const int kInvPanelBarSlots = 9;
 const int kInvPanelRows = 3;
 const int kInvPanelCols = 13;
 const int kInvPanelX = 85;
-const int kInvPanelTop = kInvPanelBarY - kInvPanelRows * kInvPanelSlotStep - 2;
+// The first row below the window of the scene (the scene is the rows
+// 0..119 of the field, wave W42.71): the unfolded panel does not cover the
+// scene and does not take its clicks.  The three rows of the slots are still
+// anchored to the bar (the step 21), so the top row is 17 rows tall.
+const int kInvPanelTop = 120;
 const int kInvPanelRight = kInvPanelBarX + kInvPanelCols * kInvPanelSlotStep + 22;
 const int kInvPanelBarRight = 317;
 
@@ -6238,7 +6242,7 @@ void LoLEngine::updatePanelOverlay() {
 				const int sx = kInvPanelBarX + c * kInvPanelSlotStep;
 				const int sy = kInvPanelBarY - r * kInvPanelSlotStep;
 				const int clipX0 = sx * scale;
-				const int clipY0 = sy * scale;
+				const int clipY0 = (sy < kInvPanelTop ? kInvPanelTop : sy) * scale;
 				const int clipX1 = (sx + kInvPanelSlotSize) * scale;
 				const int clipY1 = kInvPanelBarY * scale;
 				if (tile) {
