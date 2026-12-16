@@ -18,6 +18,12 @@ The commits that are after the release v0.1.2.
 
 ### 2026-12-16
 
+- **docs(lol-fs)** — the key and the lock: the pin of the GOG installer of the 16th of December 2026 (setup_lands_of_lore_-_the_throne_of_chaos_1.02d_(28044).exe, 196353632 bytes, sha256 cab16e12..., Inno Setup 5.6.2 of GOG.com, the contents of 160 entries with GAME.DAT of 292 MiB) (`d8529c3e`)
+  (Mavis, 2026-12-16)
+
+- **docs(changelog)** — rebuild for W42.63 (`9109c93b`)
+  (Mavis, 2026-12-16)
+
 - **fix(maps)** — the sweep of the primitives loads the list of the archives of the game before the dump (`9f03367a`)
   the palette of the level (ALTPAL2.PAL, ALTPAL1.PAL, CAV_PLT3.PAL) is a member of the archives, and the sweep ran before the list was loaded, so the four levels with the palette file (LEVEL02, LEVEL03, LEVEL24, LEVEL25) kept the palette of the previous level of the table; the art of the maps of the four levels is made again (67 pictures of the factor of 1 and 67 of the factor of 4) (Mavis, 2026-12-16)
 
