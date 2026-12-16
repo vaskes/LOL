@@ -10,6 +10,7 @@ Run:  python3 lol-fs/tests/test_lolfs.py
 
 import importlib.util
 import io
+import json
 import os
 import shutil
 import struct
@@ -29,6 +30,12 @@ _spec.loader.exec_module(lolfs)
 DICT_A_SEED = 0xC0FFEE1234
 DICT_B_SEED = 0xBADF00D1
 DICT_SIZE = 1 << 20  # 1 MiB synthetic dictionary
+
+# The artifact sha256 for the fixed golden input (key = synth(64 KiB, 0xC0FFEE),
+# payload = synth(4096, 0xC0FFEE)) — pins the encoding format across versions:
+# if splitmix64, the offset layout, or the header changes, this hash changes.
+GOLDEN_ARTIFACT_SHA256 = ("790358f6acb601d1c9185d522a37bd26c17e600e18b65637340"
+                          "fcb06ebf759df")
 
 
 def synth(n, seed):
@@ -75,7 +82,7 @@ class LolfSTestCase(unittest.TestCase):
         dict_path = dict_path or self.dict_a_path
         offsets = lolfs.encode_payload(payload, dic)
         art = os.path.join(self.tmp, "art.bin")
-        lolfs.write_artifact(art, len(dic.data), lolfs.sha256_file(dict_path),
+        lolfs.write_artifact(art, dic.size, lolfs.sha256_file(dict_path),
                              len(payload), zlib.crc32(payload), offsets)
         keysha, keysize, paylen, crc, body = lolfs.read_artifact(art)
         out = lolfs.decode_payload(dict_path, keysha, keysize, paylen, crc, body)
@@ -314,7 +321,7 @@ class LolfSTestCase(unittest.TestCase):
         payload_path = os.path.join(self.tmp, "payload_j.bin")
         with open(payload_path, "wb") as f:
             f.write(synth(4096, 22))
-        art = os.path.join(self.tmp, "art_j.lolfS")
+        art = os.path.join(self.tmp, "art_j.lolfs")
         r = subprocess.run([sys.executable, tool, "encode", "--key",
                             self.dict_a_path, "--in", payload_path,
                             "--out", art, "--json", "--quiet"],
@@ -342,11 +349,13 @@ class LolfSTestCase(unittest.TestCase):
         self.assertEqual(lolfs.HEADER.format, "<8sH32sQQI")
 
 
-def build_synthetic_iso(path, overlap=False):
+def build_synthetic_iso(path, overlap=False, dup=False):
     """A minimal synthetic ISO 9660 image — no game bytes: PVD at sector 16,
     terminator at 17, root directory at 18, files at 19/20-22/24, the SUBDIR
     at 23, 32 sectors of 2048 bytes.  With overlap=True the TEST1 record is
-    moved onto the extent of BIG.BIN (the multi-extent trap)."""
+    moved onto the extent of BIG.BIN (the multi-extent trap).  With dup=True a
+    second record with the same name as TEST1 sits on a free extent (the
+    duplicate-name trap: a silent overwrite without the guard)."""
     SEC = 2048
     sectors = {}
 
@@ -375,7 +384,11 @@ def build_synthetic_iso(path, overlap=False):
     pvd[40:72] = b"SYNTH_TEST          "
     struct.pack_into("<I", pvd, 80, 32)
     struct.pack_into(">I", pvd, 84, 32)
-    struct.pack_into("<H", pvd, 100, SEC)
+    # the logical block size at the standard field 128..131 (LE + BE u16); the
+    # reserved region at 100..101 stays zero (the operator's review: reading
+    # 100 as "standard" could accept a 512-byte image with garbage there)
+    struct.pack_into("<H", pvd, 128, SEC)
+    struct.pack_into(">H", pvd, 130, SEC)
     rr = bytearray(34)
     rr[0] = 34
     struct.pack_into("<I", rr, 2, 18)
@@ -394,14 +407,17 @@ def build_synthetic_iso(path, overlap=False):
     term[1:6] = b"CD001"
     term[6] = 1
     put(17, bytes(term))
-    root = b"".join([
+    root_recs = [
         rec(b"\x00", 18, SEC, 0x02),
         rec(b"\x01", 18, SEC, 0x02),
         rec(b"TEST1;1", 20 if overlap else 19, 11, 0x00),
         rec(b"BIG.BIN;1", 20, 5000, 0x00),
         rec(b"SUBDIR", 23, SEC, 0x02),
         rec(b"EMPTY;1", 26, 0, 0x00),
-    ])
+    ]
+    if dup:
+        root_recs.append(rec(b"TEST1;1", 25, 11, 0x00))
+    root = b"".join(root_recs)
     put(18, root)
     subdir = (rec(b"\x00", 23, SEC, 0x02) + rec(b"\x01", 23, SEC, 0x02)
               + rec(b"INNER.TXT;1", 24, 15, 0x00))
@@ -412,6 +428,7 @@ def build_synthetic_iso(path, overlap=False):
     put(21, big[2048:4096])
     put(22, big[4096:5000])
     put(24, b"THE INNER FILE\n")
+    put(25, b"HELLO LOLFS")
     with open(path, "wb") as f:
         for n in range(32):
             f.write(sectors.get(n, bytes(SEC)))
@@ -557,7 +574,7 @@ class ManifestTest(unittest.TestCase):
         ppath = os.path.join(self.tmp, "payload.bin")
         with open(ppath, "wb") as f:
             f.write(payload)
-        self.art = os.path.join(self.tmp, "art.lolfS")
+        self.art = os.path.join(self.tmp, "art.lolfs")
         with open(self.key, "rb") as f:
             dic = lolfs.Dictionary(f.read(), quiet=True)
         offsets = lolfs.encode_payload(payload, dic, quiet=True)
@@ -592,7 +609,7 @@ class ManifestTest(unittest.TestCase):
         self.assertEqual(len(m["artifacts"]), 1)
         self.assertEqual(m["artifacts"][0]["payload_size"], 4096)
         r = self._cli("manifest", "verify", "--manifest", self.manifest,
-                      "--key", self.key, "--quiet")
+                      "--key", self.key, "--root", self.tree, "--quiet")
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertIn("verify:     ok", r.stdout)
 
@@ -604,7 +621,7 @@ class ManifestTest(unittest.TestCase):
             f.seek(10)
             f.write(bytes([(b[0] ^ 0x01)]))
         r = self._cli("manifest", "verify", "--manifest", self.manifest,
-                      "--quiet")
+                      "--root", self.tree, "--quiet")
         self.assertEqual(r.returncode, 2)
         self.assertIn("MAIN.EXE", r.stdout)
         self.assertIn("FAILED", r.stdout)
@@ -617,7 +634,7 @@ class ManifestTest(unittest.TestCase):
             f.seek(lolfs.HEADER_SIZE + 100)
             f.write(bytes([(b[0] ^ 0x01)]))
         r = self._cli("manifest", "verify", "--manifest", self.manifest,
-                      "--quiet")
+                      "--root", self.tree, "--quiet")
         self.assertEqual(r.returncode, 2)
         self.assertIn("artifact", r.stdout)
 
@@ -625,7 +642,7 @@ class ManifestTest(unittest.TestCase):
         self._build()
         os.unlink(os.path.join(self.tree, "DATA", "A.PAK"))
         r = self._cli("manifest", "verify", "--manifest", self.manifest,
-                      "--quiet")
+                      "--root", self.tree, "--quiet")
         self.assertEqual(r.returncode, 2)
         self.assertIn("absent", r.stdout)
 
@@ -645,7 +662,7 @@ class ManifestTest(unittest.TestCase):
         r = self._cli("gate", self.key, "--manifest", self.manifest, "--quiet")
         self.assertEqual(r.returncode, 0, r.stderr)
         r = self._cli("manifest", "verify", "--manifest", self.manifest,
-                      "--key", self.key, "--json", "--quiet")
+                      "--key", self.key, "--root", self.tree, "--json", "--quiet")
         self.assertEqual(r.returncode, 0, r.stderr)
         import json as _json
         doc = _json.loads(r.stdout)
@@ -688,7 +705,7 @@ class RebuildTest(unittest.TestCase):
         for name in sorted(os.listdir(self.payloads)):
             payload = synth(8192, 31 if name == "ASSET1.BIN" else 32)
             offsets = lolfs.encode_payload(payload, dic, quiet=True)
-            art = os.path.join(self.old_arts, name + ".lolfS")
+            art = os.path.join(self.old_arts, name + ".lolfs")
             lolfs.write_artifact(art, 1 << 20, self.sha_old, len(payload),
                                  zlib.crc32(payload), offsets)
             old_arts.append(art)
@@ -729,7 +746,7 @@ class RebuildTest(unittest.TestCase):
         # the new artifacts decode with the new copy and give the payloads back
         for name in ("ASSET1.BIN", "ASSET2.BIN"):
             r = self._cli("verify", "--key", self.key_new, "--in",
-                          os.path.join(out, name + ".lolfS"), "--quiet")
+                          os.path.join(out, name + ".lolfs"), "--quiet")
             self.assertEqual(r.returncode, 0, r.stderr)
         # the gate: the new copy passes, the old copy is stale
         r = self._cli("gate", self.key_new, "--manifest", new_manifest, "--quiet")
@@ -759,6 +776,219 @@ class RebuildTest(unittest.TestCase):
                       "--no-extract", "--quiet")
         self.assertEqual(r.returncode, 1)
         self.assertIn("--tree", r.stderr)
+
+
+class ReviewRegressionTest(unittest.TestCase):
+    """The regressions the operator's two reviews found — each one a bug that
+    the old 35 green tests did not catch (they only exercised small, correct
+    inputs).  These exercise the hostile / real-world paths."""
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp(prefix="lolfs-review-")
+        self._err = sys.stderr
+        sys.stderr = io.StringIO()
+        self.key = os.path.join(self.tmp, "key.bin")
+        with open(self.key, "wb") as f:
+            f.write(synth(1 << 16, 0xC0FFEE))
+
+    def tearDown(self):
+        sys.stderr = self._err
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def _cli(self, *args):
+        tool = os.path.join(HERE, os.pardir, "lolfs.py")
+        return subprocess.run([sys.executable, tool] + list(args),
+                              capture_output=True, text=True)
+
+    def test_header_bomb_is_rc3_not_traceback(self):
+        # a 62-byte header claiming paylen = 2^40: the size check must fire
+        # before any body allocation (the review: MemoryError, rc 1)
+        bomb = os.path.join(self.tmp, "bomb.lolfs")
+        head = lolfs.HEADER.pack(lolfs.MAGIC, lolfs.FORM_OFFSETS, bytes(32),
+                                 1 << 16, 1 << 40, 0)
+        with open(bomb, "wb") as f:
+            f.write(head)
+        r = self._cli("decode", "--key", self.key, "--in", bomb,
+                      "--out", os.path.join(self.tmp, "o.bin"), "--quiet")
+        self.assertEqual(r.returncode, 3)
+        self.assertNotIn("Traceback", r.stderr)
+        r = self._cli("verify", "--key", self.key, "--in", bomb, "--quiet")
+        self.assertEqual(r.returncode, 3)
+        self.assertNotIn("Traceback", r.stderr)
+
+    def test_iso_duplicate_name_is_rc3(self):
+        iso = os.path.join(self.tmp, "dup.iso")
+        build_synthetic_iso(iso, dup=True)
+        with self.assertRaises(lolfs.LolFsError) as cm:
+            lolfs.extract_iso(iso, os.path.join(self.tmp, "d"), quiet=True)
+        self.assertEqual(cm.exception.code, 3)
+        self.assertIn("duplicate ISO name", str(cm.exception))
+
+    def test_iso_name_windows_safety(self):
+        for bad in (b"B:C.TXT;1", b"NAME .;1", b"NAME ;1", b"CON;1",
+                    b"NUL.txt;1", b"COM1;1", b"LPT9;1", b"a<b;1", b"a|b;1",
+                    b"a?b;1", b"a>b;1"):
+            with self.assertRaises(lolfs.LolFsError, msg=bad):
+                lolfs._iso_name(bad)
+        self.assertEqual(lolfs._iso_name(b"GOOD.TXT;1"), "GOOD.TXT")
+        self.assertEqual(lolfs._iso_name(b"MAIN.EXE;1"), "MAIN.EXE")
+
+    def test_pvd_512_trap_is_rejected(self):
+        # reserved@100..101 = 2048 (garbage), the standard field 128..131 = 512:
+        # the old code read 100 as "standard" and accepted a 512-byte image
+        iso = os.path.join(self.tmp, "trap.iso")
+        build_synthetic_iso(iso)
+        with open(iso, "r+b") as f:
+            f.seek(16 * 2048 + 100)
+            f.write(struct.pack("<H", 2048))
+            f.seek(16 * 2048 + 128)
+            f.write(struct.pack("<HH", 512, 512))
+        with self.assertRaises(lolfs.LolFsError) as cm:
+            lolfs.iso_open(iso)
+        self.assertEqual(cm.exception.code, 3)
+        self.assertIn("logical block size", str(cm.exception))
+
+    def test_rebuild_walks_payload_subdirs(self):
+        # the HD pack lives in subfolders: a flat listdir would skip them
+        pay = os.path.join(self.tmp, "nested")
+        os.makedirs(os.path.join(pay, "sprites"))
+        os.makedirs(os.path.join(pay, "audio"))
+        for rel, seed in ((os.path.join("sprites", "HERO.BIN"), 41),
+                          (os.path.join("audio", "THEME.WAV"), 42),
+                          ("TOP.BIN", 43)):
+            with open(os.path.join(pay, rel), "wb") as f:
+                f.write(synth(4096, seed))
+        old_manifest = os.path.join(self.tmp, "old.json")
+        with open(old_manifest, "w") as f:
+            json.dump({"format": "lolfs-manifest-1",
+                       "copy": {"sha256": "0" * 64, "size": 1 << 16}}, f)
+        out = os.path.join(self.tmp, "arts")
+        nm = os.path.join(self.tmp, "new.json")
+        r = self._cli("rebuild", "--key", self.key, "--manifest", old_manifest,
+                      "--payloads", pay, "--out", out, "--manifest-out", nm,
+                      "--no-extract", "--tree", self.tmp, "--force", "--quiet")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        for rel in ("TOP.BIN.lolfs",
+                    os.path.join("sprites", "HERO.BIN.lolfs"),
+                    os.path.join("audio", "THEME.WAV.lolfs")):
+            self.assertTrue(os.path.exists(os.path.join(out, rel)), rel)
+        with open(nm) as f:
+            m = json.load(f)
+        self.assertEqual(len(m["artifacts"]), 3)
+
+    def test_manifest_is_relocatable(self):
+        # build a manifest, then move the tree + the artifact and verify against
+        # the new roots: no absolute build-machine path may be embedded
+        tree = os.path.join(self.tmp, "tree")
+        os.makedirs(os.path.join(tree, "DATA"))
+        with open(os.path.join(tree, "DATA", "A.PAK"), "wb") as f:
+            f.write(synth(2048, 11))
+        with open(self.key, "rb") as f:
+            dic = lolfs.Dictionary(f.read(), quiet=True)
+        payload = synth(4096, 13)
+        ppath = os.path.join(self.tmp, "p.bin")
+        with open(ppath, "wb") as f:
+            f.write(payload)
+        art = os.path.join(self.tmp, "art.lolfs")
+        offsets = lolfs.encode_payload(payload, dic, quiet=True)
+        lolfs.write_artifact(art, 1 << 16, lolfs.sha256_file(self.key),
+                             len(payload), zlib.crc32(payload), offsets)
+        manifest = os.path.join(self.tmp, "m.json")
+        r = self._cli("manifest", "build", "--key", self.key, "--out", manifest,
+                      "--extracted", tree, "--artifact", art, "--quiet")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        with open(manifest) as f:
+            raw = f.read()
+        self.assertNotIn(self.tmp, raw)  # no absolute path leaks
+        moved = os.path.join(self.tmp, "moved")
+        os.makedirs(moved)
+        shutil.copytree(tree, os.path.join(moved, "tree"))
+        shutil.copy2(art, os.path.join(moved, "art.lolfs"))
+        shutil.copy2(manifest, os.path.join(moved, "m.json"))
+        r = self._cli("manifest", "verify", "--manifest",
+                      os.path.join(moved, "m.json"),
+                      "--root", os.path.join(moved, "tree"),
+                      "--artifacts-root", moved, "--quiet")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("verify:     ok", r.stdout)
+
+    def test_broken_manifest_is_rc3_not_keyerror(self):
+        bad = os.path.join(self.tmp, "bad.json")
+        with open(bad, "w") as f:
+            f.write('{"format": "lolfs-manifest-1", "assets": [], '
+                    '"artifacts": []}')
+        r = self._cli("manifest", "verify", "--manifest", bad, "--quiet")
+        self.assertEqual(r.returncode, 3)
+        self.assertNotIn("Traceback", r.stderr)
+        self.assertIn("copy pin", r.stderr)
+
+    def test_argparse_usage_is_rc1_not_2(self):
+        # argparse exits 2 by default; the contract says 1 (2 is the gate code)
+        r = self._cli("encode", "--in", "x", "--out", "y", "--quiet")
+        self.assertEqual(r.returncode, 1)
+        r = self._cli("nosuchcommand", "--quiet")
+        self.assertEqual(r.returncode, 1)
+
+    def test_gate_pin_manifest_contradiction_is_rc1(self):
+        # an explicit --pin and a manifest pin that disagree: a contradiction,
+        # not a silent override
+        tree = os.path.join(self.tmp, "t")
+        os.makedirs(tree)
+        manifest = os.path.join(self.tmp, "m.json")
+        r = self._cli("manifest", "build", "--key", self.key, "--out", manifest,
+                      "--quiet")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        r = self._cli("gate", self.key, "--pin", "f" * 64, "--manifest",
+                      manifest, "--quiet")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("contradict", r.stderr)
+
+    @unittest.skipIf(sys.platform == "win32", "ru_maxrss is POSIX-only")
+    def test_encode_peak_rss_is_bounded(self):
+        # the streaming encode must not materialize the whole payload (the
+        # review: ~10x payload peak, OOM on a real asset).  A child forked
+        # straight from the suite carries the suite's RSS as its high-water
+        # mark at the fork instant, so a freshly exec-ed intermediate spawns
+        # the encoder and reports RUSAGE_CHILDREN (the encoder's own peak, from
+        # a clean ~15 MiB parent).  Streaming stays near baseline + index + one
+        # chunk (~33 MiB); the monolithic path (4x offsets + the payload) would
+        # blow far past the bound.
+        big_key = os.path.join(self.tmp, "bigkey.bin")
+        with open(big_key, "wb") as f:
+            f.write(synth(1 << 20, 0x5A5A))
+        payload = synth(8 << 20, 99)
+        ppath = os.path.join(self.tmp, "bigpay.bin")
+        with open(ppath, "wb") as f:
+            f.write(payload)
+        del payload
+        art = os.path.join(self.tmp, "big.lolfs")
+        tool = os.path.join(HERE, os.pardir, "lolfs.py")
+        enc = ("import sys; sys.path.insert(0, %r); import lolfs; "
+               "dic,_,_ = lolfs.load_dictionary(%r, quiet=True); "
+               "lolfs.encode_stream(%r, dic, %r, quiet=True)"
+               % (os.path.dirname(tool), big_key, ppath, art))
+        meas = ("import sys, subprocess, resource; "
+                "subprocess.run([sys.executable, '-c', %r], check=True); "
+                "print(resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss)"
+                % enc)
+        r = subprocess.run([sys.executable, "-c", meas],
+                           capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        peak_kb = int(r.stdout.strip().splitlines()[-1])
+        self.assertLess(peak_kb, 50 * 1024, "encode peak RSS %d KiB" % peak_kb)
+
+    def test_golden_hash_pins_the_format(self):
+        # a fixed dictionary + a fixed payload must produce a byte-identical
+        # artifact across versions; if the encoding changes, this hash changes
+        payload = synth(4096, 0xC0FFEE)
+        ppath = os.path.join(self.tmp, "gp.bin")
+        with open(ppath, "wb") as f:
+            f.write(payload)
+        art = os.path.join(self.tmp, "golden.lolfs")
+        r = self._cli("encode", "--key", self.key, "--in", ppath, "--out", art,
+                      "--quiet")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(lolfs.sha256_file(art), GOLDEN_ARTIFACT_SHA256)
 
 
 if __name__ == "__main__":

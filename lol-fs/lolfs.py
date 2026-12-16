@@ -59,9 +59,14 @@ Commands:
   manifest build --key K --out M [--extracted DIR] [--artifact A ...]
                                          the copy pin, the per-asset CRC of a
                                          tree, the artifact headers
-  manifest verify --manifest M [--key K] [--root DIR]
+  manifest verify --manifest M [--key K] [--root DIR] [--artifacts-root DIR]
                                          re-check the copy pin, the assets and
-                                         the artifacts; rc 2 with the problems
+                                         the artifacts; the assets resolve
+                                         under --root, the named artifacts under
+                                         --artifacts-root (default: the
+                                         manifest's directory), so a published
+                                         manifest verifies on any machine;
+                                         rc 2 with the problems
   gate     KEY --pin SHA|--manifest M   the freshness gate: the copy must be
                                          the pinned current one (the README's
                                          stale-mirror lockout)
@@ -79,8 +84,9 @@ a tty gets the \r bar, a pipe gets a line every 10% — so stdout stays clean
 for data and logs.
 
 Exit codes: 0 ok;  2 the key/gate failed (wrong, corrupt or absent copy);
-3 the artifact failed (truncated, corrupt, unknown form) or the host is
-big-endian;  1 usage.
+3 the artifact failed (truncated, corrupt, unknown form, header bomb) or the
+host is big-endian;  1 usage (including a --pin / manifest pin contradiction);
+130 interrupted (KeyboardInterrupt).
 """
 
 import argparse
@@ -97,7 +103,7 @@ import time
 import zlib
 from array import array
 
-LOLFS_VERSION = "1.0.0"
+LOLFS_VERSION = "1.0.1"
 
 MAGIC = b"LOLFS1\x00\x00"
 FORM_OFFSETS = 1
@@ -163,6 +169,7 @@ class Progress:
         self.start = time.time()
         self.done = 0
         self.last_step = -1
+        self._last = ""
         if self.enabled and self.tty:
             self._draw(0.0, 0.0)
 
@@ -177,7 +184,8 @@ class Progress:
             self._draw(rate, eta)
         else:
             step = (done * 10) // self.total if self.total else 10
-            if step > self.last_step or done >= self.total:
+            if step > self.last_step:
+                # the 100% line is left to finish() — no double line at the end
                 self.last_step = step
                 self._line(rate, eta)
 
@@ -191,7 +199,9 @@ class Progress:
         if note:
             msg += " — " + note
         if self.tty:
-            self.stream.write("\r" + " " * (self.BAR + 80) + "\r")
+            # clear exactly the last drawn line (a fixed pad left a tail when
+            # the bar line was longer than the pad — the operator's review)
+            self.stream.write("\r" + " " * (len(self._last) + 1) + "\r")
         self.stream.write(msg + "\n")
         self.stream.flush()
 
@@ -204,7 +214,8 @@ class Progress:
             pct, human(self.done), human(self.total), human(rate), fmt_eta(eta))
 
     def _draw(self, rate, eta):
-        self.stream.write("\r" + self._fmt(rate, eta))
+        self._last = self._fmt(rate, eta)
+        self.stream.write("\r" + self._last)
         self.stream.flush()
 
     def _line(self, rate, eta):
@@ -251,7 +262,8 @@ class Dictionary:
 
     def __init__(self, data, quiet=False, timings=None):
         t = timings if timings is not None else {}
-        self.data = data
+        self.size = len(data)
+        self.sha = None  # set by load_dictionary (the pin of the copy)
         n = len(data)
         t0 = time.time()
         counts = [0] * 256
@@ -268,7 +280,8 @@ class Dictionary:
             acc += counts[v]
         starts[256] = acc
         t0 = time.time()
-        pos = array("I", bytes(4 * acc))
+        # no transient bytes(4*acc): the array is allocated zeroed directly
+        pos = array("I", [0]) * acc if acc else array("I")
         fills = starts[:256]
         p = Progress(n, "index: positions of every value", quiet)
         if quiet:
@@ -326,6 +339,7 @@ def load_dictionary(path, expect_sha=None, expect_size=None, quiet=False,
         data = f.read()
     t["read_s"] = time.time() - t0 - t["hash_s"]
     dic = Dictionary(data, quiet=quiet, timings=t)
+    dic.sha = sha
     return dic, size, sha
 
 
@@ -365,14 +379,50 @@ def encode_payload(payload, dic, quiet=False, timings=None):
     return out
 
 
+def _atomic_write(path, data):
+    """Write `path` atomically: a temp file, an fsync, then os.replace — a
+    crash mid-write never leaves a half file that passes the header check."""
+    d = os.path.dirname(os.path.abspath(path))
+    tmp = path + ".tmp%d" % os.getpid()
+    try:
+        with open(tmp, "wb") as f:
+            f.write(data)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, path)
+    finally:
+        if os.path.exists(tmp):
+            try:
+                os.unlink(tmp)
+            except OSError:
+                pass
+
+
 def write_artifact(path, dic_size, keysha, paylen, crc, offsets):
-    with open(path, "wb") as f:
-        f.write(HEADER.pack(MAGIC, FORM_OFFSETS, bytes.fromhex(keysha),
-                            dic_size, paylen, crc))
-        offsets.tofile(f)
+    head = HEADER.pack(MAGIC, FORM_OFFSETS, bytes.fromhex(keysha),
+                       dic_size, paylen, crc)
+    d = os.path.dirname(os.path.abspath(path))
+    tmp = path + ".tmp%d" % os.getpid()
+    try:
+        with open(tmp, "wb") as f:
+            f.write(head)
+            offsets.tofile(f)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, path)
+    finally:
+        if os.path.exists(tmp):
+            try:
+                os.unlink(tmp)
+            except OSError:
+                pass
 
 
-def read_artifact(path):
+def _read_header(path):
+    """The LOLFS1 header and the size sanity that defeats the header bomb:
+    the file size is checked against the header's paylen BEFORE any body is
+    read, so a 62-byte file claiming paylen = 2^40 fails loudly (rc 3) with
+    no allocation and no traceback."""
     with open(path, "rb") as f:
         head = f.read(HEADER_SIZE)
         if len(head) < HEADER_SIZE:
@@ -386,14 +436,26 @@ def read_artifact(path):
             raise LolFsError(
                 "unknown form %d (only form %d, the offset table, is written)"
                 % (form, FORM_OFFSETS), 3)
-        body = f.read(paylen * 4)
-        if len(body) != paylen * 4:
+        expected = HEADER_SIZE + paylen * 4
+        actual = os.path.getsize(path)
+        if actual != expected:
             raise LolFsError(
-                "the artifact is truncated: the body holds %d of %d bytes"
-                % (len(body), paylen * 4), 3)
-        if f.read(1):
-            raise LolFsError("trailing bytes after the body", 3)
-    return keysha.hex(), keysize, paylen, crc, body
+                "the artifact is malformed: the header says %d payload bytes "
+                "(the body must be %d bytes, the file %d), the file is %d "
+                "bytes" % (paylen, paylen * 4, expected, actual), 3)
+    return keysha.hex(), keysize, paylen, crc
+
+
+def read_artifact(path):
+    keysha, keysize, paylen, crc = _read_header(path)
+    with open(path, "rb") as f:
+        f.seek(HEADER_SIZE)
+        body = f.read(paylen * 4)
+    if len(body) != paylen * 4:
+        raise LolFsError(
+            "the artifact is truncated: the body holds %d of %d bytes"
+            % (len(body), paylen * 4), 3)
+    return keysha, keysize, paylen, crc, body
 
 
 def decode_payload(key_path, keysha, keysize, paylen, crc, body,
@@ -454,6 +516,185 @@ def decode_payload(key_path, keysha, keysize, paylen, crc, body,
             "the dictionary is not the copy the encoder used, or the artifact "
             "is corrupt" % (got, crc), 3)
     return bytes(out)
+
+
+def encode_stream(payload_path, dic, out_path, quiet=False, timings=None):
+    """Stream-encode one payload file with bounded RAM: the dictionary index
+    is built once (4 bytes per byte of the copy — the one large allocation),
+    the payload is read and encoded in 1 MiB chunks, the CRC is computed
+    inline, the offsets are appended chunk by chunk, and the header is
+    reserved and written last.  The artifact goes to a temp file, fsync-ed,
+    then os.replace-d into place (atomic).  Returns the offset stats dict
+    (min/max/mean, the 1 MiB-bucket histogram, the fraction below 1024),
+    computed incrementally in the same pass."""
+    t = timings if timings is not None else {}
+    size = os.path.getsize(payload_path)
+    # fail fast on the values the dictionary does not hold (one cheap pass)
+    present = set()
+    with open(payload_path, "rb") as f:
+        while True:
+            chunk = f.read(CHUNK)
+            if not chunk:
+                break
+            present.update(chunk)
+    absent = sorted(v for v in present if dic.starts[v + 1] == dic.starts[v])
+    if absent:
+        raise LolFsError(
+            "byte value(s) absent from the dictionary: %s — the payload "
+            "cannot be encoded with this copy" % absent, 2)
+    starts = dic.starts
+    pv = dic.pv
+    sm = splitmix64
+    keysize = dic.size
+    nbuckets = (keysize >> 20) + 1
+    hist = [0] * nbuckets
+    st_min = None
+    st_max = None
+    st_sum = 0
+    below1024 = 0
+    crc = 0
+    n = 0
+    t0 = time.time()
+    tmp = out_path + ".tmp%d" % os.getpid()
+    try:
+        with open(tmp, "wb") as fo:
+            fo.write(b"\x00" * HEADER_SIZE)  # the header is reserved, written last
+            with open(payload_path, "rb") as fi:
+                p = None if quiet else Progress(size, "encode: one offset per byte", quiet)
+                while True:
+                    chunk = fi.read(CHUNK)
+                    if not chunk:
+                        break
+                    crc = zlib.crc32(chunk, crc)
+                    m = len(chunk)
+                    offs = array("I", [0]) * m if m else array("I")
+                    for j in range(m):
+                        v = chunk[j]
+                        s0 = starts[v]
+                        idx = sm(((n + j) << 8) | v) % (starts[v + 1] - s0)
+                        o = pv[v][idx]
+                        offs[j] = o
+                        if st_min is None or o < st_min:
+                            st_min = o
+                        if st_max is None or o > st_max:
+                            st_max = o
+                        st_sum += o
+                        hist[o >> 20] += 1
+                        if o < 1024:
+                            below1024 += 1
+                    offs.tofile(fo)
+                    n += m
+                    if p:
+                        p.update(n)
+                if p:
+                    p.finish()
+            fo.seek(0)
+            fo.write(HEADER.pack(MAGIC, FORM_OFFSETS, bytes.fromhex(dic.sha),
+                                 keysize, n, crc))
+            fo.flush()
+            os.fsync(fo.fileno())
+        os.replace(tmp, out_path)
+    finally:
+        if os.path.exists(tmp):
+            try:
+                os.unlink(tmp)
+            except OSError:
+                pass
+    t["encode_s"] = time.time() - t0
+    st = {"count": n, "crc32": "%08x" % crc}
+    if n:
+        st["min"] = st_min
+        st["max"] = st_max
+        st["mean"] = st_sum / n
+        st["mode"] = "full"
+        st["buckets_1Mib"] = nbuckets
+        st["buckets_covered"] = sum(1 for c in hist if c)
+        st["frac_below_1024"] = below1024 / n
+    return st
+
+
+def gate_key(key_path, keysha, keysize, quiet=False):
+    """The freshness/integrity gate on the whole copy: a streaming sha256,
+    compared against the pin.  Split out so a batch gates once, not per file
+    (the operator's review: hashing the 196 MB copy per artifact is O(N·key))."""
+    t0 = time.time()
+    ksize = os.path.getsize(key_path)
+    p = Progress(ksize, "gate: sha256 of the copy", quiet)
+    sha = sha256_file(key_path, progress=p)
+    p.finish()
+    if ksize != keysize or sha != keysha:
+        raise LolFsError(
+            "the key is not the pinned copy: size %d sha256 %s; the artifact "
+            "pins size %d sha256 %s" % (ksize, sha, keysize, keysha), 2)
+    return sha
+
+
+def decode_stream(key_path, keysha, keysize, paylen, crc_expected, art_path,
+                  out_path, quiet=False, timings=None, gated=False):
+    """Stream-decode one artifact with bounded RAM: the header is checked
+    against the file size first (the header bomb), the copy is gated by a
+    streaming sha256 (skipped when `gated` — a batch gates once up front),
+    then the offsets are read in chunks, gathered from the mmap-ed copy,
+    CRC-ed and sha256-ed incrementally, and written in chunks.  `out_path`
+    None means verify (decode into memory for the hashes only, no file
+    written).  Returns (payload_sha256, payload_crc32)."""
+    t = timings if timings is not None else {}
+    if sys.byteorder != "little":
+        raise LolFsError(
+            "big-endian host: the uint32-LE offsets cannot be read here", 3)
+    _read_header(art_path)  # magic, form, and the size sanity
+    t0 = time.time()
+    if not gated:
+        gate_key(key_path, keysha, keysize, quiet=quiet)
+    t["gate_s"] = time.time() - t0
+    crc = 0
+    h = hashlib.sha256()
+    written = 0
+    t0 = time.time()
+    with open(art_path, "rb") as fa, open(key_path, "rb") as kf:
+        mm = mmap.mmap(kf.fileno(), 0, access=mmap.ACCESS_READ)
+        try:
+            fa.seek(HEADER_SIZE)
+            fo = open(out_path, "wb") if out_path else None
+            try:
+                p = None if quiet else Progress(paylen, "decode: copy[offset] per byte", quiet)
+                while written < paylen:
+                    want = min(CHUNK, paylen - written)
+                    body = fa.read(want * 4)
+                    if len(body) != want * 4:
+                        raise LolFsError(
+                            "the artifact is truncated: the body ended at "
+                            "payload byte %d of %d" % (written, paylen), 3)
+                    offs = memoryview(body).cast("I")
+                    out = bytearray(want)
+                    for j in range(want):
+                        o = offs[j]
+                        if o >= keysize:
+                            raise LolFsError(
+                                "offset %d of payload byte %d is outside the "
+                                "dictionary (size %d)" % (o, written + j, keysize), 3)
+                        out[j] = mm[o]
+                    crc = zlib.crc32(bytes(out), crc)
+                    h.update(out)
+                    if fo:
+                        fo.write(out)
+                    written += want
+                    if p:
+                        p.update(written)
+                if p:
+                    p.finish()
+            finally:
+                if fo:
+                    fo.close()
+        finally:
+            mm.close()
+    t["gather_s"] = time.time() - t0
+    if crc != crc_expected:
+        raise LolFsError(
+            "CRC mismatch: the payload read is %08x, the artifact pins %08x — "
+            "the dictionary is not the copy the encoder used, or the artifact "
+            "is corrupt" % (crc, crc_expected), 3)
+    return h.hexdigest(), crc
 
 
 def offset_stats(offsets, keysize, full):
@@ -521,20 +762,18 @@ def iso_open(path):
         raise LolFsError(
             "%s: not an ISO 9660 image (no primary volume descriptor at "
             "sector 16)" % path, 3)
-    block_size = struct.unpack("<H", blk[100:102])[0]
-    if block_size != SECTOR:
-        # the GOG image LOL_V102 of this title (measured 16.12.2026) carries
-        # the logical block size at 128..131 (LE u16 + BE u16), not at the
-        # standard 100..101 — accept both, fail loudly on neither
-        alt = struct.unpack("<H", blk[128:130])[0]
-        alt_be = struct.unpack(">H", blk[130:132])[0]
-        if alt == SECTOR or alt_be == SECTOR:
-            block_size = SECTOR
-        else:
-            f.close()
-            raise LolFsError(
-                "%s: ISO 9660 logical block size %d (128: %d/%d), only %d is "
-                "supported" % (path, block_size, alt, alt_be, SECTOR), 3)
+    # the logical block size: the standard field, measured at 128..131 (LE u16
+    # + BE u16) on the GOG image LOL_V102.  Both halves must agree and be 2048,
+    # so a 512-byte image is refused; the reserved region at 100..101 (zero on
+    # this image) is NOT read — reading it as "standard" could accept a 512-byte
+    # image whose reserved bytes happen to hold 2048 (the operator's review)
+    bs_lo = struct.unpack("<H", blk[128:130])[0]
+    bs_hi = struct.unpack(">H", blk[130:132])[0]
+    if bs_lo != SECTOR or bs_hi != SECTOR:
+        f.close()
+        raise LolFsError(
+            "%s: ISO 9660 logical block size %d/%d (128 LE/BE), only %d is "
+            "supported" % (path, bs_lo, bs_hi, SECTOR), 3)
     # the volume space size: the LE u32 and the BE u32 must agree (the GOG
     # image stores 149781 sectors at 80..87 as the pair, measured)
     vol_lo = struct.unpack("<I", blk[80:84])[0]
@@ -584,13 +823,33 @@ def iso_open(path):
                "root_extent": ext, "root_size": size}
 
 
+_WIN_RESERVED = ({"CON", "PRN", "AUX", "NUL"}
+                 | {"COM%d" % i for i in range(1, 10)}
+                 | {"LPT%d" % i for i in range(1, 10)})
+_WIN_CHARS = set(':*?"<>|')
+
+
 def _iso_name(ident):
     """The file identifier to a safe relative name (the ";N" version suffix
-    of the 8.3 format is dropped)."""
+    of the 8.3 format is dropped).  The extractor may run on a Windows box, so
+    a name that is legal on ISO 9660 but hostile on Windows is refused: the
+    reserved characters (an NTFS alternate data stream hides behind a colon),
+    a trailing dot or space (Windows drops it silently), and the reserved
+    device names."""
     name = ident.decode("ascii", "replace")
     name = re.sub(r";\d*$", "", name)
     if not name or name in (".", "..") or "/" in name or "\\" in name:
         raise LolFsError("unsafe ISO 9660 file identifier %r" % (ident,), 3)
+    if any(c in _WIN_CHARS for c in name):
+        raise LolFsError(
+            "ISO 9660 name %r holds a Windows-reserved character" % (name,), 3)
+    if name.endswith(".") or name.endswith(" "):
+        raise LolFsError(
+            "ISO 9660 name %r ends with a dot or a space" % (name,), 3)
+    stem = name.split(".")[0].upper()
+    if stem in _WIN_RESERVED or re.match(r"^(COM|LPT)\d", stem):
+        raise LolFsError(
+            "ISO 9660 name %r is a Windows reserved device name" % (name,), 3)
     return name
 
 
@@ -671,6 +930,19 @@ def extract_iso(path, outdir, quiet=False):
         image_size = os.path.getsize(path)
         entries = iso_entries(f, pvd["root_extent"], pvd["root_size"])
         _iso_check_contiguous(entries, image_size)
+        # duplicate names (case-insensitive, on the full relative path) would
+        # silently overwrite on disk: the second record wins and the first is
+        # lost — the operator's review reproduced exactly this (two A.TXT;1
+        # records, the first gone, rc 0).  Refuse loudly instead.
+        seen_names = {}
+        for name, ext, size in entries:
+            key = name.lower()
+            if key in seen_names:
+                raise LolFsError(
+                    "%s: duplicate ISO name %r and %r — the extraction would "
+                    "silently overwrite; a colliding or multi-extent image is "
+                    "refused" % (path, seen_names[key], name), 3)
+            seen_names[key] = name
         total = sum(s for _, _, s in entries)
         p = Progress(total, "extract: %d files" % len(entries), quiet)
         done = 0
@@ -719,6 +991,14 @@ def inno_find(installer, want, innoextract=None):
         names.extend(_QNAME.findall(line))
     for n in names:
         if os.path.basename(n).lower() == want.lower():
+            # the name from `innoextract -l` is joined onto the workdir and
+            # passed to `-I`; refuse anything that is not a safe single basename
+            # (a "../" or an absolute path here is a path-traversal hole)
+            base = os.path.basename(n)
+            if (not base or base in (".", "..") or n != base
+                    or "/" in n or "\\" in n):
+                raise LolFsError(
+                    "innoextract reported an unsafe name for %s: %r" % (want, n), 3)
             return ix, n
     raise LolFsError(
         "the installer holds no %s (%d entries listed)" % (want, len(names)), 3)
@@ -748,11 +1028,10 @@ def extract_gog(installer, outdir, workdir, innoextract=None, quiet=False,
     res["installer"] = installer
     res["game_dat"] = game_dat
     if not keep_work:
-        try:
-            os.unlink(game_dat)
-            os.rmdir(workdir)
-        except OSError:
-            pass
+        # rmtree, not rmdir: innoextract may leave subdirectories under the
+        # workdir, and a leftover .gog_work inside outdir would be censused by
+        # a later `manifest build --extracted outdir` (the operator's review)
+        shutil.rmtree(workdir, ignore_errors=True)
     return res
 
 
@@ -790,15 +1069,23 @@ def extract_dir(src, outdir, quiet=False):
 def gate_source(path, pin=None, manifest=None, quiet=False):
     """The freshness gate: the copy must be the pinned current one.  A stale
     pirate build does not match the gate; a current download does (README).
-    Returns (status, sha256) — the sha is computed once, the callers report it."""
+    Returns (status, sha256) — the sha is computed once, the callers report it.
+    An explicit --pin and a manifest pin that disagree is a contradiction, not
+    a silent override (the operator's review: the manifest quietly won)."""
+    manifest_pin = None
     if manifest:
         with open(manifest) as f:
             m = json.load(f)
         copy = m.get("copy", {})
-        pin = copy.get("sha256") or pin
-        if not pin:
+        manifest_pin = copy.get("sha256")
+        if not manifest_pin:
             raise LolFsError("%s: the manifest carries no copy sha256"
                              % manifest, 3)
+    if pin and manifest_pin and pin != manifest_pin:
+        raise LolFsError(
+            "the explicit --pin %s and the manifest pin %s contradict each "
+            "other — pass one or the other" % (pin, manifest_pin), 1)
+    pin = pin or manifest_pin
     if not pin:
         return "skipped", None
     p = Progress(os.path.getsize(path), "gate: sha256 of the copy", quiet)
@@ -826,10 +1113,20 @@ def cmd_keyinfo(args):
     t0 = time.time()
     md5 = md5_file(path)
     t["md5_s"] = time.time() - t0
+    # the byte-value census in bounded RAM: one streaming pass, each chunk
+    # counted independently (a byte never spans a chunk boundary, so no carry
+    # is needed — the operator's review: reading the whole copy back for counts)
+    counts = [0] * 256
+    cp = Progress(size, "keyinfo: byte census", quiet)
     with open(path, "rb") as f:
-        data = f.read()
-    counts = [data.count(bytes((v,))) for v in range(256)]
-    del data
+        while True:
+            chunk = f.read(CHUNK)
+            if not chunk:
+                break
+            for v in range(256):
+                counts[v] += chunk.count(bytes((v,)))
+            cp.update(min(f.tell(), size))
+    cp.finish()
     present = sum(1 for c in counts if c)
     nonzero = [c for c in counts if c]
     census = {
@@ -867,39 +1164,76 @@ def cmd_keyinfo(args):
     return 0
 
 
+def _batch_jobs(input_path, output_path, mode):
+    """(is_dir, [(src, dst), ...]).  A directory input walks recursively and
+    the relative structure is preserved under output_path: `encode` appends
+    `.lolfs` to every name, `decode` strips a `.lolfs` suffix when present.
+    A file input maps the one file to output_path."""
+    if os.path.isdir(input_path):
+        os.makedirs(output_path, exist_ok=True)
+        jobs = []
+        for src, rel in _walk_files(input_path):
+            if mode == "encode":
+                dst = os.path.join(output_path, rel + ".lolfs")
+            else:
+                base = rel[:-5] if rel.endswith(".lolfs") else rel
+                dst = os.path.join(output_path, base)
+            d = os.path.dirname(dst)
+            if d:
+                os.makedirs(d, exist_ok=True)
+            jobs.append((src, dst))
+        return True, jobs
+    d = os.path.dirname(os.path.abspath(output_path))
+    if d:
+        os.makedirs(d, exist_ok=True)
+    return False, [(input_path, output_path)]
+
+
 def cmd_encode(args):
     quiet, as_json = args.quiet, args.json
     t = {}
     t0 = time.time()
     dic, keysize, keysha = load_dictionary(args.key, quiet=quiet, timings=t)
-    with open(args.input, "rb") as f:
-        payload = f.read()
-    offsets = encode_payload(payload, dic, quiet=quiet, timings=t)
-    crc = zlib.crc32(payload)
-    t0w = time.time()
-    write_artifact(args.out, keysize, keysha, len(payload), crc, offsets)
-    t["write_s"] = time.time() - t0w
+    is_dir, jobs = _batch_jobs(args.input, args.out, "encode")
+    done = []
+    for src, dst in jobs:
+        st = encode_stream(src, dic, dst, quiet=quiet, timings=t)
+        done.append((src, dst, st))
     total = time.time() - t0
-    st = offset_stats(offsets, keysize, args.stats_full)
-    result = {
-        "command": "encode",
-        "key": {"path": args.key, "size": keysize, "sha256": keysha},
-        "payload": {"path": args.input, "size": len(payload),
-                    "crc32": "%08x" % crc},
-        "artifact": {"path": args.out,
-                     "size": HEADER_SIZE + 4 * len(payload)},
-        "offsets": st,
-        "timings_s": {k: round(v, 2) for k, v in t.items() if k != "total_s"},
-        "total_s": round(total, 2),
-    }
+    timings = {k: round(v, 2) for k, v in t.items()}
     if as_json:
-        print(json.dumps(result))
+        if is_dir:
+            print(json.dumps({
+                "command": "encode", "batch": True, "count": len(jobs),
+                "key": {"path": args.key, "size": keysize, "sha256": keysha},
+                "items": [{"payload": s, "artifact": d,
+                           "size": os.path.getsize(d), "crc32": st["crc32"],
+                           "offsets": st} for s, d, st in done],
+                "timings_s": timings, "total_s": round(total, 2)}))
+        else:
+            s, d, st = done[0]
+            print(json.dumps({
+                "command": "encode",
+                "key": {"path": args.key, "size": keysize, "sha256": keysha},
+                "payload": {"path": s, "size": st["count"], "crc32": st["crc32"]},
+                "artifact": {"path": d, "size": HEADER_SIZE + 4 * st["count"]},
+                "offsets": st, "timings_s": timings,
+                "total_s": round(total, 2)}))
         return 0
+    if is_dir:
+        print("key:        %s (%d bytes, sha256 %s)" % (args.key, keysize, keysha))
+        print("batch:      %d files (%s -> %s)" % (len(jobs), args.input, args.out))
+        for s, d, st in done:
+            print("            %s -> %s (%d bytes, crc32 %s)"
+                  % (os.path.basename(s), os.path.basename(d), st["count"], st["crc32"]))
+        print("total:      %.2f s" % total)
+        return 0
+    s, d, st = done[0]
     print("key:        %s (%d bytes, sha256 %s)" % (args.key, keysize, keysha))
-    print("payload:    %s (%d bytes)" % (args.input, len(payload)))
+    print("payload:    %s (%d bytes)" % (s, st["count"]))
     print("artifact:   %s (%d bytes = %d header + 4x payload)"
-          % (args.out, HEADER_SIZE + 4 * len(payload), HEADER_SIZE))
-    print("crc32:      %08x" % crc)
+          % (d, HEADER_SIZE + 4 * st["count"], HEADER_SIZE))
+    print("crc32:      %s" % st["crc32"])
     print("index:      %.2f s, encode: %.2f s, total: %.2f s"
           % (t.get("census_s", 0) + t.get("index_s", 0),
              t.get("encode_s", 0), total))
@@ -916,27 +1250,48 @@ def cmd_decode(args):
     quiet, as_json = args.quiet, args.json
     t = {}
     t0 = time.time()
-    keysha, keysize, paylen, crc, body = read_artifact(args.input)
-    payload = decode_payload(args.key, keysha, keysize, paylen, crc, body,
-                             quiet=quiet, timings=t)
-    with open(args.out, "wb") as f:
-        f.write(payload)
+    is_dir, jobs = _batch_jobs(args.input, args.out, "decode")
+    heads = [_read_header(src) for src, _ in jobs]
+    pins = set((h[0], h[1]) for h in heads)
+    if len(pins) > 1:
+        raise LolFsError(
+            "the batch holds %d distinct copy pins — decode the artifacts of "
+            "one copy at a time" % len(pins), 1)
+    keysha, keysize = heads[0][0], heads[0][1]
+    gate_key(args.key, keysha, keysize, quiet=quiet)  # once for the batch
+    done = []
+    for (src, dst), (ks, ksz, paylen, crc) in zip(jobs, heads):
+        psha, _ = decode_stream(args.key, ks, ksz, paylen, crc, src, dst,
+                                quiet=quiet, timings=t, gated=True)
+        done.append((src, dst, paylen, psha))
     total = time.time() - t0
-    psha = hashlib.sha256(payload).hexdigest()
-    result = {
-        "command": "decode",
-        "payload": {"path": args.out, "size": len(payload), "sha256": psha},
-        "pin": {"size": keysize, "sha256": keysha},
-        "crc32": "%08x" % crc,
-        "timings_s": {k: round(v, 2) for k, v in t.items()},
-        "total_s": round(total, 2),
-    }
+    timings = {k: round(v, 2) for k, v in t.items()}
     if as_json:
-        print(json.dumps(result))
+        if is_dir:
+            print(json.dumps({
+                "command": "decode", "batch": True, "count": len(jobs),
+                "pin": {"size": keysize, "sha256": keysha},
+                "items": [{"artifact": s, "payload": d, "size": n, "sha256": p}
+                          for s, d, n, p in done],
+                "timings_s": timings, "total_s": round(total, 2)}))
+        else:
+            s, d, n, p = done[0]
+            print(json.dumps({
+                "command": "decode",
+                "payload": {"path": d, "size": n, "sha256": p},
+                "pin": {"size": keysize, "sha256": keysha},
+                "crc32": heads[0][3] and "%08x" % heads[0][3],
+                "timings_s": timings, "total_s": round(total, 2)}))
         return 0
-    print("payload:    %s (%d bytes, sha256 %s)" % (args.out, len(payload), psha))
+    if is_dir:
+        print("pin:        ok (size %d, sha256 %s)" % (keysize, keysha))
+        print("batch:      %d artifacts (%s -> %s)" % (len(jobs), args.input, args.out))
+        print("total:      %.2f s" % total)
+        return 0
+    s, d, n, p = done[0]
+    print("payload:    %s (%d bytes, sha256 %s)" % (d, n, p))
     print("pin:        ok (size %d, sha256 %s)" % (keysize, keysha))
-    print("crc32:      %08x ok" % crc)
+    print("crc32:      %08x ok" % heads[0][3])
     print("time:       %.2f s" % total)
     return 0
 
@@ -945,27 +1300,52 @@ def cmd_verify(args):
     quiet, as_json = args.quiet, args.json
     t = {}
     t0 = time.time()
-    keysha, keysize, paylen, crc, body = read_artifact(args.input)
-    payload = decode_payload(args.key, keysha, keysize, paylen, crc, body,
-                             quiet=quiet, timings=t)
+    # verify writes nothing: walk the input to the artifact sources directly
+    if os.path.isdir(args.input):
+        srcs = [s for s, _ in _walk_files(args.input)]
+    else:
+        srcs = [args.input]
+    is_dir = os.path.isdir(args.input)
+    heads = [_read_header(s) for s in srcs]
+    pins = set((h[0], h[1]) for h in heads)
+    if len(pins) > 1:
+        raise LolFsError(
+            "the batch holds %d distinct copy pins — verify the artifacts of "
+            "one copy at a time" % len(pins), 1)
+    keysha, keysize = heads[0][0], heads[0][1]
+    gate_key(args.key, keysha, keysize, quiet=quiet)
+    done = []
+    for s, (ks, ksz, paylen, crc) in zip(srcs, heads):
+        psha, _ = decode_stream(args.key, ks, ksz, paylen, crc, s, None,
+                                quiet=quiet, timings=t, gated=True)
+        done.append((s, paylen, psha, crc))
     total = time.time() - t0
-    psha = hashlib.sha256(payload).hexdigest()
-    result = {
-        "command": "verify",
-        "artifact": args.input,
-        "form": FORM_OFFSETS,
-        "payload": {"size": paylen, "sha256": psha, "crc32": "%08x" % crc},
-        "pin": {"size": keysize, "sha256": keysha},
-        "timings_s": {k: round(v, 2) for k, v in t.items()},
-        "total_s": round(total, 2),
-    }
+    timings = {k: round(v, 2) for k, v in t.items()}
     if as_json:
-        print(json.dumps(result))
+        if is_dir:
+            print(json.dumps({
+                "command": "verify", "batch": True, "count": len(srcs),
+                "pin": {"size": keysize, "sha256": keysha},
+                "items": [{"artifact": s, "size": n, "sha256": p,
+                           "crc32": "%08x" % c} for s, n, p, c in done],
+                "timings_s": timings, "total_s": round(total, 2)}))
+        else:
+            s, n, p, c = done[0]
+            print(json.dumps({
+                "command": "verify", "artifact": s, "form": FORM_OFFSETS,
+                "payload": {"size": n, "sha256": p, "crc32": "%08x" % c},
+                "pin": {"size": keysize, "sha256": keysha},
+                "timings_s": timings, "total_s": round(total, 2)}))
         return 0
-    print("artifact:   %s (form %d, payload %d bytes, body %d bytes)"
-          % (args.input, FORM_OFFSETS, paylen, len(body)))
+    if is_dir:
+        print("pin:        ok (size %d, sha256 %s)" % (keysize, keysha))
+        print("verified:   %d artifacts, all ok" % len(srcs))
+        print("time:       %.2f s" % total)
+        return 0
+    s, n, p, c = done[0]
+    print("artifact:   %s (form %d, payload %d bytes)" % (s, FORM_OFFSETS, n))
     print("pin:        ok (dictionary size %d, sha256 %s)" % (keysize, keysha))
-    print("payload:    sha256 %s, crc32 %08x ok" % (psha, crc))
+    print("payload:    sha256 %s, crc32 %08x ok" % (p, c))
     print("time:       %.2f s" % total)
     return 0
 
@@ -1038,7 +1418,9 @@ def cmd_extract(args):
 
 def read_artifact_header(path):
     """The LOLFS1 header only (the body stays unread — a multi-GB artifact
-    must not be pulled into memory for the manifest)."""
+    must not be pulled into memory for the manifest).  The file size is checked
+    against the header's paylen, so a truncated or header-bombed artifact fails
+    loudly here too (the operator's review)."""
     with open(path, "rb") as f:
         head = f.read(HEADER_SIZE)
         if len(head) < HEADER_SIZE:
@@ -1051,9 +1433,16 @@ def read_artifact_header(path):
                              % (path, magic), 3)
         if form != FORM_OFFSETS:
             raise LolFsError("%s: unknown form %d" % (path, form), 3)
+        expected = HEADER_SIZE + paylen * 4
+        actual = os.path.getsize(path)
+        if actual != expected:
+            raise LolFsError(
+                "%s: the artifact is malformed: the header says %d payload "
+                "bytes (the file must be %d), it is %d bytes"
+                % (path, paylen, expected, actual), 3)
     return {"path": path, "form": form, "copy_sha256": keysha.hex(),
             "copy_size": keysize, "payload_size": paylen,
-            "payload_crc32": "%08x" % crc, "file_size": os.path.getsize(path)}
+            "payload_crc32": "%08x" % crc, "file_size": actual}
 
 
 def _dual_hash_file(path, progress=None, done=0):
@@ -1118,20 +1507,45 @@ def _build_manifest_dict(key_path, extracted=None, artifact_paths=(),
             m["assets"].append({"path": rel, "size": size, "crc32": crc,
                                 "sha256": psha})
         pr.finish()
-        m["assets_root"] = extracted
+        # the asset paths are relative to the tree root; the root itself is
+        # NOT written (the maintainer's absolute path must not leak into a
+        # published manifest) — `manifest verify` takes --root
     for a in artifact_paths:
         entry = read_artifact_header(a)
         entry["file_sha256"] = sha256_file(a)
+        # the artifact is recorded by its basename, not its build-machine path
+        entry["name"] = os.path.basename(entry.pop("path"))
         m["artifacts"].append(entry)
     return m, t
+
+
+def _validate_manifest(m, path):
+    """The required fields, checked on load so a broken manifest fails loudly
+    (rc 3) instead of a KeyError traceback deep in the verify."""
+    if not isinstance(m, dict):
+        raise LolFsError("%s: the manifest is not a JSON object" % path, 3)
+    if m.get("format") != "lolfs-manifest-1":
+        raise LolFsError("%s: unknown manifest format %r"
+                         % (path, m.get("format")), 3)
+    copy = m.get("copy")
+    if not isinstance(copy, dict) or "sha256" not in copy or "size" not in copy:
+        raise LolFsError("%s: the manifest carries no copy pin (sha256, size)"
+                         % path, 3)
+    for e in m.get("assets", []):
+        for k in ("path", "size", "crc32", "sha256"):
+            if k not in e:
+                raise LolFsError("%s: an asset entry lacks %r" % (path, k), 3)
+    for e in m.get("artifacts", []):
+        for k in ("name", "copy_sha256", "payload_size", "payload_crc32",
+                  "file_sha256"):
+            if k not in e:
+                raise LolFsError("%s: an artifact entry lacks %r" % (path, k), 3)
 
 
 def manifest_build(args):
     m, t = _build_manifest_dict(args.key, args.extracted, args.artifact,
                                 args.quiet)
-    with open(args.out, "w") as f:
-        json.dump(m, f, indent=1)
-        f.write("\n")
+    _atomic_write(args.out, (json.dumps(m, indent=1) + "\n").encode())
     result = {"command": "manifest-build", "out": args.out,
               "copy": m["copy"], "assets": len(m["assets"]),
               "artifacts": len(m["artifacts"]), "timings_s": t}
@@ -1150,9 +1564,7 @@ def manifest_verify(args):
     quiet, as_json = args.quiet, args.json
     with open(args.manifest) as f:
         m = json.load(f)
-    if m.get("format") != "lolfs-manifest-1":
-        raise LolFsError("%s: unknown manifest format %r"
-                         % (args.manifest, m.get("format")), 3)
+    _validate_manifest(m, args.manifest)
     problems = []
     copy_res = None
     if args.key:
@@ -1165,8 +1577,11 @@ def manifest_verify(args):
                             % (size, sha, m["copy"]["size"], m["copy"]["sha256"]))
     assets_res = {"checked": 0, "ok": 0}
     if m.get("assets"):
-        root = args.root or m.get("assets_root", ".")
-        if not os.path.isdir(root):
+        root = args.root
+        if not root:
+            problems.append("assets: the manifest records %d assets but no "
+                            "root was given — pass --root DIR" % len(m["assets"]))
+        elif not os.path.isdir(root):
             problems.append("assets: the root %s is absent" % root)
         else:
             on_disk = dict((rel, pth) for pth, rel in _walk_files(root))
@@ -1196,17 +1611,21 @@ def manifest_verify(args):
                 problems.append("asset %s: extra file in the tree, absent "
                                 "from the manifest" % rel)
     artifacts_res = {"checked": 0, "ok": 0}
+    # the artifacts are recorded by basename and resolved under --artifacts-root
+    # (default: the directory of the manifest), so a published manifest verifies
+    # on any machine
+    aroot = args.artifacts_root or os.path.dirname(os.path.abspath(args.manifest))
     for e in m.get("artifacts", []):
         artifacts_res["checked"] += 1
-        pth = e["path"]
+        pth = os.path.join(aroot, e["name"])
         if not os.path.exists(pth):
-            problems.append("artifact %s: absent" % pth)
+            problems.append("artifact %s: absent (looked for %s)" % (e["name"], pth))
             continue
         try:
             cur = read_artifact_header(pth)
             fsha = sha256_file(pth)
         except (OSError, LolFsError) as ex:
-            problems.append("artifact %s: %s" % (pth, ex))
+            problems.append("artifact %s: %s" % (e["name"], ex))
             continue
         bad = []
         if cur["copy_sha256"] != e["copy_sha256"]:
@@ -1218,7 +1637,7 @@ def manifest_verify(args):
         if fsha != e.get("file_sha256"):
             bad.append("file sha256 %s != %s" % (fsha, e.get("file_sha256")))
         if bad:
-            problems.append("artifact %s: %s" % (pth, "; ".join(bad)))
+            problems.append("artifact %s: %s" % (e["name"], "; ".join(bad)))
         else:
             artifacts_res["ok"] += 1
     result = {"command": "manifest-verify", "manifest": args.manifest,
@@ -1298,33 +1717,31 @@ def cmd_rebuild(args):
                            innoextract=args.innoextract)
         result["extracted"] = {"files": res["files"], "bytes": res["bytes"],
                                "mode": res["mode"]}
-    # 2. the re-encode of every payload against the new copy
+    # 2. the re-encode of every payload against the new copy — the payload
+    #    tree is walked recursively (the HD pack lives in subfolders: a flat
+    #    listdir would silently skip them), the relative structure is kept in
+    #    --out, and every payload is stream-encoded (bounded RAM, one index)
     os.makedirs(args.out, exist_ok=True)
     rt = {}
     dic, keysize, keysha = load_dictionary(args.key, quiet=quiet, timings=rt)
-    payload_names = sorted(n for n in os.listdir(args.payloads)
-                           if os.path.isfile(os.path.join(args.payloads, n)))
-    if not payload_names:
+    payloads = _walk_files(args.payloads)
+    if not payloads:
         raise LolFsError("%s: no payload files to encode" % args.payloads, 1)
     artifact_paths = []
     encoded = []
-    for name in payload_names:
-        src = os.path.join(args.payloads, name)
-        with open(src, "rb") as f:
-            payload = f.read()
-        offsets = encode_payload(payload, dic, quiet=quiet)
-        crc = zlib.crc32(payload)
-        dst = os.path.join(args.out, name + ".lolfS")
-        write_artifact(dst, keysize, keysha, len(payload), crc, offsets)
+    for src, rel in payloads:
+        dst = os.path.join(args.out, rel + ".lolfs")
+        d = os.path.dirname(dst)
+        if d:
+            os.makedirs(d, exist_ok=True)
+        st = encode_stream(src, dic, dst, quiet=quiet, timings=rt)
         artifact_paths.append(dst)
-        encoded.append({"payload": name, "size": len(payload),
-                        "crc32": "%08x" % crc, "artifact": dst})
+        encoded.append({"payload": rel, "size": st["count"],
+                        "crc32": st["crc32"], "artifact": dst})
     result["encoded"] = encoded
     # 3. the new manifest
     m, mt = _build_manifest_dict(args.key, tree, artifact_paths, quiet)
-    with open(args.manifest_out, "w") as f:
-        json.dump(m, f, indent=1)
-        f.write("\n")
+    _atomic_write(args.manifest_out, (json.dumps(m, indent=1) + "\n").encode())
     result["manifest"] = args.manifest_out
     result["manifest_copy_sha256"] = m["copy"]["sha256"]
     result["timings_s"] = {**rt, **mt}
@@ -1369,8 +1786,12 @@ def cmd_doctor(args):
     row("innoextract (the GOG extract path)", ix is not None,
         ix or "not on PATH — needed only for `extract` from a GOG installer",
         fatal=False)
+    row("array('I').itemsize", array("I").itemsize == 4,
+        "%d (the uint32-LE offset format needs 4)" % array("I").itemsize)
+    ref = 196353632  # the pinned copy's size, for the worked example
     row("index memory", True,
-        "4 bytes per byte of the copy (the 196353632-byte copy -> 749 MiB)")
+        "4 bytes per byte of the copy (the %d-byte copy -> ~%d MiB)"
+        % (ref, 4 * ref // (1 << 20)))
     row("artifact size", True, "4x the payload + %d bytes (a non-goal)"
         % HEADER_SIZE)
     bad = 0
@@ -1385,12 +1806,22 @@ def cmd_doctor(args):
 
 # --------------------------------------------------------------------- main
 
+class _Parser(argparse.ArgumentParser):
+    """argparse exits 2 on a usage error; the contract says 1 (2 is the
+    key/gate failure code — a usage error must not collide with it)."""
+
+    def error(self, message):
+        self.print_usage(sys.stderr)
+        sys.stderr.write("%s: error: %s\n" % (self.prog, message))
+        raise SystemExit(1)
+
+
 def main(argv=None):
-    if sys.byteorder != "little":
-        sys.stderr.write("LOLFS FAIL: big-endian host, the uint32-LE offsets "
-                         "cannot be read here\n")
+    if array("I").itemsize != 4:
+        sys.stderr.write("LOLFS FAIL: this Python's array('I') itemsize is %d, "
+                         "the format needs 4\n" % array("I").itemsize)
         return 3
-    ap = argparse.ArgumentParser(
+    ap = _Parser(
         prog="lolfs.py",
         description=__doc__.splitlines()[0],
         formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -1459,7 +1890,10 @@ def main(argv=None):
                          help="re-check the copy pin, the assets and the artifacts")
     mv.add_argument("--manifest", required=True)
     mv.add_argument("--key", help="re-gate the copy against the manifest pin")
-    mv.add_argument("--root", help="the asset tree root (default: the recorded one)")
+    mv.add_argument("--root", help="the asset tree root (required when the "
+                                   "manifest records assets)")
+    mv.add_argument("--artifacts-root", help="where the named artifacts are "
+                                             "(default: the manifest's directory)")
     mv.set_defaults(fn=manifest_verify)
 
     p = sub.add_parser("gate", parents=[common],
@@ -1491,14 +1925,25 @@ def main(argv=None):
     p.set_defaults(fn=cmd_doctor)
 
     args = ap.parse_args(argv)
+    if sys.byteorder != "little":
+        # after the parse, so --help and --version still work on a big-endian
+        # host; the offset-reading commands refuse loudly below
+        sys.stderr.write("LOLFS NOTE: big-endian host — the uint32-LE offsets "
+                         "cannot be read here; the offset commands will refuse\n")
     try:
         return args.fn(args)
     except LolFsError as e:
         sys.stderr.write("LOLFS FAIL (code %d): %s\n" % (e.code, e))
         return e.code
-    except (struct.error, json.JSONDecodeError, UnicodeError) as e:
-        # a corrupt header, a corrupt manifest, a binary name: the loud way
-        sys.stderr.write("LOLFS FAIL (code 3): malformed input: %s\n" % e)
+    except KeyboardInterrupt:
+        sys.stderr.write("LOLFS FAIL (code 130): interrupted\n")
+        return 130
+    except (struct.error, json.JSONDecodeError, UnicodeError, KeyError,
+            ValueError, TypeError, OverflowError, MemoryError) as e:
+        # a corrupt header, a corrupt manifest, a binary name, a hostile input:
+        # the loud, typed way — never a bare traceback
+        sys.stderr.write("LOLFS FAIL (code 3): malformed input: %s: %s\n"
+                         % (type(e).__name__, e))
         return 3
     except OSError as e:
         sys.stderr.write("LOLFS FAIL (code 3): %s\n" % e)

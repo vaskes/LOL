@@ -1,12 +1,19 @@
 # LOL-FS
 
-> **STATUS: SHIPPED (1.0.0)** — the tool is `lol-fs/lolfs.py` (stdlib-only
+> **STATUS: SHIPPED (1.0.1)** — the tool is `lol-fs/lolfs.py` (stdlib-only
 > Python, CPU-only): the assembler of the pi-fs offset table (W43.1), the
 > extractor (GOG installer / ISO 9660 / directory), the manifest, the
 > freshness gate and the rebuild (W43.2), with the progress bar and ETA,
-> `--json`, `--version` and `doctor`.  The external hosting of the artifact
-> is the operator's action and is pending the artifact (the HD pack itself
-> is produced by the AI pipeline outside this module).
+> `--json`, `--version` and `doctor`.  1.0.1 is the review-hardened release:
+> the encode / decode / verify paths stream in 1 MiB chunks (bounded RAM —
+> the peak is the dictionary index, flat in the payload), the header carries
+> a size sanity that defeats the header bomb, the ISO extractor refuses
+> duplicate / multi-extent names and Windows-hostile identifiers, the rebuild
+> walks the payload tree recursively, and the manifest is relocatable (no
+> absolute build-machine paths).  46 tests, incl. the regressions the two
+> reviews found.  The external hosting of the artifact is the operator's
+> action and is pending the artifact (the HD pack itself is produced by the
+> AI pipeline outside this module).
 
 Possession-gated, CPU-only assembly of the Lands of Lore HD asset pack.
 The user's own, currently purchased game copy is the key. The distributed
@@ -141,7 +148,7 @@ artifact fails loudly (rc 3).  The measured numbers of the wave: the note
 `docs/port/notes/W43.1-LOLFS-PIFS-OFFSET-TABLE.md`; the tests:
 `lol-fs/tests/test_lolfs.py` (synthetic dictionaries only).
 
-## The product: the commands (1.0.0)
+## The product: the commands (1.0.1)
 
 One file, stdlib-only, CPU-only:
 
@@ -151,7 +158,7 @@ One file, stdlib-only, CPU-only:
     python3 lol-fs/lolfs.py verify   --key COPY --in ARTIFACT
     python3 lol-fs/lolfs.py extract  SOURCE --out DIR [--kind auto|gog|iso|dir] [--pin SHA|--manifest M]
     python3 lol-fs/lolfs.py manifest build   --key COPY --out M.json [--extracted DIR] [--artifact A ...]
-    python3 lol-fs/lolfs.py manifest verify  --manifest M.json [--key COPY] [--root DIR]
+    python3 lol-fs/lolfs.py manifest verify  --manifest M.json [--key COPY] [--root DIR] [--artifacts-root DIR]
     python3 lol-fs/lolfs.py gate     COPY --pin SHA|--manifest M.json
     python3 lol-fs/lolfs.py rebuild  --key NEW --manifest OLD --payloads DIR --out DIR --manifest-out M
     python3 lol-fs/lolfs.py doctor
@@ -171,9 +178,41 @@ The scope (the operator, 16.12.2026): the module does GOG keying only.  The
 (the retail CD, an EA App install) but the key, the gate and the manifest
 are the GOG copy and nothing else.
 
+The encode / decode / verify paths stream in 1 MiB chunks: the dictionary
+index is built once (4 bytes per byte of the copy), the payload is read,
+encoded, gathered and written chunk by chunk, the CRC and the offset
+histogram are computed inline, and the artifact / manifest go to a temp file,
+fsync-ed, then `os.replace`d into place (atomic).  The peak RSS is the
+dictionary index, flat in the payload — measured on the stand against the
+real 196 MB copy: a 16 MiB and a 64 MiB payload both peak at ~966 MiB (the
+index 749 MiB + the source 196 MiB during the index build), so a multi-GB
+pack does not blow the memory up (the 1.0.0 monolithic paths did, ~10x the
+payload).  A batch (`encode` / `decode` / `verify` on a directory) builds the
+index and gates the copy once, not per file.
+
 The exit codes: 0 ok;  2 the key/gate failed (wrong, corrupt or absent copy);
-3 the artifact or the source failed (truncated, corrupt, unknown form,
-multi-extent ISO);  1 usage.
+3 the artifact or the source failed (truncated, corrupt, unknown form, header
+bomb, multi-extent or duplicate-name ISO);  1 usage (including a `--pin` /
+manifest pin contradiction);  130 interrupted.
+
+## Known limitations
+
+- **The header carries CRC32 only, not a payload sha256.** A standalone
+  `decode` / `verify` detects random corruption (the CRC) and a wrong copy
+  (the pin), but not a deliberately substituted artifact whose CRC was
+  recomputed — for that the manifest's per-artifact `file_sha256` is the
+  check (`manifest verify`).  Putting a payload sha256 into the header is a
+  container-format change (it would break the LOLFS1 layout); it is deferred
+  (TODO), not forgotten.
+- **Throughput is pure-Python.** On the stand, against the real 196 MB copy:
+  ~2 MiB/s encode, ~9 MiB/s decode (the per-byte splitmix64 + gather loops).
+  A 10 GB pack is therefore hours, not minutes.  stdlib-only is a design
+  constraint; a numpy fast path (`searchsorted` for the encode, fancy-index
+  for the gather) would be 2–3 orders of magnitude faster and is the natural
+  next step (TODO), kept optional so the module stays dependency-free.
+- **The dictionary index is 4 bytes per byte of the copy** (~749 MiB for the
+  196 MB GOG installer).  That is the one large allocation; it is built once
+  per process and is the floor of the peak RSS.
 
 ## External hosting (prepared, pending the artifact)
 
@@ -245,3 +284,9 @@ unanswered.  The risk is named here, not hidden.
 - [x] Keep repo free of EA bytes and derivative art — the standing rule: the
       tests are synthetic, the artifacts live on the stand, the repo is
       code-only.
+- [ ] Header payload sha256 (standalone tamper detection without the manifest)
+      — a LOLFS2 container-format change; deferred (the manifest's per-artifact
+      `file_sha256` covers it for now).  See `## Known limitations`.
+- [ ] numpy fast path for the encode / gather loops (2–3 orders of magnitude
+      throughput), kept optional so the module stays stdlib-only.  See
+      `## Known limitations`.
