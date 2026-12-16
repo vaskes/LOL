@@ -18,6 +18,12 @@ The commits that are after the release v0.1.2.
 
 ### 2026-12-16
 
+- **docs(lol-fs)** — the GOG game image against the original EU CD ISO of the tree (`15de6542`)
+  the game data is the same (DATA/: 199 files, 303054826 bytes, byte-identical, the digest bc3de21e...); the GOG image has no DEMOS/ (48 files), pads the three README.* with the zeros, rebuilds WESTWOOD.001 with its own build paths; the dates 1994-10-14 against 1994-02-11 -- (Mavis, 2026-12-16)
+
+- **docs(changelog)** — rebuild for W42.64 (`7d5c1da7`)
+  (Mavis, 2026-12-16)
+
 - **docs(lol-fs)** — the key and the lock: the pin of the GOG installer of the 16th of December 2026 (setup_lands_of_lore_-_the_throne_of_chaos_1.02d_(28044).exe, 196353632 bytes, sha256 cab16e12..., Inno Setup 5.6.2 of GOG.com, the contents of 160 entries with GAME.DAT of 292 MiB) (`d8529c3e`)
   (Mavis, 2026-12-16)
 
