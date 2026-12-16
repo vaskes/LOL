@@ -56,6 +56,15 @@ Commands:
                                          retail CD), or a directory (an EA App
                                          install); the freshness gate runs
                                          first when a pin is given
+  manifest build --key K --out M [--extracted DIR] [--artifact A ...]
+                                         the copy pin, the per-asset CRC of a
+                                         tree, the artifact headers
+  manifest verify --manifest M [--key K] [--root DIR]
+                                         re-check the copy pin, the assets and
+                                         the artifacts; rc 2 with the problems
+  gate     KEY --pin SHA|--manifest M   the freshness gate: the copy must be
+                                         the pinned current one (the README's
+                                         stale-mirror lockout)
   doctor                                 the environment self-check
 
 Common flags: --quiet (no progress on stderr), --json (one JSON object on
@@ -770,7 +779,8 @@ def extract_dir(src, outdir, quiet=False):
 
 def gate_source(path, pin=None, manifest=None, quiet=False):
     """The freshness gate: the copy must be the pinned current one.  A stale
-    pirate build does not match the gate; a current download does (README)."""
+    pirate build does not match the gate; a current download does (README).
+    Returns (status, sha256) — the sha is computed once, the callers report it."""
     if manifest:
         with open(manifest) as f:
             m = json.load(f)
@@ -780,7 +790,7 @@ def gate_source(path, pin=None, manifest=None, quiet=False):
             raise LolFsError("%s: the manifest carries no copy sha256"
                              % manifest, 3)
     if not pin:
-        return "skipped"
+        return "skipped", None
     p = Progress(os.path.getsize(path), "gate: sha256 of the copy", quiet)
     sha = sha256_file(path, progress=p)
     p.finish()
@@ -788,7 +798,7 @@ def gate_source(path, pin=None, manifest=None, quiet=False):
         raise LolFsError(
             "the copy is not the pinned current one: sha256 %s, the pin says "
             "%s — a stale or wrong copy (the freshness gate)" % (sha, pin), 2)
-    return "ok"
+    return "ok", sha
 
 
 # ---------------------------------------------------------------- commands
@@ -976,8 +986,8 @@ def cmd_extract(args):
                     "executable, no ISO 9660 descriptor at sector 16" % src, 3)
     gate = "skipped"
     if kind in ("gog", "iso"):
-        gate = gate_source(src, pin=args.pin, manifest=args.manifest,
-                           quiet=quiet)
+        gate, _ = gate_source(src, pin=args.pin, manifest=args.manifest,
+                              quiet=quiet)
     elif args.pin or args.manifest:
         sys.stderr.write("LOLFS NOTE: the freshness gate pins a file copy; a "
                          "directory source is not gated\n")
@@ -1005,6 +1015,224 @@ def cmd_extract(args):
     print("bytes:      %d (%s)" % (res["bytes"], human(res["bytes"])))
     print("out:        %s" % args.out)
     print("time:       %.2f s" % res["total_s"])
+    return 0
+
+
+def read_artifact_header(path):
+    """The LOLFS1 header only (the body stays unread — a multi-GB artifact
+    must not be pulled into memory for the manifest)."""
+    with open(path, "rb") as f:
+        head = f.read(HEADER_SIZE)
+        if len(head) < HEADER_SIZE:
+            raise LolFsError(
+                "%s: the artifact is truncated: the header holds %d of %d bytes"
+                % (path, len(head), HEADER_SIZE), 3)
+        magic, form, keysha, keysize, paylen, crc = HEADER.unpack(head)
+        if magic != MAGIC:
+            raise LolFsError("%s: not a LOL-FS artifact: magic %r"
+                             % (path, magic), 3)
+        if form != FORM_OFFSETS:
+            raise LolFsError("%s: unknown form %d" % (path, form), 3)
+    return {"path": path, "form": form, "copy_sha256": keysha.hex(),
+            "copy_size": keysize, "payload_size": paylen,
+            "payload_crc32": "%08x" % crc, "file_size": os.path.getsize(path)}
+
+
+def _dual_hash_file(path, progress=None, done=0):
+    """size, crc32 and sha256 of one file in a single pass."""
+    h = hashlib.sha256()
+    crc = 0
+    size = 0
+    with open(path, "rb") as f:
+        while True:
+            b = f.read(CHUNK)
+            if not b:
+                break
+            h.update(b)
+            crc = zlib.crc32(b, crc)
+            size += len(b)
+            if progress is not None:
+                progress.update(done + size)
+    return size, "%08x" % crc, h.hexdigest()
+
+
+def _walk_files(root):
+    out = []
+    for dirpath, _dirs, names in os.walk(root):
+        for n in names:
+            p = os.path.join(dirpath, n)
+            out.append((p, os.path.relpath(p, root).replace(os.sep, "/")))
+    out.sort(key=lambda t: t[1])
+    return out
+
+
+def manifest_build(args):
+    quiet = args.quiet
+    t0 = time.time()
+    copy_name = os.path.basename(args.key)
+    t = {}
+    t0 = time.time()
+    p = Progress(os.path.getsize(args.key), "manifest: sha256 of the copy", quiet)
+    sha = sha256_file(args.key, progress=p)
+    p.finish()
+    t["copy_s"] = round(time.time() - t0, 2)
+    t0 = time.time()
+    md5 = md5_file(args.key)
+    t["copy_md5_s"] = round(time.time() - t0, 2)
+    m = {
+        "format": "lolfs-manifest-1",
+        "tool": "lolfs %s" % LOLFS_VERSION,
+        "created_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        "copy": {"name": copy_name, "size": os.path.getsize(args.key),
+                 "sha256": sha, "md5": md5},
+        "assets": [],
+        "artifacts": [],
+    }
+    if args.extracted:
+        files = _walk_files(args.extracted)
+        total = sum(os.path.getsize(pth) for pth, _ in files)
+        pr = Progress(total, "manifest: %d assets" % len(files), quiet)
+        done = 0
+        for pth, rel in files:
+            size, crc, psha = _dual_hash_file(pth, progress=pr, done=done)
+            done += size
+            m["assets"].append({"path": rel, "size": size, "crc32": crc,
+                                "sha256": psha})
+        pr.finish()
+        m["assets_root"] = args.extracted
+    for a in args.artifact:
+        entry = read_artifact_header(a)
+        entry["file_sha256"] = sha256_file(a)
+        m["artifacts"].append(entry)
+    with open(args.out, "w") as f:
+        json.dump(m, f, indent=1)
+        f.write("\n")
+    result = {"command": "manifest-build", "out": args.out,
+              "copy": m["copy"], "assets": len(m["assets"]),
+              "artifacts": len(m["artifacts"]),
+              "timings_s": t, "total_s": round(time.time() - t0, 2)}
+    if args.json:
+        print(json.dumps(result))
+        return 0
+    print("manifest:   %s" % args.out)
+    print("copy:       %s (%d bytes, sha256 %s)" % (copy_name, m["copy"]["size"], sha))
+    print("assets:     %d" % len(m["assets"]))
+    print("artifacts:  %d" % len(m["artifacts"]))
+    print("time:       %.2f s" % result["total_s"])
+    return 0
+
+
+def manifest_verify(args):
+    quiet, as_json = args.quiet, args.json
+    with open(args.manifest) as f:
+        m = json.load(f)
+    if m.get("format") != "lolfs-manifest-1":
+        raise LolFsError("%s: unknown manifest format %r"
+                         % (args.manifest, m.get("format")), 3)
+    problems = []
+    copy_res = None
+    if args.key:
+        size = os.path.getsize(args.key)
+        sha = sha256_file(args.key)
+        ok = (size == m["copy"]["size"] and sha == m["copy"]["sha256"])
+        copy_res = {"key": args.key, "size": size, "sha256": sha, "ok": ok}
+        if not ok:
+            problems.append("copy: size %d sha256 %s; the manifest pins size %d sha256 %s"
+                            % (size, sha, m["copy"]["size"], m["copy"]["sha256"]))
+    assets_res = {"checked": 0, "ok": 0}
+    if m.get("assets"):
+        root = args.root or m.get("assets_root", ".")
+        if not os.path.isdir(root):
+            problems.append("assets: the root %s is absent" % root)
+        else:
+            on_disk = dict((rel, pth) for pth, rel in _walk_files(root))
+            total = sum(e["size"] for e in m["assets"])
+            pr = Progress(total, "verify: %d assets" % len(m["assets"]), quiet)
+            done = 0
+            seen = set()
+            for e in m["assets"]:
+                pth = on_disk.get(e["path"])
+                assets_res["checked"] += 1
+                if pth is None:
+                    problems.append("asset %s: absent from the tree" % e["path"])
+                    continue
+                seen.add(e["path"])
+                size, crc, psha = _dual_hash_file(pth, progress=pr, done=done)
+                done += size
+                if size != e["size"] or crc != e["crc32"] or psha != e["sha256"]:
+                    problems.append(
+                        "asset %s: size %d crc32 %s sha256 %s; the manifest "
+                        "pins size %d crc32 %s sha256 %s"
+                        % (e["path"], size, crc, psha,
+                           e["size"], e["crc32"], e["sha256"]))
+                else:
+                    assets_res["ok"] += 1
+            pr.finish()
+            for rel in sorted(set(on_disk) - seen):
+                problems.append("asset %s: extra file in the tree, absent "
+                                "from the manifest" % rel)
+    artifacts_res = {"checked": 0, "ok": 0}
+    for e in m.get("artifacts", []):
+        artifacts_res["checked"] += 1
+        pth = e["path"]
+        if not os.path.exists(pth):
+            problems.append("artifact %s: absent" % pth)
+            continue
+        try:
+            cur = read_artifact_header(pth)
+            fsha = sha256_file(pth)
+        except (OSError, LolFsError) as ex:
+            problems.append("artifact %s: %s" % (pth, ex))
+            continue
+        bad = []
+        if cur["copy_sha256"] != e["copy_sha256"]:
+            bad.append("copy pin %s != %s" % (cur["copy_sha256"], e["copy_sha256"]))
+        if cur["payload_size"] != e["payload_size"]:
+            bad.append("payload size %d != %d" % (cur["payload_size"], e["payload_size"]))
+        if cur["payload_crc32"] != e["payload_crc32"]:
+            bad.append("payload crc32 %s != %s" % (cur["payload_crc32"], e["payload_crc32"]))
+        if fsha != e.get("file_sha256"):
+            bad.append("file sha256 %s != %s" % (fsha, e.get("file_sha256")))
+        if bad:
+            problems.append("artifact %s: %s" % (pth, "; ".join(bad)))
+        else:
+            artifacts_res["ok"] += 1
+    result = {"command": "manifest-verify", "manifest": args.manifest,
+              "copy": copy_res, "assets": assets_res,
+              "artifacts": artifacts_res, "problems": problems,
+              "rc": 2 if problems else 0}
+    if as_json:
+        print(json.dumps(result))
+        return result["rc"]
+    if copy_res:
+        print("copy:       %s (%s)" % ("ok" if copy_res["ok"] else "PROBLEM",
+                                       copy_res["sha256"]))
+    print("assets:     %d of %d ok" % (assets_res["ok"], assets_res["checked"]))
+    print("artifacts:  %d of %d ok" % (artifacts_res["ok"], artifacts_res["checked"]))
+    for p in problems[:20]:
+        print("PROBLEM:    %s" % p)
+    if len(problems) > 20:
+        print("PROBLEM:    ... %d more" % (len(problems) - 20))
+    if problems:
+        print("verify:     FAILED (%d problems)" % len(problems))
+        return 2
+    print("verify:     ok")
+    return 0
+
+
+def cmd_gate(args):
+    if not args.pin and not args.manifest:
+        raise LolFsError("the gate needs --pin or --manifest (the pin of the "
+                         "current copy to check against)", 1)
+    status, sha = gate_source(args.key, pin=args.pin, manifest=args.manifest,
+                              quiet=args.quiet)
+    result = {"command": "gate", "key": args.key, "status": status,
+              "sha256": sha}
+    if args.json:
+        print(json.dumps(result))
+        return 0
+    print("gate:       %s — the copy is the pinned current one" % status)
+    print("key:        %s (sha256 %s)" % (args.key, sha))
     return 0
 
 
@@ -1102,6 +1330,30 @@ def main(argv=None):
     p.add_argument("--pin", help="the sha256 the copy must match (the freshness gate)")
     p.add_argument("--manifest", help="a manifest whose copy pin gates the extraction")
     p.set_defaults(fn=cmd_extract)
+
+    p = sub.add_parser("manifest", help="the manifest: the copy pin + the per-asset CRC")
+    msub = p.add_subparsers(dest="mcmd", required=True)
+    mb = msub.add_parser("build", parents=[common],
+                         help="the copy pin, the per-asset CRC of a tree, the artifact headers")
+    mb.add_argument("--key", required=True)
+    mb.add_argument("--out", required=True)
+    mb.add_argument("--extracted", help="the asset tree to census")
+    mb.add_argument("--artifact", action="append", default=[],
+                    help="an artifact to record (repeatable)")
+    mb.set_defaults(fn=manifest_build)
+    mv = msub.add_parser("verify", parents=[common],
+                         help="re-check the copy pin, the assets and the artifacts")
+    mv.add_argument("--manifest", required=True)
+    mv.add_argument("--key", help="re-gate the copy against the manifest pin")
+    mv.add_argument("--root", help="the asset tree root (default: the recorded one)")
+    mv.set_defaults(fn=manifest_verify)
+
+    p = sub.add_parser("gate", parents=[common],
+                       help="the freshness gate: the copy must be the pinned current one")
+    p.add_argument("key")
+    p.add_argument("--pin", help="the sha256 of the current copy")
+    p.add_argument("--manifest", help="a manifest whose copy pin is checked")
+    p.set_defaults(fn=cmd_gate)
 
     p = sub.add_parser("doctor", help="the environment self-check")
     p.set_defaults(fn=cmd_doctor)

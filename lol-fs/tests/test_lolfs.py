@@ -537,5 +537,121 @@ class ExtractorTest(unittest.TestCase):
         self.assertIn("MZ", r.stderr)
 
 
+class ManifestTest(unittest.TestCase):
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp(prefix="lolfs-manifest-")
+        self._err = sys.stderr
+        sys.stderr = io.StringIO()
+        self.key = os.path.join(self.tmp, "key.bin")
+        with open(self.key, "wb") as f:
+            f.write(synth(1 << 16, 0xC0FFEE1234))
+        self.sha = lolfs.sha256_file(self.key)
+        self.tree = os.path.join(self.tmp, "tree")
+        os.makedirs(os.path.join(self.tree, "DATA"))
+        with open(os.path.join(self.tree, "DATA", "A.PAK"), "wb") as f:
+            f.write(synth(2048, 11))
+        with open(os.path.join(self.tree, "MAIN.EXE"), "wb") as f:
+            f.write(synth(1024, 12))
+        payload = synth(4096, 13)
+        ppath = os.path.join(self.tmp, "payload.bin")
+        with open(ppath, "wb") as f:
+            f.write(payload)
+        self.art = os.path.join(self.tmp, "art.lolfS")
+        with open(self.key, "rb") as f:
+            dic = lolfs.Dictionary(f.read(), quiet=True)
+        offsets = lolfs.encode_payload(payload, dic, quiet=True)
+        lolfs.write_artifact(self.art, 1 << 16, self.sha, len(payload),
+                             zlib.crc32(payload), offsets)
+        self.manifest = os.path.join(self.tmp, "manifest.json")
+
+    def tearDown(self):
+        sys.stderr = self._err
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def _cli(self, *args):
+        tool = os.path.join(HERE, os.pardir, "lolfs.py")
+        return subprocess.run([sys.executable, tool] + list(args),
+                              capture_output=True, text=True)
+
+    def _build(self):
+        r = self._cli("manifest", "build", "--key", self.key, "--out",
+                      self.manifest, "--extracted", self.tree,
+                      "--artifact", self.art, "--quiet")
+        self.assertEqual(r.returncode, 0, r.stderr)
+
+    def test_build_and_verify_round(self):
+        self._build()
+        import json as _json
+        with open(self.manifest) as f:
+            m = _json.load(f)
+        self.assertEqual(m["format"], "lolfs-manifest-1")
+        self.assertEqual(m["copy"]["sha256"], self.sha)
+        self.assertEqual(m["copy"]["size"], 1 << 16)
+        self.assertEqual(len(m["assets"]), 2)
+        self.assertEqual(len(m["artifacts"]), 1)
+        self.assertEqual(m["artifacts"][0]["payload_size"], 4096)
+        r = self._cli("manifest", "verify", "--manifest", self.manifest,
+                      "--key", self.key, "--quiet")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("verify:     ok", r.stdout)
+
+    def test_verify_detects_tampered_asset(self):
+        self._build()
+        with open(os.path.join(self.tree, "MAIN.EXE"), "r+b") as f:
+            f.seek(10)
+            b = f.read(1)
+            f.seek(10)
+            f.write(bytes([(b[0] ^ 0x01)]))
+        r = self._cli("manifest", "verify", "--manifest", self.manifest,
+                      "--quiet")
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("MAIN.EXE", r.stdout)
+        self.assertIn("FAILED", r.stdout)
+
+    def test_verify_detects_tampered_artifact(self):
+        self._build()
+        with open(self.art, "r+b") as f:
+            f.seek(lolfs.HEADER_SIZE + 100)
+            b = f.read(1)
+            f.seek(lolfs.HEADER_SIZE + 100)
+            f.write(bytes([(b[0] ^ 0x01)]))
+        r = self._cli("manifest", "verify", "--manifest", self.manifest,
+                      "--quiet")
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("artifact", r.stdout)
+
+    def test_verify_detects_missing_asset(self):
+        self._build()
+        os.unlink(os.path.join(self.tree, "DATA", "A.PAK"))
+        r = self._cli("manifest", "verify", "--manifest", self.manifest,
+                      "--quiet")
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("absent", r.stdout)
+
+    def test_gate_pass_fail_and_needs_pin(self):
+        r = self._cli("gate", self.key, "--pin", self.sha, "--quiet")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("gate:       ok", r.stdout)
+        r = self._cli("gate", self.key, "--pin", "0" * 64, "--quiet")
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("freshness gate", r.stderr)
+        r = self._cli("gate", self.key, "--quiet")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("needs --pin or --manifest", r.stderr)
+
+    def test_gate_via_manifest(self):
+        self._build()
+        r = self._cli("gate", self.key, "--manifest", self.manifest, "--quiet")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        r = self._cli("manifest", "verify", "--manifest", self.manifest,
+                      "--key", self.key, "--json", "--quiet")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        import json as _json
+        doc = _json.loads(r.stdout)
+        self.assertEqual(doc["rc"], 0)
+        self.assertEqual(doc["assets"]["ok"], 2)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
