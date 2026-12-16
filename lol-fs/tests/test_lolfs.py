@@ -1143,6 +1143,45 @@ class IndependentReviewTest(unittest.TestCase):
         self.assertEqual(r.returncode, 3)
         self.assertNotIn("Traceback", r.stderr)
 
+    def test_debug_flag_shows_the_traceback(self):
+        # N1 (the independent review): the broad exception net masks an internal
+        # error as rc 3 — a tool regression would look like "corrupt input".
+        # --debug prints the traceback so the real error stays visible; the
+        # default keeps the clean rc 3 for a user with bad input.
+        bad = os.path.join(self.tmp, "bad.json")
+        with open(bad, "w") as f:
+            f.write("{not valid json")
+        r = self._cli("manifest", "verify", "--manifest", bad, "--quiet")
+        self.assertEqual(r.returncode, 3)
+        self.assertNotIn("Traceback", r.stderr)  # masked by default
+        r = self._cli("manifest", "verify", "--manifest", bad, "--debug",
+                      "--quiet")
+        self.assertEqual(r.returncode, 3)
+        self.assertIn("LOLFS DEBUG", r.stderr)
+        self.assertIn("Traceback", r.stderr)  # shown with --debug
+
+    def test_extract_dir_counts_dir_symlinks(self):
+        # N2 (the independent review): a symlinked directory is not descended
+        # into (os.walk followlinks=False), but the skip note must count it too
+        src = os.path.join(self.tmp, "src3")
+        os.makedirs(src)
+        with open(os.path.join(src, "REAL.BIN"), "wb") as f:
+            f.write(synth(100, 6))
+        outside_dir = os.path.join(self.tmp, "outside_dir")
+        os.makedirs(outside_dir)
+        with open(os.path.join(outside_dir, "HIDDEN.BIN"), "wb") as f:
+            f.write(b"SECRET")
+        try:
+            os.symlink(outside_dir, os.path.join(src, "LINKDIR"))
+        except OSError:
+            self.skipTest("symlinks not supported here")
+        out = os.path.join(self.tmp, "out3")
+        r = self._cli("extract", src, "--out", out, "--kind", "dir", "--quiet")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertTrue(os.path.exists(os.path.join(out, "REAL.BIN")))
+        self.assertFalse(os.path.exists(os.path.join(out, "LINKDIR")))
+        self.assertIn("directory symlink", r.stderr)  # the note counts it
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

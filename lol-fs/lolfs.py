@@ -100,10 +100,11 @@ import struct
 import subprocess
 import sys
 import time
+import traceback
 import zlib
 from array import array
 
-LOLFS_VERSION = "1.0.2"
+LOLFS_VERSION = "1.0.3"
 
 MAGIC = b"LOLFS1\x00\x00"
 FORM_OFFSETS = 1
@@ -1069,7 +1070,14 @@ def extract_dir(src, outdir, quiet=False):
             % (outdir, src), 1)
     files = []
     skipped_links = 0
-    for root, _dirs, names in os.walk(src):
+    skipped_dir_links = 0
+    for root, dirs, names in os.walk(src):
+        # N2 (the independent review): os.walk does not descend into a
+        # symlinked directory (followlinks=False), so its target is never
+        # copied — but count it, the skip note should be honest about both
+        for d in dirs:
+            if os.path.islink(os.path.join(root, d)):
+                skipped_dir_links += 1
         for n in names:
             p = os.path.join(root, n)
             if os.path.islink(p):
@@ -1081,9 +1089,10 @@ def extract_dir(src, outdir, quiet=False):
             files.append(p)
     files.sort()
     total = sum(os.path.getsize(p) for p in files)
-    if skipped_links:
-        sys.stderr.write("LOLFS NOTE: %d symlink(s) skipped — their targets "
-                         "are not part of the asset tree\n" % skipped_links)
+    if skipped_links or skipped_dir_links:
+        sys.stderr.write("LOLFS NOTE: %d file symlink(s) and %d directory "
+                         "symlink(s) skipped — their targets are not part of "
+                         "the asset tree\n" % (skipped_links, skipped_dir_links))
     p = Progress(total, "extract: %d files" % len(files), quiet)
     done = 0
     for srcp in files:
@@ -1900,6 +1909,11 @@ def main(argv=None):
                         help="no progress bar on stderr")
     common.add_argument("--json", action="store_true",
                         help="one JSON object on stdout, no human text")
+    common.add_argument("--debug", action="store_true",
+                        help="on a malformed-input error (rc 3), also print "
+                             "the full traceback — for debugging the tool "
+                             "itself, so an internal bug is not masked as a "
+                             "corrupt input")
 
     p = sub.add_parser("keyinfo", parents=[common],
                        help="the census of the dictionary")
@@ -2011,6 +2025,16 @@ def main(argv=None):
         # a binary name, a hostile input: the loud, typed way — never a bare
         # traceback.  AttributeError covers a manifest that is valid JSON but
         # the wrong shape (a list has no .get).
+        #
+        # N1 (the independent review): catching this family masks an INTERNAL
+        # bug as "corrupt input" — a regression in the tool would look like a
+        # bad manifest.  --debug prints the traceback so the real error is
+        # visible; the default stays the clean rc 3 for a user with bad input.
+        if getattr(args, "debug", False):
+            sys.stderr.write("LOLFS DEBUG: traceback (--debug; the error "
+                             "below may be a bug in the tool, not the input):"
+                             "\n")
+            traceback.print_exc()
         sys.stderr.write("LOLFS FAIL (code 3): malformed input: %s: %s\n"
                          % (type(e).__name__, e))
         return 3

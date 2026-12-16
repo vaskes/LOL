@@ -1,6 +1,6 @@
 # LOL-FS
 
-> **STATUS: SHIPPED (1.0.2)** — the tool is `lol-fs/lolfs.py` (stdlib-only
+> **STATUS: SHIPPED (1.0.3)** — the tool is `lol-fs/lolfs.py` (stdlib-only
 > Python, CPU-only): the assembler of the pi-fs offset table (W43.1), the
 > extractor (GOG installer / ISO 9660 / directory), the manifest, the
 > freshness gate and the rebuild (W43.2), with the progress bar and ETA,
@@ -16,10 +16,14 @@
 > oversized size) and NUL / control-character identifiers fail loudly (rc 3),
 > the rebuild's nothing-to-do path honours `--json`, a missing `--tree` /
 > `--extracted` and a pinless old manifest are refused, and a JSON-list
-> manifest fails rc 3 in the gate and the rebuild.  54 tests, incl. the
-> regressions the two external reviews found.  The external hosting of the
-> artifact is the operator's action and is pending the artifact (the HD pack
-> itself is produced by the AI pipeline outside this module).
+> manifest fails rc 3 in the gate and the rebuild.  1.0.3 closes the
+> independent review's two residual notes: `--debug` prints the traceback on a
+> malformed-input error (the broad exception net no longer hides an internal
+> bug as a corrupt input), and the dir-extractor's skip note counts directory
+> symlinks too.  56 tests, incl. the regressions the two external reviews
+> found.  The external hosting of the artifact is the operator's action and is
+> pending the artifact (the HD pack itself is produced by the AI pipeline
+> outside this module).
 
 Possession-gated, CPU-only assembly of the Lands of Lore HD asset pack.
 The user's own, currently purchased game copy is the key. The distributed
@@ -169,7 +173,9 @@ One file, stdlib-only, CPU-only:
     python3 lol-fs/lolfs.py doctor
 
 Common flags: `--quiet` (no progress bar), `--json` (one JSON object on
-stdout instead of the human text).  The progress bars with ETA go to stderr
+stdout instead of the human text), `--debug` (on a malformed-input error, rc 3,
+also print the full traceback — for debugging the tool itself, so an internal
+bug is not masked as a corrupt input).  The progress bars with ETA go to stderr
 only — a tty gets the \r bar (label, percent, done/total, rate, ETA), a pipe
 gets a line every 10% for the logs — so stdout stays clean for data.
 
