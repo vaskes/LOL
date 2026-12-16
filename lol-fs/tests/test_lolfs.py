@@ -259,6 +259,78 @@ class LolfSTestCase(unittest.TestCase):
         self.assertEqual(r.returncode, 2)
         self.assertIn("not the pinned copy", r.stderr)
 
+    # ------------------------------------------------------- progress and JSON
+
+    def test_human_and_eta(self):
+        self.assertEqual(lolfs.human(1023), "1023 B")
+        self.assertEqual(lolfs.human(1024), "1.0 KiB")
+        self.assertEqual(lolfs.human(196353632), "187.3 MiB")
+        self.assertEqual(lolfs.fmt_eta(65), "1:05")
+        self.assertEqual(lolfs.fmt_eta(3661), "1:01:01")
+        self.assertEqual(lolfs.fmt_eta(-3), "0:00")
+
+    def test_progress_bar_stderr_only(self):
+        import io
+        buf = io.StringIO()
+        p = lolfs.Progress(100, "test", stream=buf)  # not a tty: the 10% lines
+        for d in (10, 50, 100):
+            p.update(d)
+        p.finish("done")
+        text = buf.getvalue()
+        self.assertIn("%", text)
+        self.assertIn("ETA", text)
+        self.assertIn("test: 100 B of 100 B", text)
+
+    def test_progress_quiet_is_silent(self):
+        import io
+        buf = io.StringIO()
+        p = lolfs.Progress(100, "test", quiet=True, stream=buf)
+        p.update(50)
+        p.finish()
+        self.assertEqual(buf.getvalue(), "")
+
+    def test_cli_json_and_version_and_doctor(self):
+        tool = os.path.join(HERE, os.pardir, "lolfs.py")
+        import json as _json
+        r = subprocess.run([sys.executable, tool, "--version"],
+                           capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("lolfs " + lolfs.LOLFS_VERSION, r.stdout)
+        r = subprocess.run([sys.executable, tool, "doctor"],
+                           capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("[ok] python", r.stdout)
+        self.assertIn("[ok] little-endian host", r.stdout)
+        payload_path = os.path.join(self.tmp, "payload_j.bin")
+        with open(payload_path, "wb") as f:
+            f.write(synth(4096, 22))
+        art = os.path.join(self.tmp, "art_j.lolfS")
+        r = subprocess.run([sys.executable, tool, "encode", "--key",
+                            self.dict_a_path, "--in", payload_path,
+                            "--out", art, "--json", "--quiet"],
+                           capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        doc = _json.loads(r.stdout)
+        self.assertEqual(doc["command"], "encode")
+        self.assertEqual(doc["payload"]["size"], 4096)
+        self.assertEqual(doc["artifact"]["size"], lolfs.HEADER_SIZE + 4 * 4096)
+        self.assertIn("min", doc["offsets"])
+        r = subprocess.run([sys.executable, tool, "decode", "--key",
+                            self.dict_a_path, "--in", art,
+                            "--out", os.path.join(self.tmp, "out_j.bin"),
+                            "--json", "--quiet"],
+                           capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        doc = _json.loads(r.stdout)
+        self.assertEqual(doc["payload"]["size"], 4096)
+        self.assertEqual(doc["crc32"], "%08x" % zlib.crc32(synth(4096, 22)))
+
+    def test_container_is_still_LOLFS1(self):
+        # the artifact of W43.1 must stay decodable: the header layout is fixed
+        self.assertEqual(lolfs.HEADER.size, 62)
+        self.assertEqual(lolfs.MAGIC, b"LOLFS1\x00\x00")
+        self.assertEqual(lolfs.HEADER.format, "<8sH32sQQI")
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
