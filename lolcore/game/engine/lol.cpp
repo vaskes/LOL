@@ -1446,6 +1446,12 @@ void LoLEngine::startup() {
 		pal.fill(192, 4, 0x3F);
 		_screen->generateOverlay(pal, _screen->_paletteOverlay1, 1, 96, 254);
 		_screen->generateOverlay(pal, _screen->_paletteOverlay2, 144, 65, 254);
+		// The two tables of the interface: at the factor of 4 the art of the
+		// pack takes the blend of the table numerically (the pressed button
+		// is drawn darker, the report of the operator of the 16th of
+		// December).
+		_screen->noteOverlayBlend(_screen->_paletteOverlay1, pal, 1, 96);
+		_screen->noteOverlayBlend(_screen->_paletteOverlay2, pal, 144, 65);
 		_screen->copyPalette(0, 1);
 	}
 

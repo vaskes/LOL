@@ -74,6 +74,8 @@ Screen::Screen(KyraEngine_v1 *vm, lol::Host *system, const ScreenDim *dimTable, 
 
 	_dsShapeFadingTable = _dsColorTable = _dsTransparencyTable1 = _dsTransparencyTable2 = _dsBackgroundFadingTable = nullptr;
 	_dsDstPage = nullptr;
+	_dsOverlayBlendT = 0;
+	_dsOverlayBlendOp[0] = _dsOverlayBlendOp[1] = _dsOverlayBlendOp[2] = 0;
 	_dsShapeFadingLevel = _dsDrawLayer = _dsTmpWidth = _dsOffscreenLeft = _dsOffscreenRight = _dsScaleW = _dsScaleH = _dsOffscreenScaleVal1 = _dsOffscreenScaleVal2 = 0;
 
 	memset(_shapePages, 0, sizeof(_shapePages));
@@ -2369,9 +2371,20 @@ bool Screen::drawPackFigureGeometry(int pageNum, const std::string &member, uint
 			if (scale > 1 && ix >= 0 && iy >= 0 &&
 					ix < (int)image.width && iy < (int)image.height) {
 				const uint8 *src = &image.pixels[((size_t)iy * image.width + ix) * 4];
-				out[0] = src[0];
-				out[1] = src[1];
-				out[2] = src[2];
+				if (_dsOverlayBlendT > 0) {
+					// The overlay of the palette of the interface: the art of
+					// the factor 4 takes the blend of the table numerically
+					// (the pressed button of the interface is drawn
+					// darker, the report of the operator of the 16th of
+					// December).
+					const int keep = 256 - _dsOverlayBlendT;
+					for (int ch = 0; ch < 3; ch++)
+						out[ch] = (uint8)((src[ch] * keep + _dsOverlayBlendOp[ch] * _dsOverlayBlendT + 128) >> 8);
+				} else {
+					out[0] = src[0];
+					out[1] = src[1];
+					out[2] = src[2];
+				}
 				// The alpha of the picture of the pack goes with the pixel:
 				// the soft edge of the upscale.
 				out[3] = src[3];
@@ -2488,6 +2501,27 @@ void Screen::coverTrueColourRect(int pageNum, int x, int y, int w, int h) {
 				writers[at] = -1;
 		}
 	}
+}
+
+void Screen::noteOverlayBlend(const uint8 *table, const Palette &pal, int opColor, int weight) {
+	// The table of the overlay of the palette of the interface: the blend
+	// of generateOverlay() is the weight halved over 128 of the colour of
+	// the entry with the colour of the operation.
+	if (!table)
+		return;
+	int w = weight > 255 ? 255 : weight;
+	OverlayBlend blend;
+	blend.table = table;
+	blend.t = (w >> 1) * 2;
+	for (int ch = 0; ch < 3; ch++)
+		blend.op[ch] = (pal[opColor * 3 + ch] * 0xFF) / 0x3F;
+	for (size_t i = 0; i < _overlayBlends.size(); i++) {
+		if (_overlayBlends[i].table == table) {
+			_overlayBlends[i] = blend;
+			return;
+		}
+	}
+	_overlayBlends.push_back(blend);
 }
 
 void Screen::copyTrueColourPixel(int srcPage, int srcFrom, int dstPage, int dstTo) {
@@ -6413,6 +6447,8 @@ void Screen::drawShape(uint8 pageNum, const uint8 *shapeData, int x, int y, int 
 
 	_dsShapeFadingTable = nullptr;
 	_dsShapeFadingLevel = 0;
+	_dsOverlayBlendT = 0;
+	_dsOverlayBlendOp[0] = _dsOverlayBlendOp[1] = _dsOverlayBlendOp[2] = 0;
 	_dsColorTable = nullptr;
 	_dsTransparencyTable1 = nullptr;
 	_dsTransparencyTable2 = nullptr;
@@ -6428,6 +6464,25 @@ void Screen::drawShape(uint8 pageNum, const uint8 *shapeData, int x, int y, int 
 		_dsShapeFadingLevel = va_arg(args, int);
 		if (!_dsShapeFadingLevel)
 			flags &= ~kDRAWSHP_FADE;
+
+		// The table of the overlay of the palette of the interface: the
+		// art of the factor 4 takes the blend that the table makes, the
+		// numerically way the lamp and the fade of the frame take it (the
+		// pressed button of the interface is drawn darker, the report of
+		// the operator of the 16th of December).  The table of the scene is
+		// not named here, and the art of the factor 4 keeps the colour it
+		// had.
+		for (size_t bi = 0; bi < _overlayBlends.size(); bi++) {
+			if (_overlayBlends[bi].table != _dsShapeFadingTable)
+				continue;
+			int keep = 256;
+			for (int lv = 0; lv < _dsShapeFadingLevel; lv++)
+				keep = (keep * (256 - _overlayBlends[bi].t)) / 256;
+			_dsOverlayBlendT = 256 - keep;
+			for (int ch = 0; ch < 3; ch++)
+				_dsOverlayBlendOp[ch] = _overlayBlends[bi].op[ch];
+			break;
+		}
 	}
 
 	if (flags & kDRAWSHP_TRANSPARENT) {

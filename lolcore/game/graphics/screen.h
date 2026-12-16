@@ -1375,6 +1375,29 @@ public:
 	void coverTrueColourRect(int pageNum, int x, int y, int w, int h);
 
 	/**
+	 * Name the table of the overlay of the palette of the interface.
+	 *
+	 * The table of the overlay of the palette of the interface (the
+	 * _paletteOverlay1 and the _paletteOverlay2 of the engine) is a table
+	 * of the entries of the palette: the shape of 1994 is drawn with the
+	 * entry of the table (the button that is pressed is drawn darker,
+	 * the face under the spell is drawn in the colour of the spell).  The
+	 * art of the factor 4 is not the entries of the palette: its colours
+	 * are the colours of the upscale.  generateOverlay() made the table as
+	 * the blend of the colour of the entry with the colour of the operation
+	 * (the colour 1 for the button, the colour 144 for the face), and the
+	 * art of the factor 4 takes the same blend, numerically.  The tables of
+	 * the scene (the lamp of the level) are not named here: they are drawn
+	 * the way they are drawn.
+	 *
+	 * @param table    the table of the overlay (256 entries)
+	 * @param pal      the palette the table was made with
+	 * @param opColor  the colour of the operation of the table
+	 * @param weight   the weight of the table as it was passed to generateOverlay()
+	 */
+	void noteOverlayBlend(const uint8 *table, const Palette &pal, int opColor, int weight);
+
+	/**
 	 * Set the scale of the content of the screen.
 	 *
 	 * The scale can be 1 (the game of 1994) or 4 (the pictures of the pack
@@ -2155,6 +2178,21 @@ protected:
 
 	const uint8 *_dsShapeFadingTable;
 	int _dsShapeFadingLevel;
+
+	// The overlay of the palette of the interface at the factor of 4: the
+	// table that generateOverlay() made for the interface is a blend of the
+	// colour of the entry with the colour of the operation, and the art of
+	// the factor 4 takes the same blend, numerically (the pressed button of
+	// the interface was not drawn darker at the factor of 4, the report of
+	// the operator of the 16th of December).
+	struct OverlayBlend {
+		const uint8 *table;
+		int t;
+		int op[3];
+	};
+	std::vector<OverlayBlend> _overlayBlends;
+	int _dsOverlayBlendT;
+	int _dsOverlayBlendOp[3];
 	const uint8 *_dsColorTable;
 	const uint8 *_dsTransparencyTable1;
 	const uint8 *_dsTransparencyTable2;

@@ -239,23 +239,39 @@ void Screen_LoL::drawGridBox(int x, int y, int w, int h, int col) {
 
 	w >>= 1;
 	int w2 = w;
+	int row = y;
 
+	// The grid of 1994 is the dots of the colour of the palette, and the
+	// cells of the dots are the cells of the screen of 1994: the true colour
+	// frame must show them too.  The dots written into the page alone were
+	// not seen at the factor of 4: the compose showed the art of the panel
+	// under them (the report of the operator of the 16th of December: the
+	// buttons of the interface that are disabled had no grid, and the
+	// levels of the spell that the character cannot cast were drawn as the
+	// levels he can).  The dot covers the cell of the true colour frame with
+	// the colour of the page, the way the overlay of the engine does.
 	while (h--) {
+		int colIdx = 0;
 		if (w) {
 			while (w--) {
 				*(p + tmp) = col;
+				coverTrueColourRect(_curPage, x + (colIdx << 1) + tmp, row, 1, 1);
+				colIdx++;
 				p += 2;
 			}
 		}
 
 		if (oddWidth) {
-			if (tmp == 0)
+			if (tmp == 0) {
 				*p = col;
+				coverTrueColourRect(_curPage, x + (colIdx << 1), row, 1, 1);
+			}
 			p++;
 		}
 		tmp ^= 1;
 		p += pitch;
 		w = w2;
+		row++;
 	}
 }
 
