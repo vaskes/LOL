@@ -1,0 +1,109 @@
+# LOL-FS
+
+> **STATUS: TODO** — this folder holds the plan only; the extractor, the
+> assembler, the manifest and the gate are not written yet.  The list of the
+> work is at the end of this file (`## TODO`).
+
+Possession-gated, CPU-only assembly of the Lands of Lore HD asset pack.
+The user's own, currently purchased game copy is the key. The distributed
+artifact is inert without it.
+
+## Why this exists
+
+- **No GPU required.** Regenerating the HD pack through the AI pipeline takes
+  a 5090-class GPU and several days of compute. Most people do not have that.
+  LOL-FS does the heavy work once, on the maintainer's machine; the end user
+  reproduces the pack with a CPU-only assembly from their own copy.
+  Any machine + patience.
+- **Size is a non-goal.** Distribution size (10 / 30 / 256 GB) is explicitly
+  not optimized. The binding constraint is hardware access, not bandwidth.
+  Information-theoretic size arguments are out of scope for this decision:
+  a 1 GB pipeline is useless to someone without a 5090, while a large artifact
+  is usable by anyone who has their copy and a CPU.
+- **Clean repository.** The repo ships code only: engine (lolcore), extractor,
+  assembler, manifests, docs. No EA bytes and no derivative art in git.
+  The multi-GB artifact is hosted externally and linked.
+- **Bring your own copy.** The artifact does nothing without the user's own
+  purchased copy.
+- **Good-faith outreach.** An email to copyright@ea.com was sent requesting a
+  non-exclusive license / permission to distribute derivative, neuro-generated
+  assets for this 1994 game. No answer is expected. We therefore stick to the
+  industry-standard model: bring your own copy for assets.
+
+## The key = your current GOG copy
+
+- GOG is the current legal purchase path (the title is also on the EA App).
+  GOG ships a branded EXE installer — a DOSBox wrapper — containing `GAME.DAT`,
+  a CD image (`imgmount d GAME.DAT -t cdrom`).
+- GOG serves only the current build. Log in today under the purchasing account
+  and you download today's build; historical installers are not offered.
+- Players re-download when they want to play; keeping a years-old installer on
+  disk is not the common path.
+- Therefore the copy you download today is the key to LOL-FS, current as of the
+  moment of access. A current download from the purchaser's account is treated
+  as evidence of a current, valid purchase.
+
+## Why a freshness gate
+
+- Pirate mirrors of a 1993 title are stale: a years-old torrent with a couple of
+  seeds. Nobody re-uploads a 1993 game on every GOG installer release.
+- A stale pirate build does not match the current gate -> no access.
+  A legitimate current re-download matches -> access.
+- The gate is rebuilt when GOG updates the installer. For this title that is
+  rare (GOG release 2011, occasional DOSBox / Preservation Program pass),
+  not a monthly cycle.
+
+## Why key the installer, not the assets
+
+- The game data (`GAME.DAT`) is unchanged across GOG builds; only the
+  wrapper/installer changes.
+- A gate keyed to the stable assets would admit the stale pirate (same
+  `GAME.DAT`). A gate keyed to the current installer excludes them.
+- Keying the changing installer is therefore deliberate: it is what locks out
+  the stale mirror.
+
+## Encoding
+
+Two interchangeable forms, both requiring the full copy:
+
+- **Offset table (pi-fs).** Every output byte is a reference into the copy.
+  Pure coordinates, no literals in the artifact.
+- **Full-copy stream.** `keystream = SHAKE256(absorb(entire copy))`;
+  `artifact = pack XOR keystream`. No short key exists; without the copy the
+  stream is unpredictable.
+
+**Never key on a digest.** A SHA-256 of a commercial release is public
+(redump / manifests). Keying on the digest would let anyone open the artifact
+without the copy. The key is the entire copy, not a 32-byte summary.
+
+Integrity: pin SHA-256 of the exact installer; per-asset CRC in the manifest;
+a wrong or corrupt copy fails loudly, not silently.
+
+## Distribution & posture
+
+- Repo: code only. Git cannot hold tens of GB and should not.
+- Artifact: external host (archive.org for preservation durability, plus
+  torrent / IPFS for resilience), linked from the repo.
+- Non-commercial. No paid access, no donations for the pack.
+- Complements the GOG / EA App release; it is not a substitute — it requires
+  the purchased copy and adds value to it.
+- Good-faith permission outreach to EA was made and went unanswered; the
+  external-link route is the fallback.
+
+## Rebuild policy
+
+- Track the current GOG installer hash.
+- On a GOG update: re-verify copies, rebuild LOL-FS against the new installer,
+  publish the new artifact + manifest.
+- Between updates the gate is stable; no server, no phone-home, no online check.
+
+## TODO
+
+- [ ] Extractor: GOG (`GAME.DAT`), EA App install, retail CD ISO -> assets.
+- [ ] Assembler: offset-table and/or SHAKE256 full-copy form.
+- [ ] Manifest: installer SHA-256 pin + per-asset CRC.
+- [ ] Gate keyed to current GOG installer hash.
+- [ ] Rebuild script triggered on GOG installer change.
+- [ ] External hosting (archive.org + torrent/IPFS); repo link.
+- [ ] Document good-faith EA outreach (date, no response).
+- [ ] Keep repo free of EA bytes and derivative art.
