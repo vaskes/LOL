@@ -193,7 +193,18 @@ void WSAMovie_v1::displayFrame(int frameNum, int pageNum, int x, int y, uint16 f
 	// of every frame of such a movie, and the runtime lays it over the
 	// page.
 	if (_packOnly && !(_flags & WF_OFFSCREEN_DECODE)) {
-		if (_flags & WF_COMPOSITE)
+		// The movie of the scene that the pack holds as the composite of
+		// the scene: the binding of the scene (LoLEngine::bindSceneComposite)
+		// names the member of the pack whose picture is the background of
+		// the scene with the frame of the movie over it, and not the delta
+		// of the frame.  The movie that the TIM draws into the page of the
+		// indices (the flag of the camp of the intro, SITEFLAG.WSA, the
+		// flags 0x10 of the opcode 0x02) is such a movie: the deltas of
+		// its frames XORed over the packed page gave the wrong colours of
+		// the flag (the report of the operator of the 16th of December),
+		// and the picture of the composite is written into the page the
+		// way the full screen movie of the cinematics is.
+		if ((_flags & WF_COMPOSITE) || !_sceneComposite.empty())
 			displayPackComposite(frameNum);
 		else
 			displayPackDeltas(frameNum);

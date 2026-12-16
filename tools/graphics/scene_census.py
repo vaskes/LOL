@@ -164,6 +164,40 @@ PALETTE_SLOT_PATCHES = {
     "YVEL1": {104: (121, 121, 141)},
 }
 
+# The slots of the palette of a member that the review of the operator of the
+# 16th of December 2026 corrected: the member takes a palette of its own, the
+# palette of its key with these slots replaced (the key "pat.<MEMBER>").
+#
+# * the ghosts and the guard of the White Tower (the levels 19..21, the key
+#   scn.TOWER1, and the level 27, the key scn.CIMMERIA): the table of the
+#   colours of the shapes names the slot 20 of the palette of the level, and
+#   the slot 20 of the palettes of the tower is the bright green (0, 133, 32)
+#   of the ramp of the slime (the slots 17..22).  The cloak of the apparition
+#   (APARITIN.SHP 1382 pixels of the frame 0), of the wraith (WRAITH.SHP) and
+#   of the guard (TCABAL.SHP 550 pixels of the frame 0) came out bright
+#   green, and the guard came out green altogether.  The lining of the cloak
+#   is the dark cloth: the slot takes the darkest brown of the ramp of the
+#   shadows of the same palette (the slot 63, (28, 12, 12)), and the guard
+#   keeps the gold of his armour.
+# * the healing of 1994 (HEAL.SHP, HEALI.SHP): the shapes are drawn with the
+#   slots 2..5 and 143 of the palette of the effects (col.FXPAL.COL), and
+#   those slots are white, pale yellow, yellow and orange there: the heal
+#   came out warm.  The operator: the healing in the game is blue.  The
+#   slots take the blue ramp of the same palette of the effects (the slots
+#   9..12: (80, 198, 255), (80, 137, 255), (101, 105, 182), (60, 64, 153))
+#   and its lightest cyan for the white slot 2.
+MEMBER_SLOT_PATCHES = {
+    "APARITIN.SHP": {20: (28, 12, 12)},
+    "WRAITH.SHP": {20: (28, 12, 12)},
+    "TCABAL.SHP": {20: (28, 12, 12)},
+    "HEAL.SHP": {2: (224, 246, 255), 3: (80, 198, 255),
+                 4: (80, 137, 255), 5: (101, 105, 182),
+                 143: (80, 198, 255)},
+    "HEALI.SHP": {2: (224, 246, 255), 3: (80, 198, 255),
+                  4: (80, 137, 255), 5: (101, 105, 182),
+                  143: (80, 198, 255)},
+}
+
 
 def palette_of_vcn(maps, name, upper=None):
     """The palette of a level: the fourth table of the .VCN of the level."""
@@ -1017,6 +1051,31 @@ def main(argv=None):
         keys[_key] = palette_of_ice(_base)
         palette_of[_member] = _key
         members_of_scene.setdefault(_key, set()).add(_member)
+
+    # The slots of the palette of a member that the review of the operator
+    # corrected (MEMBER_SLOT_PATCHES): the member takes a palette of its own,
+    # the palette of its key with the listed slots replaced.
+    for _member, _slots in MEMBER_SLOT_PATCHES.items():
+        if _member not in palette_of:
+            print("the patched member has no palette: %s" % _member,
+                  file=sys.stderr)
+            continue
+        _key, _base = palette_of_the_member(_member)
+        if _base is None:
+            print("the palette of the patched member does not resolve: %s" % _member,
+                  file=sys.stderr)
+            continue
+        _palette = bytearray(_base)
+        for _slot, _colour in _slots.items():
+            if (_slot + 1) * 3 > len(_palette):
+                continue
+            _palette[_slot * 3:_slot * 3 + 3] = bytes(_colour)
+        _key = "pat." + _member
+        keys[_key] = bytes(_palette)
+        palette_of[_member] = _key
+        members_of_scene.setdefault(_key, set()).add(_member)
+        print("the member %s takes the slots %s of a palette of its own"
+              % (_member, ", ".join(str(s) for s in sorted(_slots))))
 
     # The measured keys of the census of the draws: the truth, where the
     # census has seen the member drawn.  A member that the census never
