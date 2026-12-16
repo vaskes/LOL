@@ -422,7 +422,9 @@ every picture of a folder bigger:
 We upscale by the factor 4 in one pass, not by the factor 2.  The factor 2 of
 SeedVR2 is unstable and gives a bad blurry or unusable result; the factor 4 is
 the production pass of the port (see the status in
-`AssetsImprovementPipelines/README.md`).
+`AssetsImprovementPipelines/README.md`).  The exact production models are the
+DiT `seedvr2_7b_fp16.safetensors` and the VAE `ema_vae_fp16.safetensors`
+(fp16; workflow `seedvr2_upscale.json`).
 
 The rule of the size: the picture grows by the factor in every direction, so
 a picture upscaled with the factor 4 grows four times: 320 -> 1280.  The

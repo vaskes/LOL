@@ -3,10 +3,19 @@
 > **STATUS: PRODUCTION READY — quality acceptable.**
 > The pass of the WSA is finished and the pass of the SHP is next.
 > The production run is the factor 4 (`--upscale_factor=4`,
-> output `game/graphics/png_x4`).  The factor 2 of SeedVR2 is unstable and
-> gives a bad blurry or unusable result.  Some classes of SHP (glyphs,
-> UI elements) are upscaled by hand with the nearest neighbour to prevent
-> tearing.
+> output `game/graphics/png_x4`).
+>
+> **The exact production models** (the workflow `seedvr2_upscale.json`):
+> the DiT **`seedvr2_7b_fp16.safetensors`** (7B, fp16) and the VAE
+> **`ema_vae_fp16.safetensors`** (fp16); the settings: `--resolution_mode=exact`,
+> `--alpha=original`, `--palette=none`, `seed=42`, `color_correction=lab`,
+> `blocks_to_swap=36`, `attention_mode=sdpa`, the VAE is tiled 1024/128,
+> `cuda:0`.  The other models on the kit (3B, int8, GGUF, sharp) give
+> different results and are not the production ones.
+>
+> The factor 2 of SeedVR2 is unstable and gives a bad blurry or unusable
+> result.  Some classes of SHP (glyphs, UI elements) are upscaled by hand
+> with the nearest neighbour to prevent tearing.
 
 ## What this is
 

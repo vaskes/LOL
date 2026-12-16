@@ -20,6 +20,19 @@ The production pass is SeedVR2 with the factor 4
 (`--upscale_factor=4 --output=game/graphics/png_x4`).  The factor 2 of
 SeedVR2 is unstable and gives a bad blurry or unusable result.
 
+The exact models of the production pass (the workflow
+`SeedVR2/seedvr2_upscale.json`):
+
+* **DiT**: `seedvr2_7b_fp16.safetensors` (SeedVR2 DiT 7B, fp16,
+  16 480 583 960 B; the same weights as `seedvr2_ema_7b_fp16.safetensors`);
+* **VAE**: `ema_vae_fp16.safetensors` (fp16, 501 324 814 B);
+* the settings of the workflow: `resolution_mode=exact`, `alpha=original`,
+  `palette=none`, `seed=42`, `color_correction=lab`, `blocks_to_swap=36`,
+  `attention_mode=sdpa`, the VAE is tiled 1024/128, `cuda:0`.
+
+The kit holds many other models (3B, int8, GGUF, sharp); they give different
+results and are not the production ones.
+
 ## The rules of the folder
 
 1. **The wrapper is our own code**, and it is under the licence of this
