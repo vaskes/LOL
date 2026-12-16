@@ -444,6 +444,76 @@ def frame_rgba_full(pixels, width, height, palette):
     return bytes(rgba)
 
 
+def palette_is_grey(pal_bytes, slots):
+    """The palette of a member is a grey ramp over the slots of its picture.
+
+    The pages of the history (HIST##.CPS) carry the grey ramp of the 32
+    tones of the drawing: the collections of 1994 wrote the drawing in the
+    grey and the grey ramp went into the file with it.  One page is not a
+    grey page: HIST27.CPS carries the colour palette of its painting (100
+    colours, the same palette is the DRACPAL.PAL of the history) and its
+    picture is a colour painting.
+    """
+    for slot in slots:
+        if slot >= 256:
+            continue
+        r, g, b = pal_bytes[slot * 3], pal_bytes[slot * 3 + 1], pal_bytes[slot * 3 + 2]
+        if not (r == g == b):
+            return False
+    return True
+
+
+def sepia_palette(pal_bytes, backgnd_bytes):
+    """The sepia of the colour palette of a page of the history.
+
+    The rule of the operator (the 16th of December): the page of the
+    history that is painted in colour is to be baked in the sepia of the
+    other 27 pages of the book.  The brightness (the luma of the VGA) of
+    the colour of every slot goes to the nearest tone of the 32 step sepia
+    ramp of BACKGND.CPS -- the ramp is the first 32 slots of the palette of
+    BACKGND.CPS (the palette of the history menu: the ramp is written four
+    times over the first 128 slots of it).
+
+    The slots of the page are 100 and the tones of the ramp are 32: the
+    slots of one tone must tell them apart (the runtime turns the colour of
+    a pixel back into the first slot that has it, and the gate of the pack
+    measures it).  The first slot of a tone keeps the tone; every slot
+    after it that takes a colour the palette already has takes the nearest
+    colour that no slot has: the colour differs by a step of one of the
+    channels of the sepia, which is the same tone for the eye.
+    """
+    ramp = [(backgnd_bytes[i * 3], backgnd_bytes[i * 3 + 1], backgnd_bytes[i * 3 + 2])
+            for i in range(32)]
+
+    def luma(r, g, b):
+        return (r * 299 + g * 587 + b * 114) // 1000
+
+    def free(sepia, taken):
+        r, g, b = sepia
+        for delta in range(1, 256):
+            for candidate in ((r + delta, g, b), (r - delta, g, b),
+                              (r, g + delta, b), (r, g - delta, b),
+                              (r, g, b + delta), (r, g, b - delta)):
+                if all(0 <= v <= 255 for v in candidate) \
+                        and candidate != sepia and candidate not in taken:
+                    return candidate
+        return sepia
+
+    tones = [luma(*tone) for tone in ramp]
+    out = []
+    taken = set()
+    for slot in range(256):
+        r, g, b = pal_bytes[slot * 3], pal_bytes[slot * 3 + 1], pal_bytes[slot * 3 + 2]
+        l = luma(r, g, b)
+        best = min(range(len(ramp)), key=lambda j: (abs(tones[j] - l), j))
+        color = ramp[best]
+        while color in taken:
+            color = free(color, taken)
+        taken.add(color)
+        out.append(color)
+    return bytes(v for color in out for v in color)
+
+
 def decode_bitmap(raw):
     """Decode a bitmap of the game (a CPS) into the plane of its indices."""
     if len(raw) < 10:
@@ -1319,11 +1389,25 @@ def main(argv=None):
             # BACKGND.CPS (the operator's scheme: the palette of the scene is
             # taken from BACKGND.CPS).  BACKGND.CPS itself keeps its own palette
             # (it is the texture of the menu, not a scene).
+            #
+            # One page of the history is not a grey page: HIST27.CPS carries
+            # the colour palette of its painting (100 colours, the palette of
+            # the DRACPAL.PAL of the history) and draws a colour picture,
+            # while the other 27 pages are the grey drawings of the book.
+            # The operator (the 16th of December) wants the page in the sepia
+            # of the rest of the pack: the brightness of the colour of every
+            # slot of the palette goes to the nearest tone of the 32 step
+            # sepia ramp of BACKGND.CPS (sepia_palette).  The page is the
+            # only member of the pack that this rule touches.
             if member.startswith("HIST") and member.endswith(".CPS") \
                     and "BACKGND.CPS" in copies_of:
                 history_pal = member_own_palette(copies_of["BACKGND.CPS"][0][1])
                 if history_pal is not None:
-                    pal_bytes = history_pal
+                    if pal_bytes is not None \
+                            and not palette_is_grey(pal_bytes, used_slots(frames)):
+                        pal_bytes = sepia_palette(pal_bytes, history_pal)
+                    else:
+                        pal_bytes = history_pal
             # The corrections of the palette (the operator's table,
             # palette_corrections.tsv next to this tool): the palette of the
             # member is the palette of the donor.  SITEFLAG.WSA is drawn in
