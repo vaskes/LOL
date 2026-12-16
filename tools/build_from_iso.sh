@@ -140,10 +140,16 @@ echo "the tables of the engine: $(wc -c < port/data/static-data-v2.json) bytes"
 step "5. the scripts of the game"
 # The translation of the scripts reads the tables of the engine (the names of
 # the cells of the stack of the caller), so the tables come first.
-if [ ! -f docs/port/scripts/LEVEL1.INI.lua ]; then
-    python3 tools/script_lua.py --repo . --script ALL --out docs/port/scripts || fail "the translation of the scripts failed"
-fi
-echo "the scripts of the game: $(ls docs/port/scripts 2>/dev/null | wc -l) files"
+# The translation is made on EVERY build: docs/port/scripts is not tracked by
+# git (.gitignore), and a tree that kept the translations of an older tool ran
+# the old defect (the wave W42.73: the kit of the swamp kept the translations
+# from before the wave W42.25, because the build made them only when the folder
+# was empty, and the wall types of the pits were lost on every load of the
+# level 11; the tree LOL.new, translated from scratch, was good).
+rm -f docs/port/scripts/*.lua
+python3 tools/script_lua.py --repo . --script ALL --out docs/port/scripts || fail "the translation of the scripts failed"
+python3 docs/port/acceptance/check_script_lua.py . > /dev/null || fail "the check of the translation of the scripts failed"
+echo "the scripts of the game: $(ls docs/port/scripts/*.lua 2>/dev/null | wc -l) translations"
 
 step "6. the headless host"
 make -f lolcore/Makefile BUILD=build100 -j"$JOBS" || fail "the build of the host failed"
