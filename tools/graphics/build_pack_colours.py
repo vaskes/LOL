@@ -315,6 +315,66 @@ def free_color(color, taken):
             return candidate
     return color
 
+# The colour of an empty slot of the palettes of the game (63, 0, 63 in the
+# 6 bit form of the files): the palette of a picture of a scene keeps it in
+# the slots the picture does not draw.
+PLACEHOLDER_MAGENTA = (255, 0, 255)
+
+
+def general_colour(general, slot):
+    """The colour of the half of the general layer for a slot of it.
+
+    The slots 192..195 of the general layer are the four special colours of
+    the figure of 1994 (the engine fills them from the palette of the figure
+    of the moment, Screen::loadSpecialColors), and the palette of the layer
+    keeps the placeholder magenta in them: the nearest real colour of the
+    layer is taken for such a slot.
+    """
+    if not general or not (0 <= slot < len(general)):
+        return None
+    if general[slot] != PLACEHOLDER_MAGENTA:
+        return general[slot]
+    for step in range(1, len(general)):
+        for candidate in (slot + step, slot - step):
+            if 0 <= candidate < len(general) \
+                    and general[candidate] != PLACEHOLDER_MAGENTA:
+                return general[candidate]
+    return None
+
+
+def resolve_placeholders(colors, used, general):
+    """The placeholder magenta of the reserved half is not a colour.
+
+    The upper half of the palette of the screen is the half of the general
+    layer (the interface), and the picture of a scene of the cinematics
+    carries its own half alone: the reserved half of such a palette keeps the
+    placeholder magenta in almost every slot (the palette of PIGGY.CPS of the
+    camp holds the magenta in the slots 157..254).  The deltas of the movies
+    that the game draws into the page of the indices (the flag of the camp,
+    SITEFLAG.WSA, draws the values 172, 195 and 220) reach that half, and the
+    picture of the pack came out with magenta pixels: the slot of the
+    reserved half takes the colour of the same slot of the palette of the
+    general layer (scn.GENERAL).  A slot of the own half of the picture (the
+    half of the level) is not touched: it belongs to the palette of the
+    scene.
+    """
+    if not general:
+        return colors, 0
+    out = list(colors)
+    changed = 0
+    for slot in sorted(set(slot for slot in used if 0 <= slot < len(out))):
+        if out[slot] != PLACEHOLDER_MAGENTA:
+            continue
+        if slot < len(out) // 2:
+            continue
+        colour = general_colour(general, slot)
+        if colour is None:
+            continue
+        out[slot] = colour
+        changed += 1
+    return out, changed
+
+
 def fix_palette(colors, used, keep=None):
     """Make the colours of the used slots of a palette tell them apart.
 
@@ -1175,6 +1235,13 @@ def main(argv=None):
         data, colors = read_palette(path)
         palettes[key] = {"sha256": sha256_bytes(data), "colors": colors, "path": path}
 
+    # The palette of the general layer: the upper half of the palette of the
+    # screen is the half of the interface.  The picture of a scene of the
+    # cinematics carries its own half alone and keeps the placeholder
+    # magenta in the reserved half, so the members that draw there take the
+    # colours of the general layer (resolve_placeholders).
+    general_palette = palettes.get("scn.GENERAL", {}).get("colors")
+
     # The members of the PAK corpus.  A member that is in two containers
     # is read by the engine from the container that is open: the pack
     # holds a copy of the member for every container that holds it, and
@@ -1478,6 +1545,9 @@ def main(argv=None):
             # screen with it, so the colours of the slots the member uses
             # must tell them apart.
             slots = used_slots_page(frames, masks) if (page_mode and not composite) else used_slots(frames)
+            colors, filled = resolve_placeholders(colors, slots, general_palette)
+            if filled:
+                print("NOTE: %s: %d slots of the reserved half took the colour of the general layer" % (member, filled))
             colors, moved = fix_palette(colors, slots)
             if moved:
                 print("NOTE: %s: %d slots of the palette were moved" % (member, moved))

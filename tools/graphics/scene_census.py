@@ -146,6 +146,25 @@ def palette_of_index(graphics_index, member):
     return None
 
 
+# The slots of the palette of a level that the file of 1994 keeps as the
+# placeholder magenta (the empty slot of the palette of the file): the art
+# of the level draws them, so the palette of the screen has to hold the
+# colour the art reads with there.
+PALETTE_SLOT_PATCHES = {
+    # the level 22 (Yvel): the slot 104 of YVEL1.VCN is the placeholder of
+    # the file, and the doors of the town draw it (YID1OPN.WSA 513 pixels,
+    # YID2OPN.WSA 970 pixels, the 98 frames of the shape YVEL1.SHP 285
+    # pixels).  The pixels of the slot stand inside the dither of the grey
+    # yard of the opening: their neighbours are the slots 79..82 of the same
+    # palette ((145,145,161), (121,121,141), (101,101,121), (76,76,105)),
+    # and the grey (121,121,141) of the slot 80 is the colour they read
+    # with (the report of the operator of the 16th of December: the magenta
+    # pixels of the doors of Yvel).  The baker moves the slot by one
+    # (fix_palette) because the slot 80 is used too: the grey is the same.
+    "YVEL1": {104: (121, 121, 141)},
+}
+
+
 def palette_of_vcn(maps, name, upper=None):
     """The palette of a level: the fourth table of the .VCN of the level."""
     entry = maps.get("maps", {}).get(name + ".VCN")
@@ -165,7 +184,14 @@ def palette_of_vcn(maps, name, upper=None):
     # screen and leaves the upper half of the general layer alone.
     if upper is None:
         upper = bytes(768 - VCN_PALETTE)
-    return expand6(palette) + upper
+    out = bytearray(expand6(palette) + upper)
+    # The placeholder magenta of the own half of the palette of the level
+    # takes the colour of the art (PALETTE_SLOT_PATCHES).
+    for slot, colour in PALETTE_SLOT_PATCHES.get(name, {}).items():
+        at = slot * 3
+        if at + 3 <= VCN_PALETTE and tuple(out[at:at + 3]) == (255, 0, 255):
+            out[at:at + 3] = bytes(colour)
+    return bytes(out)
 
 
 def picture_of_monster(raw):
@@ -891,13 +917,20 @@ def main(argv=None):
         # pedestal is CHAR.CPS, and its slots 192..195 hold the colours of
         # the arrow (the review of the operator of 2026-12-13).
         "AUTOBUT.SHP": "scn.CHAR.CPS",
-        # The flag of the intro (ENG/INTRO6.PAK) is drawn six times and the
-        # census of the draws measured twenty palettes of the screen for it:
-        # the first one is the palette of the fade in (almost black), and the
-        # census took it.  The palette that the pack of the operator holds is
-        # pub454, and a build from the tree must not change an accepted
-        # member (the review of the operator of 2026-12-13).
-        "SITEFLAG.WSA": "pub454",
+        # The flag of the camp (ENG/INTRO6.PAK): the movie is a delta of the
+        # page of the indices (the flags 0x10 of the TIM, no background of
+        # its own), it is drawn 173 times in the scene of the camp, and the
+        # census of the draws measured the palette of the screen under those
+        # draws: twenty palettes of the fade, and the fully lit one (pal.339
+        # and pal.340, byte for byte) is the palette of the picture PIGGY.CPS
+        # of the scene.  The key pub454 of the wave W42.13 was the palette of
+        # the fade that the accepted pack held, and the donor TENT.WSA of the
+        # wave W42.51 was the palette of the figures of the camp and not of
+        # the scene: the operator chose the palette of the scene by the
+        # measurements (the 16th of December).  The reserved half of the
+        # palette of PIGGY.CPS (the placeholder magenta) is filled by the
+        # half of the general layer in the baker of the pack.
+        "SITEFLAG.WSA": "scn.PIGGY.CPS",
         # exactly the palette RICH1 carries (the operator, 2026-12-12): RICH1
         # is in ENG/INTRO5.PAK with the flag 0x01, RICHARD1/3 carry none
         "RICHARD1.WSA": "own.RICH1.WSA.pal",
