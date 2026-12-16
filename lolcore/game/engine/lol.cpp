@@ -1042,30 +1042,11 @@ void LoLEngine::pauseEngineIntern(bool pause) {
 	KyraEngine_v1::pauseEngineIntern(pause);
 }
 
-lol::Error LoLEngine::go() {
-	int action = -1;
-
-	// The dump of the primitives of the maps of the levels: the ground of
-	// every location and the panels of its walls.  The baker of the art of the
-	// maps makes the picture of the factor of 4 out of them (the environment
-	// LOL_MAP_DUMP names the folder of the dump).
-	{
-		const char *table = getenv("LOL_MAP_PRIM");
-		if (table && *table) {
-			std::string dumpError;
-			if (dumpMapPrimitives(table, &dumpError))
-				fprintf(stderr, "MAPPRIM: the primitives of the maps are dumped\n");
-			else
-				fprintf(stderr, "MAPPRIM: the dump of the primitives failed (%s)\n", dumpError.c_str());
-		}
-	}
-
-	if (_gameToLoad == -1) {
-		action = processPrologue();
-		if (action == -1)
-			return lol::kNoError;
-	}
-
+// The list of the files of the game: the archives of the original game.
+// The members of the archives (the palette of the level, the figures, the
+// sounds) are found only after the list is loaded.  The call is idempotent:
+// the archive that is loaded is not loaded again (Resource::loadPakFile).
+void LoLEngine::loadGameArchives() {
 	if (_flags.isTalkie) {
 		// The wave W22: the list of the files of the game comes out of the
 		// data of the port (the file port/data/filedata.json): the runtime
@@ -1102,6 +1083,45 @@ lol::Error LoLEngine::go() {
 	} else if (_pakFileList) {
 		_res->loadFileList(_pakFileList, _pakFileListSize);
 	}
+}
+
+lol::Error LoLEngine::go() {
+	int action = -1;
+
+	// The dump of the primitives of the maps of the levels: the ground of
+	// every location and the panels of its walls.  The baker of the art of the
+	// maps makes the picture of the factor of 4 out of them (the environment
+	// LOL_MAP_DUMP names the folder of the dump).
+	{
+		const char *table = getenv("LOL_MAP_PRIM");
+		if (table && *table) {
+			// The sweep of the dump runs before the prologue of the game,
+			// and the list of the files of the game is loaded after it.
+			// Without the archives the palette of the level (the file
+			// ALTPAL2.PAL of the level 2, ALTPAL1.PAL of the levels 3
+			// and 24, CAV_PLT3.PAL of the level 25) is not found, and
+			// the level keeps the palette of the level before it in the
+			// table: the sweep gave the pictures of these levels with
+			// the colours of the previous location (the report of the
+			// operator of the 16th of December: the blue and the orange
+			// glyphs of the LEVEL02 and the LEVEL03).
+			loadGameArchives();
+
+			std::string dumpError;
+			if (dumpMapPrimitives(table, &dumpError))
+				fprintf(stderr, "MAPPRIM: the primitives of the maps are dumped\n");
+			else
+				fprintf(stderr, "MAPPRIM: the dump of the primitives failed (%s)\n", dumpError.c_str());
+		}
+	}
+
+	if (_gameToLoad == -1) {
+		action = processPrologue();
+		if (action == -1)
+			return lol::kNoError;
+	}
+
+	loadGameArchives();
 
 	// Usually fonts etc. would be setup by the prologue code, if we skip
 	// the prologue code we need to setup them manually here.

@@ -1186,6 +1186,15 @@ private:
 	void loadLevelBitmap(const char *name);
 
 	/**
+	 * The list of the files of the game: the archives of the original game
+	 * are loaded out of it, and a member of the archives (the palette of the
+	 * level, the figures, the sounds) is found only after the list is loaded.
+	 *
+	 * The call is idempotent: the archive that is loaded is not loaded again.
+	 */
+	void loadGameArchives();
+
+	/**
 	 * The dump of the primitives of the maps of the levels: the table of the
 	 * levels says where every level is (the location of its map, the size of
 	 * its files, the file of its palette and the file of its blocks), and the
