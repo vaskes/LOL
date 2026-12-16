@@ -18,6 +18,12 @@ The commits that are after the release v0.1.2.
 
 ### 2026-12-16
 
+- **docs(pipelines)** — name the exact production SeedVR2 models (`4479813b`)
+  DiT seedvr2_7b_fp16.safetensors + VAE ema_vae_fp16.safetensors, exact/lab/seed 42/blocks_to_swap 36/sdpa, other models give different results (Mavis, 2026-12-16)
+
+- **docs(changelog)** — rebuild for the pipeline statuses (`06de189c`)
+  (Mavis, 2026-12-16)
+
 - **docs(pipelines)** — README upscales x4 not x2, x2 is unstable; SeedVR2 production ready, ESRGAN deprecated (`5d62dc29`)
   WSA done and SHP next, glyphs/UI by hand with nearest neighbour to prevent tearing; ESRGAN results unacceptable (Mavis, 2026-12-16)
 
