@@ -43,6 +43,27 @@ artifact is inert without it.
   moment of access. A current download from the purchaser's account is treated
   as evidence of a current, valid purchase.
 
+## The key and the lock: the copy pinned today
+
+The key is the copy; the lock is the pin of the exact copy as it came from
+GOG.  The copy of the maintainer, downloaded from the GOG account of the
+purchaser on the 16th of December 2026 (the folder
+`/opt/lol/artifact/GOG_installer` of the workstation, the note `gog.md`):
+
+| what | the value |
+|---|---|
+| the file | `setup_lands_of_lore_-_the_throne_of_chaos_1.02d_(28044).exe` |
+| the bytes | 196353632 |
+| the file time (mtime) | 2026-12-16 16:15:31 +0300 |
+| sha256 | `cab16e122763d9cabe55d76b64ce2044c436f5b5b13f659bafbbe4b75fc2f410` |
+| md5 | `2df4b00dc2e2bf9172df76900a0482bf` |
+| the wrapper | Inno Setup 5.6.2 (unicode), GOG.com, `Lands Of Lore - The Throne of Chaos Setup`, (c) 2018 GOG Sp. z o.o. |
+| the contents | 160 entries (innoextract 1.9): DOSBox 0.74-2, GOGDOSConfig, MAIN.EXE, SETUP.EXE, the `*.ADL`, the `*.PAK`, `GAME.DAT` 292 MiB, the `*.DIP`, the `*.LM` |
+
+The pin is the integrity of the exact copy and the trigger of the rebuild
+(the gate is rebuilt when the installer changes); the key stays the whole
+copy: the sha256 is not the key ("Never key on a digest").
+
 ## Why a freshness gate
 
 - Pirate mirrors of a 1993 title are stale: a years-old torrent with a couple of
