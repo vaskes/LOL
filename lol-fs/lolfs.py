@@ -197,7 +197,7 @@ class Progress:
 
     def _fmt(self, rate, eta):
         pct = (self.done * 100.0 / self.total) if self.total else 100.0
-        filled = int(pct * self.BAR / 100.0)
+        filled = min(int(pct * self.BAR / 100.0), self.BAR)
         return "%s [%s%s] %5.1f%% %s/%s %s/s ETA %s" % (
             self.label,
             "#" * filled, "." * (self.BAR - filled),
@@ -504,6 +504,10 @@ def _iso_record(r):
     flags = r[25]
     idlen = r[32]
     ident = r[33:33 + idlen]
+    if len(ident) != idlen:
+        raise LolFsError(
+            "the ISO record identifier is truncated (idlen %d, the record "
+            "holds %d bytes)" % (idlen, len(ident)), 3)
     return ext, ext_be, size, size_be, flags, ident
 
 
@@ -1492,6 +1496,10 @@ def main(argv=None):
     except LolFsError as e:
         sys.stderr.write("LOLFS FAIL (code %d): %s\n" % (e.code, e))
         return e.code
+    except (struct.error, json.JSONDecodeError, UnicodeError) as e:
+        # a corrupt header, a corrupt manifest, a binary name: the loud way
+        sys.stderr.write("LOLFS FAIL (code 3): malformed input: %s\n" % e)
+        return 3
     except OSError as e:
         sys.stderr.write("LOLFS FAIL (code 3): %s\n" % e)
         return 3

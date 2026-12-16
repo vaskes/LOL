@@ -166,6 +166,11 @@ with the copy, install the pack.  The maintainer's flow: `extract` the
 assets, run the AI pipeline (outside this module), `encode` the payloads,
 `manifest build`, publish externally; on a GOG update: `rebuild`.
 
+The scope (the operator, 16.12.2026): the module does GOG keying only.  The
+`extract --kind iso/dir` paths exist for the asset tree of the same game
+(the retail CD, an EA App install) but the key, the gate and the manifest
+are the GOG copy and nothing else.
+
 The exit codes: 0 ok;  2 the key/gate failed (wrong, corrupt or absent copy);
 3 the artifact or the source failed (truncated, corrupt, unknown form,
 multi-extent ISO);  1 usage.
@@ -187,9 +192,9 @@ An email to copyright@ea.com was sent requesting a non-exclusive license /
 permission to distribute derivative, neuro-generated assets for this 1994
 game.  No answer was expected and none came.
 
-The date of the send is not recorded in the kit: the line entered the
-repository on 16.12.2026 (the commit e5641913).  The exact date is for the
-operator to fill in here.
+The date of the send is not recorded in the kit.  The operator's decision of
+16.12.2026: the module does GOG keying only («делаем только GOG ключевание»)
+— the date is not chased; the outreach stands as the legal posture it is.
 
 ## Distribution & posture
 
@@ -232,9 +237,11 @@ unanswered.  The risk is named here, not hidden.
 - [x] Rebuild script triggered on GOG installer change — `lolfs.py rebuild`,
       the gate against the old pin is the trigger (W43.2).
 - [ ] External hosting (archive.org + torrent/IPFS); repo link — prepared:
-      the checklist above; pending the artifact, the operator's action.
-- [ ] Document good-faith EA outreach (date, no response) — the section
-      above; the date is for the operator.
+      the checklist above; deprioritized by the operator (16.12.2026: «это не
+      приоритет — главное доделать модуль»), pending the artifact.
+- [x] Document good-faith EA outreach — closed by the operator decision of
+      16.12.2026: the module does GOG keying only («делаем только GOG
+      ключевание»); the date is not chased.
 - [x] Keep repo free of EA bytes and derivative art — the standing rule: the
       tests are synthetic, the artifacts live on the stand, the repo is
       code-only.
