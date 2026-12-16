@@ -18,6 +18,12 @@ The commits that are after the release v0.1.2.
 
 ### 2026-12-16
 
+- **fix(graphics)** — the palette of HIST27.CPS (`28dfae0f`)
+  the page carries the colour palette of its painting (100 colours, the first 100 entries of the DRACPAL.PAL of the history) and not the 32 step grey ramp of the other 27 HIST##.CPS pages, so the rule of the palette of BACKGND.CPS read its 100 slots against the 4 times repeated ramp and fix_palette wrapped the slot 31 to the cyan (325 pixels of (0,222,190), 98 colours of the wrapped sepia); the operator chose the sepia of the rest of the history: palette_is_grey tells the grey pages from the colour page and the colour page takes sepia_palette -- the luma of the colour of every slot to the nearest tone of the 32 step sepia ramp of BACKGND.CPS and the nearest colour that no slot has for every slot that would share a colour; the bake of the pack changes 1 picture of 18198 (CPS/HIST27.CPS/frame_000.png 320x128, 18840 -> 19139 bytes, c0c6159d -> c6c12220), the palette c5d6c9fd out and 37ff1a60 in (2 members of 979 changed: HIST27.CPS and HIST27.CPS@ENG/HISTORY.PAK), the other 18197 pictures byte-identical, the reference manifest updated for the row ENG/HISTORY.PAK HIST27.CPS, the gates on the kit check_pack_manifest 18198 pictures 0 changed and check_pack_palettes 6350 pictures 0 problems, the note is docs/port/notes/W42.66-THE-SEPIA-OF-HIST27.md -- (Mavis, 2026-12-16)
+
+- **docs(changelog)** — rebuild for W42.65 (`f895f752`)
+  (Mavis, 2026-12-16)
+
 - **docs(lol-fs)** — the GOG game image against the original EU CD ISO of the tree (`15de6542`)
   the game data is the same (DATA/: 199 files, 303054826 bytes, byte-identical, the digest bc3de21e...); the GOG image has no DEMOS/ (48 files), pads the three README.* with the zeros, rebuilds WESTWOOD.001 with its own build paths; the dates 1994-10-14 against 1994-02-11 -- (Mavis, 2026-12-16)
 
