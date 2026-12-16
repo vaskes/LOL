@@ -11,9 +11,14 @@ folder is the **optional** part — the pipelines that make the assets of the
 port better (bigger, cleaner, in another style) and that are never needed to
 build the port and to play it.
 
-| the pipeline | what it does | the folder |
-|---|---|---|
-| SeedVR2 | the upscale of the graphics of the pack: the pictures of the PNGs made bigger by a neural network | [`SeedVR2/`](SeedVR2/) |
+| the pipeline | what it does | the status | the folder |
+|---|---|---|---|
+| SeedVR2 | the upscale of the graphics of the pack: the pictures of the PNGs made bigger by a neural network | **production ready** — quality acceptable; the WSA pass is finished and the SHP pass is next; some classes of SHP (glyphs, UI elements) are upscaled by hand with the nearest neighbour to prevent tearing | [`SeedVR2/`](SeedVR2/) |
+| ESRGAN | the direct pass of the ESRGAN models of the pixel art over the pack | **deprecated** — the results are unacceptable | [`ESRGAN/`](ESRGAN/) |
+
+The production pass is SeedVR2 with the factor 4
+(`--upscale_factor=4 --output=game/graphics/png_x4`).  The factor 2 of
+SeedVR2 is unstable and gives a bad blurry or unusable result.
 
 ## The rules of the folder
 
@@ -28,7 +33,7 @@ build the port and to play it.
    that tree is local: the repository holds the code, the workflow and the
    receipt of the measurement, not the pictures.
 4. **The pack of the assets that is in place is never touched.**  A pipeline
-   writes a new tree (the pack in `game/graphics/png_x2`, for example), and
+   writes a new tree (the pack in `game/graphics/png_x4`, for example), and
    the pack of the port stays as it is.
 5. **The README of a pipeline is the whole receipt**: what the technology is,
    which models and which nodes the configuration needs, which licences they

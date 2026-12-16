@@ -1,5 +1,13 @@
 # SeedVR2 — the upscale of the graphics of the port
 
+> **STATUS: PRODUCTION READY — quality acceptable.**
+> The pass of the WSA is finished and the pass of the SHP is next.
+> The production run is the factor 4 (`--upscale_factor=4`,
+> output `game/graphics/png_x4`).  The factor 2 of SeedVR2 is unstable and
+> gives a bad blurry or unusable result.  Some classes of SHP (glyphs,
+> UI elements) are upscaled by hand with the nearest neighbour to prevent
+> tearing.
+
 ## What this is
 
 **SeedVR2** is a diffusion model of **ByteDance Seed** (the SeedVR family,
@@ -13,7 +21,7 @@ and the workflow of this folder drives it over the API of the server.
 
 In this project the pipeline is **optional**.  The port plays the pack of the
 PNGs as it is (`game/graphics/png`, 18 198 pictures of the wave W42.18).  The
-upscale makes a **second tree** of the pack (`game/graphics/png_x2`) with the
+upscale makes a **second tree** of the pack (`game/graphics/png_x4`) with the
 pictures bigger, so that the port can be played in a window that is bigger.
 The pack of the tree that is in place is never touched, and no picture of the
 upscale is committed to this repository.
@@ -272,7 +280,7 @@ The modes of the alpha of the wrapper:
 ## The wrapper
 
     python3 AssetsImprovementPipelines/SeedVR2/upscale_gfx.py --path=game/graphics/png \
-        --upscale_factor=2 --output=game/graphics/png_x2
+        --upscale_factor=4 --output=game/graphics/png_x4
 
 The options:
 
@@ -385,9 +393,12 @@ lanczos x2 and the model x2.  The eye sees it too: the sword and the folds
 of the hood are rounded.  So the `sharp` model is not the way out for the
 sprites of the game.
 
-**The pack of the port has not been run through the upscale.**  The quality of
-the upscale of the monsters is under the verdict of the operator, and until
-the verdict is given the pack (18 198 pictures) is left alone.
+**The state of the production pass.**  The pipeline is production ready and
+the quality is acceptable.  The pass of the WSA is finished and the pass of
+the SHP is next; the production run is the factor 4.  Some classes of SHP
+(glyphs, UI elements) will be upscaled by hand with the nearest neighbour to
+prevent tearing.  The factor 2 of SeedVR2 is unstable and gives a bad blurry
+or unusable result.
 
 ## The limits and the open questions
 
@@ -404,5 +415,7 @@ the verdict is given the pack (18 198 pictures) is left alone.
   picture by the factor in every direction.
 * The quality of the upscale is the verdict of the operator: the picture of
   the 1994 art is the picture of the game, and a neural network makes it
-  another picture.  The gate of the work does not measure the quality of the
-  upscale, it measures the port.
+  another picture.  The verdict for the factor 4 is given: production ready,
+  quality acceptable (the WSA pass is finished, the SHP pass is next); the
+  factor 2 is unstable and unacceptable.  The gate of the work does not
+  measure the quality of the upscale, it measures the port.

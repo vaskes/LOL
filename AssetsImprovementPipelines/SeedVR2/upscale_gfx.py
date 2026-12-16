@@ -6,8 +6,11 @@ workflow of the upscale of SeedVR2, takes the picture back and writes it into
 the folder of the output:
 
     python3 AssetsImprovementPipelines/SeedVR2/upscale_gfx.py \\
-    --path=game/graphics/png --upscale_factor=2 \\
-    --output=game/graphics/png_x2
+    --path=game/graphics/png --upscale_factor=4 \\
+    --output=game/graphics/png_x4
+
+The factor 4 is the production pass of the port.  The factor 2 is unstable
+and gives a bad blurry or unusable result.
 
 The README of the folder (AssetsImprovementPipelines/SeedVR2/README.md) holds
 the whole list of what the pipeline needs: the server of ComfyUI, the

@@ -1,5 +1,9 @@
 # The pipeline of the ESRGAN of the pixel art
 
+> **STATUS: DEPRECATED — the results are unacceptable.**
+> This pipeline is kept for the record only; the production pipeline is
+> SeedVR2 (see `../SeedVR2/README.md` and `../README.md`).
+
 The direct pass of the models of the pixel art over the pack of the PNGs.
 It is the answer to the analysis of the operator (the note of the wave
 W42.33): the diffusion upscalers lean on the prior knowledge of the

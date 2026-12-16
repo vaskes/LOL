@@ -417,11 +417,16 @@ resolution.  The tool talks to the server of ComfyUI over its API and makes
 every picture of a folder bigger:
 
     python3 AssetsImprovementPipelines/SeedVR2/upscale_gfx.py --path=game/graphics/png \
-        --upscale_factor=2 --output=game/graphics/png_x2
+        --upscale_factor=4 --output=game/graphics/png_x4
+
+We upscale by the factor 4 in one pass, not by the factor 2.  The factor 2 of
+SeedVR2 is unstable and gives a bad blurry or unusable result; the factor 4 is
+the production pass of the port (see the status in
+`AssetsImprovementPipelines/README.md`).
 
 The rule of the size: the picture grows by the factor in every direction, so
-a picture that is upscaled twice with the factor 2 grows four times:
-320 -> 640 -> 1280.  The node of the upscaler does not take the width: the
+a picture upscaled with the factor 4 grows four times: 320 -> 1280.  The
+node of the upscaler does not take the width: the
 field `resolution` is the **short side** of the result (the node keeps the
 proportion of the picture) and the field `max_resolution` is the limit of
 every side (if a side is bigger than the limit, both sides are scaled down
