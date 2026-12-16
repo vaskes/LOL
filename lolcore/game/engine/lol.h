@@ -1624,6 +1624,9 @@ private:
 	uint32 _panelHash;
 	bool _panelHashValid;
 	bool _backpackOpen;
+	// The page of the magic atlas is on the screen (the wave W42.74): the
+	// panel of the field (the button of the backpack) is not drawn there.
+	bool _automapOpen;
 	PanelPicture _panelPicturesAuto[128];
 	PanelPicture _panelPictureSlot;
 	PanelPicture _panelPictureButton[2];
