@@ -63,6 +63,10 @@ struct X11Window::State {
 	/** The row of the frame that holds the row 0 of the field of the game. */
 	int gameOriginY = 0;
 
+	/** The column of the frame that holds the column 0 of the field of the
+	 *  game (the frame of the cinematic, the wave W42.75). */
+	int gameOriginX = 0;
+
 	/** The size of the window on the screen. */
 	int windowWidth = 0;
 	int windowHeight = 0;
@@ -461,6 +465,7 @@ void X11Window::present(const Surface &screen, const Palette &palette) {
 	// pixels of the frame.
 	st->cellScale = screen.cellScale > 0 ? screen.cellScale : 1;
 	st->gameOriginY = screen.gameOriginY;
+	st->gameOriginX = screen.gameOriginX;
 
 	// The scale of the frame is known now, so the cursor can be made at the
 	// size it has on the screen.
@@ -744,6 +749,7 @@ void X11Window::pump(LinuxHost &host) {
 			// The wide field (wave W42.55): the field of the game starts
 			// at the row gameOriginY of the frame.
 			evt.mouse.y -= st->gameOriginY;
+			evt.mouse.x -= st->gameOriginX;
 			host.warpMouse(evt.mouse.x, evt.mouse.y);
 			host.pushEvent(evt);
 		} break;
@@ -759,6 +765,7 @@ void X11Window::pump(LinuxHost &host) {
 			// The wide field (wave W42.55): the field of the game starts
 			// at the row gameOriginY of the frame.
 			evt.mouse.y -= st->gameOriginY;
+			evt.mouse.x -= st->gameOriginX;
 			host.warpMouse(evt.mouse.x, evt.mouse.y);
 			host.pushEvent(evt);
 		} break;
