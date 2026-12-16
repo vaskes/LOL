@@ -67,3 +67,14 @@ This project exists solely for:
 This is NOT a product, NOT a game, and NOT intended for entertainment use.
 The maintainer has frozen development and will not provide support, bug fixes,
 or gameplay assistance.
+
+## The ideas taken from others
+
+* **The live automap sidebar and the expandable inventory** — the idea was
+  taken from the fork **Blind77a/LandsOfLore-ThroneOfChaos-ScummVM**
+  (https://github.com/Blind77a/LandsOfLore-ThroneOfChaos-ScummVM), which adds
+  a live automap sidebar and an expandable inventory to the game.  Only the
+  idea was taken: no code of that fork was copied, the automap panel and the
+  backpack of this port were written from scratch.  The donor's version is
+  made carelessly: its live automap sidebar does not keep the aspect ratio of
+  the picture, whereas ours scales and centres the map respecting it.
