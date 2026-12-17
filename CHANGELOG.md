@@ -18,6 +18,20 @@ The commits that are after the release v0.1.2.
 
 ### 2026-12-17
 
+- **docs(board)** — C009 verified (merged 53ee72d; wine == Linux: A 43f0ff1d, B dce95158, palette ef115a0e); C010 and C011 assigned (Hermes, 2026-12-17) (Mavis, 2026-12-17) (`139cc002`)
+
+- **merge(card/C009)** — the Windows host, headless — host/windows (9 files, 2666 lines): the same CLI, the virtual clock and mixer timeline as host/linux, UTF-8→UTF-16 paths, binary outputs; lolcore.exe PE32+ static (KERNEL32/msvcrt only); under wine64 scenario A (menu) sha256 43f0ff1d and scenario B (map page) dce95158 EQUAL to the Linux build of the same sources, palette dumps equal, --interactive answers the C010 message rc=2 (Hermes, 2026-12-17) (Mavis, 2026-12-17) (`53ee72d5`)
+
+- **docs(board)** — the report of C009: the Windows host, the screenshots equal under wine (Hermes, 2026-12-17) (`72b53e2a`)
+
+- host/windows: undef the winsock s_host macro (inaddr.h BSD compat), declare readSettingsFile (Hermes, 2026-12-17) (`b7a65cde`)
+
+- host/windows: the host implementation, the save files and the entry point: the CLI mirror, --interactive answers C010 (Hermes, 2026-12-17) (`50ee809a`)
+
+- host/windows: the boundary of the Windows host: the header, the mixer timeline, the script, the progress (Hermes, 2026-12-17) (`22d64dd6`)
+
+- **docs(changelog)** — rebuild for C008 (Mavis, 2026-12-17) (`9ed93ea5`)
+
 - **docs(board)** — C008 verified (merged 05e6cd2, 105 objects pe-x86-64, Linux parity ac879725); C009 assigned; the story note and the card C008 corrected to 105 objects (the two CORE_SRCS) (Mavis, 2026-12-17) (`ac0ccad2`)
 
 - **merge(card/C008)** — the build takes PLATFORM=windows — the core cross-compiles on mingw-w64: 105 objects (79 cpp + 26 lua) pe-x86-64, 0 errors, 0 source fixes, second run up to date; Linux all rc=0 and the 600-frame menu sha256 ac879725 equal to build-x4; the report finding: the card's 103 was the probe undercount (the two CORE_SRCS) (Hermes, 2026-12-17) (Mavis, 2026-12-17) (`05e6cd22`)
