@@ -573,6 +573,18 @@ void LoLEngine::gui_drawMoneyBox(int pageNum) {
 	static const uint16 moneyX16[] = { 0x127, 0x133, 0x12A, 0x130, 0x12D};
 	static const uint16 moneyY16[] = { 0x74, 0x74, 0x75, 0x75, 0x76};
 
+	// The scratch page 6 holds the picture of the inventory
+	// (gui_displayCharInventory copies the character page into it), so
+	// at the factor of 4 the box is drawn on page 0 of the screen
+	// itself: the copy 6 -> 0 carried the art of the character over the
+	// panel art of the playfield and the red stone of INVENT was seen
+	// in the money box (the report of the operator of 17.12: the
+	// crooked piece of the interface when the sum of money updates).
+	// At the scale of 1 the scratch page and its copy stay as they
+	// were.
+	if (pageNum == 6 && _screen->contentScale() > 1)
+		pageNum = 0;
+
 	int backupPage = _screen->_curPage;
 	_screen->_curPage = pageNum;
 
