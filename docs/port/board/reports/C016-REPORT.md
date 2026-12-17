@@ -254,8 +254,9 @@ image holds the erased-text state. Per the criterion of the card the fix
 is NOT delivered as done; the branch `card/C016` holds the fix and the
 numbers for the decision of the architect (the re-basing of the gate or
 the rejection). The push: the branch was pushed to gitea
-(`http://192.168.10.6:3000/vaskes/LOL.git`); the push to GitHub from the
-sandbox — see the note of the run in the handover line below.
+(`http://192.168.10.6:3000/vaskes/LOL.git`, `ec22ffbb..cbcc21fa`); the
+push to GitHub from the sandbox was refused (no credentials there —
+`could not read Username for 'https://github.com'`), so gitea only.
 
 ## Open questions and next steps
 
