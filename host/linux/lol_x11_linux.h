@@ -53,8 +53,13 @@ public:
 	/** The scale of the frame of the game in the window: 1 = as is. */
 	int scale() const;
 
-	/** Show a frame: the pixels of the game, resolved through the palette. */
-	void present(const Surface &screen, const Palette &palette);
+	/** Show a frame: the pixels of the game, resolved through the palette.
+	 *
+	 *  Only the rows that changed since the last present are sent; the
+	 *  frame that did not change sends nothing at all. The force flag
+	 *  (the Expose, the resize) sends the whole window whatever changed.
+	 */
+	void present(const Surface &screen, const Palette &palette, bool force = false);
 
 	/**
 	 * The cursor of the game: an image in the palette of the game, with
@@ -66,6 +71,18 @@ public:
 private:
 	/** Make the cursor of the game at the scale of the frame. */
 	void applyCursor();
+
+	/**
+	 * The buffer of the pixels of the window (the card C021).
+	 *
+	 * It is the shared memory of MIT-SHM when the server allows the
+	 * extension and the library is there, and the vector of the state
+	 * otherwise. The image of the X server is made for it. False when
+	 * neither can be made.
+	 */
+	bool allocFrame(int width, int height);
+	/** Let the buffer of the pixels of the window go. */
+	void freeFrame();
 
 public:
 	/** Read the events of the window and hand them to the host. */
