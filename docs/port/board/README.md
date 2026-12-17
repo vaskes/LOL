@@ -86,6 +86,19 @@ leaves the kit binary complete if it rebuilds it.
     Then read ONLY the files the card names; do the card; commit; push the branch;
     write the report and update docs/port/board/BOARD.md. Budget: <N> minutes.
 
+## The launch (how the architect starts a worker; the session MUST be visible in the UI)
+
+The worker session is created through the Hermes gateway of the profile
+`lands-of-lore-port`, so it is listed in the Hermes webapp together with the
+operator's chats (a `local-` session, cwd /workspace, the model qwen4-35b-a3b, the
+title `Worker <ID> — <the card>`): gateway RPC `session.create` (cwd, title, model,
+provider, source=tui, follow_profile_config=False, yolo=True, accept_hooks=True,
+run_budget, max_turns) -> `session.resume` -> `prompt.submit` (session_id, text, submission_id).
+
+A `hermes chat --query-file` run creates `source=oneshot`: such a session is NOT
+listed in the UI (INTERNAL_LISTING_SOURCES) and dies with the next restart — never
+use it for a worker.
+
 ## Non-negotiables
 
 - No game assets under copyright in the repository: no screenshots of the game, no
