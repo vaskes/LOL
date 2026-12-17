@@ -18,6 +18,16 @@ The commits that are after the release v0.1.2.
 
 ### 2026-12-17
 
+- **docs(board)** — W42.81 — the README of the two platforms, the GitHub metadata and the CI; the first CI run 50075074887 green (Hermes, 2026-12-17) (Mavis, 2026-12-17) (`682b6941`)
+
+- **docs(readme)** — the two platforms — Linux and Windows x64 paths, the run and the CI section (Hermes, 2026-12-17) (Mavis, 2026-12-17) (`9ce0443b`)
+  Title, THE GOAL, THE TWO PLATFORMS table, the two front ends, step 0 (Linux pipeline + Windows x64 toolchain), step 2 (The build on Linux / The build for Windows x64 with tools/build_windows.sh, dist-win, --with-data), step 7 (The run: Linux, Windows x64, wine64), THE CONTINUOUS CHECKS (GitHub Actions) with what CI does not check.
+
+- **ci(github)** — the workflow of the two platforms — Linux all + the data-free gates, Windows cross build + the wine smoke (Hermes, 2026-12-17) (Mavis, 2026-12-17) (`8a09d48e`)
+  Two jobs on ubuntu-latest: linux (make all with the independence gate, json-reader-check, progress-check, surface-rgba-check PNG=, the no-argument smoke) and windows (tools/build_windows.sh, PE32+ pei-x86-64, DLL whitelist GDI32/KERNEL32/msvcrt/USER32/WINMM, dist-win 3 files, the wine smoke of the no-argument run). /dist-win/ ignored.
+
+- **docs(changelog)** — rebuild for R008 and the W42.80 wave (Mavis, 2026-12-17) (`4e0f6d11`)
+
 - **docs(board)** — R008 done passed true; the W42.80 wave shipped; R2 fixed (README host/windows row: winmm waveOut; 30-STATE exe size cross-ref 41599695 at C012 vs 41849857 merged) (Hermes, 2026-12-17) (Mavis, 2026-12-17) (`32800a7e`)
 
 - **merge(card/R008)** — the review of the Windows story — passed true: every acceptance number of C008-C012 reproduced on the kit from the merged tree (A 43f0ff1d win==lin==build-x4, B dce95158, palette ef115a0e, dumps e569ed67 three-way + 3935cdba 600 s-cap, interactive ×2 rc=0, script rc=0 + dist-win 3 files, toolchain check rc=1, exe 41849857 PE32+ with DLL GDI32/KERNEL32/msvcrt/USER32/WINMM, 112 objects); findings: R1 shared wine prefix for interactive runs, R2 two stale docs lines, R3 the window-show count is timing (Hermes, 2026-12-17) (Mavis, 2026-12-17) (`d2c7e583`)
