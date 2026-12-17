@@ -28,12 +28,13 @@ renderer (pack, plot, WSA), **D** GUI / host, **E** data / pipelines, **F** acce
 | C020 | The Windows oracle paints nothing: the frame limit is spent before the intro loop (the follow-up of C014) | work (worktree /workspace/wt-C020) | D/F | in work (2026-12-17) | [cards/C020-THE-WINDOWS-ORACLE-PAINTS-NOTHING.md](cards/C020-THE-WINDOWS-ORACLE-PAINTS-NOTHING.md) | card/C020 | | W42.82 |
 | C015 | HIST27.CPS: the sepia is broken again | work | C/E | delivered (merged 485a4e2: the x4 adoption took a picture of the factor 4 older than its picture of the factor 1 for up to date — predates_source in x4_pipeline.py, write_if_changed in build_pack_colours.py; the x4 HIST27 frame remade 96eb0e28, 0 cyan px; check_pack_manifest 18197/0, check_pack_palettes 6343/0 with --backgrounds, the bake idempotent 0 written; the history scene run on the kit not made) | [cards/C015-THE-SEPIA-OF-HIST27-AGAIN.md](cards/C015-THE-SEPIA-OF-HIST27-AGAIN.md) | card/C015 | [reports/C015-REPORT.md](reports/C015-REPORT.md) | W42.82 |
 | C016 | The subtitles of the prologue: not shown, the letters clipped | work (worktree /workspace/wt-C016) | D/C | assigned (2026-12-17) | [cards/C016-THE-SUBTITLES-OF-THE-PROLOGUE.md](cards/C016-THE-SUBTITLES-OF-THE-PROLOGUE.md) | card/C016 | | W42.82 |
-| C017 | PARCH.CPS: the arrows are a couple of pixels too high | work (worktree /workspace/wt-C017) | C | assigned (2026-12-17) | [cards/C017-THE-PARCH-ARROWS-A-COUPLE-OF-PIXELS-DOWN.md](cards/C017-THE-PARCH-ARROWS-A-COUPLE-OF-PIXELS-DOWN.md) | card/C017 | | W42.82 |
+| C017 | PARCH.CPS: the arrows are a couple of pixels too high | work | C | shipped (merged f5b1349: the report and the note of the neural background; the two AUTOBUT overlays of the map page lowered by the measured delta — the left (232,177)->(232,178), the right (254,176)->(254,178); the x4 PARCH rebuilt from the neural before, 5088 px inside the new boxes, 0 outside, the second run 0 px, the map page equals the composite 13120/13120 px, the manifest gate 0 changed) | [cards/C017-THE-PARCH-ARROWS-A-COUPLE-OF-PIXELS-DOWN.md](cards/C017-THE-PARCH-ARROWS-A-COUPLE-OF-PIXELS-DOWN.md) | card/C017 | [reports/C017-REPORT.md](reports/C017-REPORT.md) | W42.82 |
 | C018 | The dynamic portal is on the atlas page and not on the minimap | work (worktree /workspace/wt-C018) | A/C | assigned (2026-12-17) | [cards/C018-THE-PORTAL-ON-THE-MINIMAP.md](cards/C018-THE-PORTAL-ON-THE-MINIMAP.md) | card/C018 | | W42.82 |
 | C019 | The lag in the game field: the regression of 17.12 (Linux build-x4 on the kit; the field, the map, the inventory) | work | A/D | handover (merged 6bf2578: the headless A/B main vs ee9cea6 shows no code regression — median 184.62 vs 180.43 s user+sys, factor 1.02; the cause is in the host: X11Window::present sends the whole 1280x800 window (4.096 MB) with XPutImage every frame and the main thread blocks in writev on Xwayland, composeTrueColour 15.1 %; the fix is card C021) | [cards/C019-THE-LAG-IN-THE-FIELD.md](cards/C019-THE-LAG-IN-THE-FIELD.md) | card/C019 | [reports/C019-REPORT.md](reports/C019-REPORT.md) | W42.82 |
 | C021 | The Linux window freezes: the picked-up item and the main thread in the X11 socket (the follow-up of C019) | work (worktree /workspace/wt-C021) | D/F | in work (2026-12-17; the worker committed a1d737d4 the LOL_X11_STATS measure of the window, the A/B runs on the kit) | [cards/C021-THE-LINUX-WINDOW-FREEZES.md](cards/C021-THE-LINUX-WINDOW-FREEZES.md) | card/C021 | | W42.82 |
-| C022 | The mixer log spam: the cumulative lostFrames counter printed every 64 steps forever | work (worktree /workspace/wt-C022) | D | in work (2026-12-17; the worker committed 31d2dccb the fix — one line per change, delta+total, steps — and ba6a77cd the report; not merged) | [cards/C022-THE-MIXER-LOG-SPAM.md](cards/C022-THE-MIXER-LOG-SPAM.md) | card/C022 | | W42.82 |
+| C022 | The mixer log spam: the cumulative lostFrames counter printed every 64 steps forever | work | D | shipped (merged 66b3f07: the cumulative lostFrames printed every 64 steps forever is now one line per change with delta+total, the unit = the step of the mixer; the sim of the rule 312 old lines (309 consecutive repeats) -> 6 lines, 0 repeats; the --dump-audio gate e569ed67 10 584 044 B rc=0) | [cards/C022-THE-MIXER-LOG-SPAM.md](cards/C022-THE-MIXER-LOG-SPAM.md) | card/C022 | [reports/C022-REPORT.md](reports/C022-REPORT.md) | W42.82 |
 | C023 | The log firehose: the whole journal printed on every flag set and the debug lines of the scripts | work (the architect's fix, merged directly) | D/A | shipped (merged d6edd32: onGameLog printed the journal of ProgressTracker whole on every olol_setGameFlag — O(n^2), 20.3 MB of stderr on the hot save in 22 000 iterations, 833 prints; debugC/debug printed every script opcode to stdout with fflush — 7.2 MB in the scenario of C019; now onGameLog traces the last line only with --trace-input and never builds the journal, debugC/debug print only under LOL_DEBUG; A/B: stderr 20 318 280 -> 443 942 B, stdout 569 062 -> 5 340 B, olol 9 892 -> 0, journal of --dump-progress byte-identical 7d6ee9c6 (834 lines), frame 0fa9bca3, CPU median 56.12 -> 54.44 s, LOL_DEBUG=1 reproduces the base stdout, progress-check rc=0 identical) | [cards/C023-THE-LOG-FIREHOSE.md](cards/C023-THE-LOG-FIREHOSE.md) | main | | W42.83 |
+| C024 | The money box shows the red stone of the inventory at the factor of 4 (the operator 17.12: the crooked UI piece when the sum of money updates) | work (the architect's fix, merged directly) | D/C | shipped (merged 4bf8cf65: gui_drawMoneyBox drew the box on the scratch page 6 which holds the inventory (gui_displayCharInventory copy 2->6, art label 2 of INVENT at 112..319 x 0..119, the box 292..316 x 97..118 inside); at the factor of 4 fillRect/drawClippedLine keep the art (keepsGuiArt) and only the digits clear it, then copyRegion 6->0 copies the art of INVENT to page 0 and composeTrueColour shows the red stone; reproduced with the scratch hooks LOL_TEST_MONEY/LOL_TEST_INV on lol.124: the diff vs the normal frame is exactly the box (1168,388)-(1268,476) = 25x22 cells at x4; the fix: at contentScale>1 the box draws on page 0 directly, the panel art stays, the scale of 1 unchanged; acceptance: the fixed frame differs from the normal load lol.130 (5192) by 25 px in a 4x21 strip, the 3000-frame gates scale 1 ffc1cfd8 / scale 4 89aa3d42 identical to the base build) | [cards/C024-THE-MONEY-BOX-ART-OF-THE-INVENTORY.md](cards/C024-THE-MONEY-BOX-ART-OF-THE-INVENTORY.md) | main | | W42.84 |
 
 Lane rule: one work card owns `/workspace/lol`; a parallel work card runs in its own
 git worktree (the card names it); read cards may run in parallel. The BOARD.md rows are
@@ -138,3 +139,31 @@ preferred seat) and Qwen4@workstation (192.168.10.4:8083, the slow one).
   the hang watcher keeps running without a trigger; the workers C016, C017,
   C018, C020, C021 are in work, C022 has the fix and the report committed in
   its worktree (31d2dccb, ba6a77cd)
+
+- W42.84 — the money box of the factor 4 (C024, the architect's fix, merged
+  4bf8cf65): the operator's report of 17.12 — «При обновлении суммы денег
+  вылез88 кусок кривого UI после загрузки игры пропало» (the red stone of
+  INVENT and «5192» in the money box). The cause: gui_displayCharInventory
+  (gui_lol.cpp:194-215) stores the inventory art on the scratch page 6 (label
+  2, 112..319 x 0..119, the box 292..316 x 97..118 inside it); giveCredits /
+  takeCredits (items_lol.cpp:145, :190) call gui_drawMoneyBox(6): at the
+  factor of 4 fillRect and drawClippedLine keep the art label 2
+  (keepsGuiArt), the digits clear it (fprintString); the final copyRegion
+  6->0 (copyTrueColour) carried the art of the character to page 0 over the
+  panel art of the playfield and composeTrueColour drew it. Reproduced on
+  the kit with the scratch hooks LOL_TEST_MONEY=1000 / LOL_TEST_INV=1 in
+  LoLEngine::update (not in the repo): lol.124, --no-wide, screenshot 21200,
+  the diff from the normal frame was exactly the box (1168,388)-(1268,476);
+  without the inventory hook the box lost the panel art and showed the white
+  coin columns. The fix: in gui_drawMoneyBox at contentScale > 1 the box is
+  drawn on page 0 of the screen (pageNum = 0), the panel art stays, the
+  scratch page with the inventory is not touched; the scale of 1 is byte for
+  byte unchanged. Acceptance (kit, 19:57 UTC): the fixed frame with the
+  inventory hook differs from the normal load of lol.130 (5192) by 25 px in
+  a 4x21 strip, the gates of 3000 frames scale 1 ffc1cfd8 and scale 4
+  89aa3d42 identical to the base C023 build; the kit tree and build-x4
+  untouched. Also merged: C017 (f5b1349, the PARCH arrows lowered, the x4
+  PARCH rebuilt 5088 px inside the new boxes, 0 outside) and C022 (66b3f07,
+  the mixer loss line one line per change, the sim 312 -> 6 lines, 0
+  repeats, --dump-audio e569ed67 10 584 044 B). The workers C016, C018,
+  C020, C021 are still in work.
