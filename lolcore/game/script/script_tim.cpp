@@ -914,6 +914,19 @@ int TIMInterpreter::cmd_initWSA(const uint16 *param) {
 		}
 	}
 
+	// The flag of the camp of the prologue (SITEFLAG.WSA): the animation of
+	// it is left out (the ruling of the operator of the 17th of December:
+	// "во время prologue выключить анимацию SITEFLAG.WSA, проще ей
+	// пожертвовать").  The slot of the flag of the animator is reset, so
+	// that the frames of the function draw nothing.
+	if (!strcasecmp(filename, "SITEFLAG") || !strcasecmp(filename, "SITEFLAG.WSA")) {
+		if (getenv("LOL_TRACE_SCENES"))
+			fprintf(stderr, "SITEFLAG: the animation of the flag of the camp is left out\n");
+		_animator->reset(index, true);
+		slot.anim = 0;
+		return 1;
+	}
+
 	slot.anim = initAnimStruct(index, filename, slot.x, slot.y, 10, slot.offscreen, slot.wsaFlags);
 
 	// The background of the scene: the cinematics of the game load the bitmap

@@ -644,12 +644,44 @@ public:
 
 	/**
 	 * The row of the frame that holds the row 0 of the field of the game:
-	 * the stone band above the field is 17 cells tall.
+	 * the stone band above the field is 17 cells tall (the frame of the
+	 * cinematic has the black padding of the same 17 cells).
 	 */
 	int frameTop() const { return _wideField ? kPadY : 0; }
 
+	/**
+	 * The column of the frame that holds the column 0 of the field of the
+	 * game (the wave W42.75).
+	 *
+	 * The frame of the field puts the field of the game at the left edge and
+	 * the panel of the atlas of 96 cells on the right of it.  The frame of
+	 * the cinematic (the intro, the prologue, the main menu and the history)
+	 * centres the field of the game in the frame of 416 cells: the black
+	 * padding of 48 cells on both sides and of 17 cells above and below.
+	 */
+	int frameLeft() const {
+		return _wideField ? (_frameCinematic ? (kFrameWidth - SCREEN_W) / 2 : 0) : 0;
+	}
+
 	/** True when the field is the wide field (the frame of 416x234 cells). */
 	bool wideField() const { return _wideField; }
+
+	/** True when the frame is the frame of the cinematic (the wave W42.75). */
+	bool frameCinematic() const { return _frameCinematic; }
+
+	/**
+	 * The frame of the cinematic: the field of the game in the middle of the
+	 * frame, the black padding around it (the wave W42.75).
+	 *
+	 * The intro, the prologue, the main menu and the history are shown in
+	 * this frame; the field of the game (the panel of the atlas on the right)
+	 * starts with a new game or a loaded save.  Without the wide field the
+	 * frame is the field of 1994 and the switch does nothing.
+	 *
+	 * @param on  true: the frame of the cinematic, false: the frame of the
+	 *            field with the panel on the right
+	 */
+	void setFrameCinematic(bool on);
 
 	/** The height of the field of the game in the cells of the game. */
 	int gameHeight() const { return _screenHeight; }
@@ -1933,6 +1965,12 @@ protected:
 	// of 1 and at the scale of 4, and the frame of the 8 bit path holds the
 	// indices of it in the palette of the screen.
 	bool _wideField;
+	// The frame of the cinematic (the wave W42.75): the field of the game in
+	// the middle of the frame of 416x234 cells, the black padding around it
+	// (the columns 0..47 and 368..415, the rows 0..16 and 217..233).  The
+	// frame of the field (false) puts the field of the game at the left edge
+	// and the panel of the atlas on the right of it.
+	bool _frameCinematic;
 	lol::Pack _wideFrame;
 	lol::PngImage _frameImage;
 	std::vector<uint8> _frameIndex;

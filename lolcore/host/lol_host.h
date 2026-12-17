@@ -581,6 +581,14 @@ struct Surface {
 	 * coordinates of the field of the game.
 	 */
 	int gameOriginY = 0;
+	/**
+	 * The column of the frame that holds the column 0 of the field of the
+	 * game: the frame of the cinematic (the intro, the prologue, the main
+	 * menu and the history) centres the field of the game in the frame of
+	 * 416 cells (the wave W42.75).  The host needs it to give the mouse of
+	 * the player the coordinates of the field of the game.
+	 */
+	int gameOriginX = 0;
 	PixelFormat format = PixelFormat::createFormatCLUT8();
 	std::vector<uint8_t> pixels; // width*height*bytesPerPixel
 

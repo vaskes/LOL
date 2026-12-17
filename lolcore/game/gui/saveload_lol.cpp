@@ -353,6 +353,9 @@ lol::Error LoLEngine::loadGameState(int slot) {
 	_credits = 0;
 	giveCredits(t, 0);
 	setHandItem(_itemInHand);
+	// The frame of the field (wave W42.75): the loaded save is played in
+	// the field of the game with the panel of the atlas on the right.
+	_screen->setFrameCinematic(false);
 	loadLevel(_currentLevel);
 	gui_drawPlayField();
 	restartPlayTimerAt(header.totalPlaySecs);

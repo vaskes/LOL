@@ -692,6 +692,14 @@ lol::Error LoLEngine::init() {
 			fprintf(stderr, "WIDE: the field is the field of 1994 (%s)\n", frameError.c_str());
 	}
 
+	// The frame of the cinematic (wave W42.75): the intro, the prologue, the
+	// main menu and the history are drawn with the black padding around the
+	// field of the game (the field of 320x200 cells in the middle of the
+	// frame of 416x234 cells).  The frame of the field (the stone band and
+	// the panel of the atlas on the right) starts with a new game
+	// (startupNew) or a loaded save (loadGameState).
+	_screen->setFrameCinematic(true);
+
 	// The data of the port for the graphics: the tables of the shapes and
 	// the tables of the frames of the animations.  With them the port
 	// serves a member of the game out of the pack of the PNGs, and the file
@@ -1542,6 +1550,11 @@ void LoLEngine::startup() {
 }
 
 void LoLEngine::startupNew() {
+	// The frame of the field (wave W42.75): the new game starts in the field
+	// of the game with the stone band above and below it and the panel of
+	// the atlas on the right of it.
+	_screen->setFrameCinematic(false);
+
 	_selectedSpell = 0;
 	_compassStep = 0;
 	_compassDirection = _compassDirectionIndex = -1;
@@ -5819,6 +5832,14 @@ void LoLEngine::panelLegendData(std::vector<uint16> &legend) {
 void LoLEngine::updatePanelOverlay() {
 	if (!_screen->wideField())
 		return;
+	// The frame of the cinematic (wave W42.75) has no panel of the atlas
+	// and no panel of the backpack: the overlay of the frame is empty.
+	if (_screen->frameCinematic()) {
+		_panelHashValid = false;
+		if (_screen->frameOverlayReady())
+			_screen->clearFrameOverlay();
+		return;
+	}
 
 	// The state the picture of the panel depends on: the Magic Atlas, the
 	// level, the block and the direction of the party and the blocks the
@@ -6288,6 +6309,10 @@ void LoLEngine::updatePanelOverlay() {
 // backpack stays on the screen there with its buttons, the list 2).
 bool LoLEngine::backpackPanelVisible() const {
 	if (!_screen->wideField())
+		return false;
+	// The frame of the cinematic (wave W42.75) puts no panel of the
+	// backpack over the field of the game.
+	if (_screen->frameCinematic())
 		return false;
 	if (_automapOpen)
 		return false;

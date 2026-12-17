@@ -118,6 +118,10 @@ Screen::Screen(KyraEngine_v1 *vm, lol::Host *system, const ScreenDim *dimTable, 
 	// The wide field (wave W42.55): the run turns it on in setResolution()
 	// with the setting "wide" of the port.
 	_wideField = false;
+	// The frame of the cinematic (wave W42.75): the field of the game in the
+	// middle of the frame, the black padding around it.  The run turns the
+	// frame of the field on with a new game or a loaded save.
+	_frameCinematic = false;
 	_frameIndexReady = false;
 	_frameDirty = true;
 	// The overlay of the frame (waves W42.56, W42.57): the layer of the
@@ -488,6 +492,7 @@ lol::Error Screen::setResolution() {
 
 	_host->screen().cellScale = _contentScale;
 	_host->screen().gameOriginY = frameTop();
+	_host->screen().gameOriginX = frameLeft();
 
 	if (_vm->gameFlags().useHiColorMode) {
 		_host->initGraphics(fieldWidth(), frameHeight(), nullptr);
@@ -501,6 +506,7 @@ lol::Error Screen::setResolution() {
 	}
 	_host->screen().cellScale = _contentScale;
 	_host->screen().gameOriginY = frameTop();
+	_host->screen().gameOriginX = frameLeft();
 
 	return lol::kNoError;
 }
@@ -552,6 +558,7 @@ bool Screen::loadPack(const std::string &manifestPath, std::string *error) {
 	_host->initGraphics(fieldWidth() * _contentScale, frameHeight() * _contentScale, &format);
 	_host->screen().cellScale = _contentScale;
 	_host->screen().gameOriginY = frameTop();
+	_host->screen().gameOriginX = frameLeft();
 	_outputPixelFormat = _host->screenFormat();
 	if (_outputPixelFormat.bytesPerPixel != 4) {
 		if (error)
@@ -670,6 +677,7 @@ void Screen::setWideField(bool on) {
 		_host->initGraphics(fieldWidth() * _contentScale, frameHeight() * _contentScale, &format);
 		_host->screen().cellScale = _contentScale;
 		_host->screen().gameOriginY = frameTop();
+	_host->screen().gameOriginX = frameLeft();
 		_outputPixelFormat = _host->screenFormat();
 	} else {
 		byte palette[3 * 256];
@@ -677,8 +685,35 @@ void Screen::setWideField(bool on) {
 		_host->initGraphics(fieldWidth(), frameHeight());
 		_host->screen().cellScale = _contentScale;
 		_host->screen().gameOriginY = frameTop();
+	_host->screen().gameOriginX = frameLeft();
 		publishPalette(palette, 0, 256);
 	}
+	_forceFullUpdate = true;
+}
+
+// The frame of the cinematic (wave W42.75): the field of the game in the
+// middle of the frame of 416x234 cells, the black padding of 48 cells on the
+// left and on the right and of 17 cells above and below it.  The frame of the
+// field puts the field of the game at the left edge and the panel of the
+// atlas on the right of it; the frame of the cinematic is the frame of the
+// intro, the prologue, the main menu and the history.  The surface of the
+// host is the same in the two frames: only the place of the field and the
+// picture around it change.
+void Screen::setFrameCinematic(bool on) {
+	if (_frameCinematic == on)
+		return;
+
+	_frameCinematic = on;
+	// The field of the game starts at the column frameLeft() of the frame:
+	// the mouse of the host takes the same column off its coordinates.
+	_host->screen().gameOriginX = frameLeft();
+	// The indices of the frame and the layer of the panel are made again:
+	// the frame of the cinematic has no panel and no stone.
+	_frameDirty = true;
+	_frameIndexReady = false;
+	_frameOverlayFieldRuns.clear();
+	if (_frameCinematic)
+		clearFrameOverlay();
 	_forceFullUpdate = true;
 }
 
@@ -1311,14 +1346,17 @@ bool Screen::drawPackFrame(const std::string &member, uint32 frame,
 	const int picWidth = (int)entry->widthAt(_contentScale);
 	const int imgScale = (cellWidth > 0 && picWidth == cellWidth * scale) ? scale : 1;
 
+	const int fx = frameLeft();
+	const int fy = frameTop();
 	for (int row = 0; row < (int)image.height / imgScale; row++) {
-		const int py = y + row + frameTop();
+		const int py = y + row + fy;
 		if (py < 0 || py >= _screenHeight)
 			continue;
 		for (int col = 0; col < (int)image.width / imgScale; col++) {
-			const int px = x + col;
-			if (px < 0 || px >= SCREEN_W)
+			const int gx = x + col;
+			if (gx < 0 || gx >= SCREEN_W)
 				continue;
+			const int px = fx + gx;
 			for (int sy = 0; sy < scale; sy++) {
 				for (int sx = 0; sx < scale; sx++) {
 					const int ix = col * imgScale + (imgScale == scale ? sx : 0);
@@ -3048,7 +3086,9 @@ void Screen::presentTrueColour() {
 	if ((int)_tcSurface.size() != frameWidth * frameRows * 4)
 		_tcSurface.resize((size_t)frameWidth * frameRows * 4);
 	composeFrame(_tcSurface.data(), frameWidth * 4);
-	composeTrueColour(_tcSurface.data() + (size_t)frameTop() * _contentScale * frameWidth * 4,
+	composeTrueColour(_tcSurface.data() +
+	                  ((size_t)(frameTop() * _contentScale) * frameWidth +
+	                   (size_t)frameLeft() * _contentScale) * 4,
 	                  frameWidth * 4);
 
 	// The overlay of the frame (waves W42.56, W42.57): the panel of the atlas
@@ -3281,7 +3321,7 @@ void Screen::artFadeAcceptance(uint32 seq, int step, int num, int mixNum, int mi
 						// is not a pixel of the art.
 						continue;
 					const uint8 *out = surface + ((size_t)((y + frameTop()) * scale + sy)) * pitch +
-					                   ((size_t)(x * scale + sx)) * 4;
+					                   ((size_t)((x + frameLeft()) * scale + sx)) * 4;
 					const int value = (out[0] + out[1] + out[2]) / 3;
 					sum += value;
 					if (value > maxValue)
@@ -3557,7 +3597,28 @@ void Screen::composeTrueColour(uint8 *dst, int pitch) {
 // picture.  The cells of the field of the game hold the picture of the game:
 // the frame is drawn around them.
 void Screen::composeFrame(uint8 *dst, int pitch) {
-	if (!_wideField || _frameImage.pixels.empty())
+	if (!_wideField)
+		return;
+	if (_frameCinematic) {
+		// The frame of the cinematic (wave W42.75): the black padding
+		// around the field of the game.  There is no stone of the frame
+		// and no panel of the atlas: the field of the game (the 320x200
+		// cells at frameLeft() and the row kPadY) is composed over the
+		// black by composeTrueColour() / the page of the game.
+		const int fw = kFrameWidth * _contentScale;
+		const int fh = (_screenHeight + 2 * kPadY) * _contentScale;
+		for (int y = 0; y < fh; y++) {
+			uint8 *out = dst + (size_t)y * pitch;
+			for (int x = 0; x < fw; x++, out += 4) {
+				out[0] = 0;
+				out[1] = 0;
+				out[2] = 0;
+				out[3] = 255;
+			}
+		}
+		return;
+	}
+	if (_frameImage.pixels.empty())
 		return;
 
 	const int scale = _contentScale;
@@ -3631,7 +3692,7 @@ void Screen::composeFrame(uint8 *dst, int pitch) {
 // under it; the lamp and the fade are applied to the pixels of the layer
 // numerically, the way they are applied to the art of the pack.
 void Screen::composeOverlay(uint8 *dst, int pitch) {
-	if (!_wideField || _frameImage.pixels.empty())
+	if (!_wideField || _frameCinematic || _frameImage.pixels.empty())
 		return;
 	if (!_frameOverlayReady || _frameOverlayWidth != kFrameWidth * _contentScale ||
 	    _frameOverlayHeight != _screenHeight * _contentScale)
@@ -3669,8 +3730,32 @@ void Screen::composeOverlay(uint8 *dst, int pitch) {
 void Screen::updateFrameIndices() {
 	_frameDirty = false;
 	_frameIndexReady = false;
+	_frameOverlayFieldRuns.clear();
 
-	if (!_wideField || _frameImage.pixels.empty())
+	if (!_wideField)
+		return;
+	if (_frameCinematic) {
+		// The frame of the cinematic (wave W42.75): the black padding
+		// around the field of the game.  The entry of the black of the
+		// palette of the screen is the padding; the field of the game is
+		// copied over it by updateDirtyRects().
+		uint8 pal[3 * 256];
+		if (_screenPaletteKnown)
+			memcpy(pal, _screenPalette8, sizeof(pal));
+		else
+			_host->grabPalette(pal, 0, 256);
+		uint8 black = 0;
+		for (int i = 0; i < 256; i++) {
+			if (pal[i * 3 + 0] == 0 && pal[i * 3 + 1] == 0 && pal[i * 3 + 2] == 0) {
+				black = (uint8)i;
+				break;
+			}
+		}
+		_frameIndex.assign((size_t)kFrameWidth * (_screenHeight + 2 * kPadY), black);
+		_frameIndexReady = true;
+		return;
+	}
+	if (_frameImage.pixels.empty())
 		return;
 	if (_frameImage.width != kFrameWidth || _frameImage.height != _screenHeight + 2 * kPadY)
 		return;
@@ -3812,11 +3897,21 @@ void Screen::blitFrameIndices() {
 
 	const int pitch = kFrameWidth;
 	const int rows = _screenHeight;
+	// The frame of the cinematic (wave W42.75) puts the black padding on
+	// the left of the field of the game too: the columns 0..frameLeft()-1
+	// and the columns frameLeft()+SCREEN_W..kFrameWidth-1.
+	const int left = frameLeft();
+	const int rightX = left + SCREEN_W;
+	const int rightW = kFrameWidth - rightX;
 	_host->copyRectToScreen(_frameIndex.data(), pitch, 0, 0, kFrameWidth, kPadY);
 	_host->copyRectToScreen(_frameIndex.data() + (size_t)(kPadY + rows) * pitch, pitch,
 	                        0, kPadY + rows, kFrameWidth, kPadY);
-	_host->copyRectToScreen(_frameIndex.data() + (size_t)kPadY * pitch + SCREEN_W, pitch,
-	                        SCREEN_W, kPadY, kPanelWidth, rows);
+	if (left > 0)
+		_host->copyRectToScreen(_frameIndex.data() + (size_t)kPadY * pitch, pitch,
+		                        0, kPadY, left, rows);
+	if (rightW > 0)
+		_host->copyRectToScreen(_frameIndex.data() + (size_t)kPadY * pitch + rightX, pitch,
+		                        rightX, kPadY, rightW, rows);
 }
 
 // The overlay of the frame over the field of the game in the 8 bit path
@@ -3826,7 +3921,7 @@ void Screen::blitFrameIndices() {
 // game, so that the field the engine draws does not cover it.  The cells of
 // the panel (the columns 320..415) are copied by blitFrameIndices().
 void Screen::blitFrameOverlayField() {
-	if (!_wideField || !_frameOverlayReady || !_frameIndexReady)
+	if (!_wideField || _frameCinematic || !_frameOverlayReady || !_frameIndexReady)
 		return;
 	for (size_t i = 0; i < _frameOverlayFieldRuns.size(); i++) {
 		const FrameOverlayRun &r = _frameOverlayFieldRuns[i];
@@ -3911,7 +4006,7 @@ void Screen::dumpTrueColourRegion(const uint8 *composed) {
 			// The colour of the cell: the first pixel of the block of the
 			// cell in the frame of the host.
 			const size_t at = ((size_t)(y + frameTop()) * _contentScale) * (fieldWidth() * _contentScale) +
-			                  (size_t)x * _contentScale;
+			                  (size_t)(x + frameLeft()) * _contentScale;
 			row.push_back(m);
 			row.push_back(i);
 			row.push_back(p);
@@ -3936,7 +4031,7 @@ void Screen::dumpTrueColourRegion(const uint8 *composed) {
 			const uint8 p = getPagePtr(0)[index];
 			const int writer = _tcWriter[0].empty() ? -1 : _tcWriter[0][index];
 			const size_t at = ((size_t)(y + frameTop()) * _contentScale) * (fieldWidth() * _contentScale) +
-			                  (size_t)x * _contentScale;
+			                  (size_t)(x + frameLeft()) * _contentScale;
 			fprintf(handle, "%d %d mask %d index %d page %d rgb %d %d %d writer %s\n", x, y, m, i, p,
 			        composed[at * 4 + 0], composed[at * 4 + 1], composed[at * 4 + 2],
 			        (writer >= 0 && writer < (int)_tcWriterNames.size()) ? _tcWriterNames[writer].c_str() : "-");
@@ -4137,18 +4232,21 @@ void Screen::updateBackendScreen(bool) {
 
 void Screen::updateDirtyRects() {
 	const int gameY = _wideField ? kPadY : _yTransOffs;
+	// The frame of the cinematic (wave W42.75) puts the field of the game
+	// in the middle of the frame: its column 0 is at the column frameLeft().
+	const int gameX = frameLeft();
 	if (_forceFullUpdate) {
 		// The frame of the wide field (wave W42.55): the stone band above
 		// and below the field of the game and the panel of the atlas on the
-		// right of it.
+		// right of it (the black padding of the cinematic, wave W42.75).
 		if (_wideField)
 			blitFrameIndices();
-		_host->copyRectToScreen(getCPagePtr(0), SCREEN_W, 0, gameY, SCREEN_W, _screenHeight - _yTransOffs);
+		_host->copyRectToScreen(getCPagePtr(0), SCREEN_W, gameX, gameY, SCREEN_W, _screenHeight - _yTransOffs);
 	} else {
 		const byte *page0 = getCPagePtr(0);
 		lol::List<lol::Rect>::iterator it;
 		for (it = _dirtyRects.begin(); it != _dirtyRects.end(); ++it) {
-			_host->copyRectToScreen(page0 + it->top * SCREEN_W + it->left, SCREEN_W, it->left, it->top + gameY, it->width(), it->height());
+			_host->copyRectToScreen(page0 + it->top * SCREEN_W + it->left, SCREEN_W, it->left + gameX, it->top + gameY, it->width(), it->height());
 		}
 		// The frame does not change with the game: it is copied when the
 		// palette changed (the frame is the indices of the palette) or when
