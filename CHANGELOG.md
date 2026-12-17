@@ -18,6 +18,12 @@ The commits that are after the release v0.1.2.
 
 ### 2026-12-17
 
+- **docs(board)** — C023 shipped — the log firehose (the whole journal of ProgressTracker printed on every flag set, the debug lines of the scripts on stdout; the A/B on the hot save of 17.12: 20.3 MB -> 444 KB of stderr, 569 KB -> 5.3 KB of stdout, the journal 7d6ee9c6 and the frame 0fa9bca3 identical); the note W42.83; C021/C022 assigned (in work: a1d737d4; 31d2dccb, ba6a77cd) (Hermes, 2026-12-17) (Mavis, 2026-12-17) (`183a415b`)
+
+- **fix(host/linux,platform)** — C023 the log firehose — onGameLog no longer prints the whole journal of ProgressTracker on every olol_setGameFlag (O(n^2): 20.3 MB of stderr on a hot save in 22 000 iterations) and debugC/debug print to stdout only under LOL_DEBUG; the last line is traced with --trace-input; the --dump-progress journal is byte-identical (7d6ee9c6, 834 lines) and the frame too (0fa9bca3) (Hermes, 2026-12-17) (Mavis, 2026-12-17) (`d6edd32e`)
+
+- **docs(changelog)** — the changelog of the wave W42.82 (Hermes, 2026-12-17) (Mavis, 2026-12-17) (`01874786`)
+
 - **docs(board)** — C019 handover merged (the lag measured live: X11 present 4.096 MB/frame, writev); C015 merged (the sepia of HIST27 stays: predates_source, x4 96eb0e28); the operator's freeze after the pickup of the dropped item — the live samples (no game spin, the main thread in X11 present/writev), the hang watcher on the kit, the cards C021 (the Linux window freezes) and C022 (the mixer log spam); C016/C017/C018/C021/C022 assigned; the note W42.82 (Hermes, 2026-12-17) (Mavis, 2026-12-17) (`1785d2ba`)
 
 - **merge(card/C015)** — the sepia of HIST27.CPS stays in both packs — the x4 adoption refused a picture of the factor 4 older than its picture of the factor 1; the fix in x4_pipeline.py (predates_source) and build_pack_colours.py (write_if_changed); the x4 picture remade 96eb0e28, 0 cyan, check_pack_manifest 18197/0, check_pack_palettes 6343/0, the bake idempotent (Hermes, 2026-12-17) (Mavis, 2026-12-17) (`485a4e2b`)
