@@ -317,3 +317,39 @@ preferred seat) and Qwen4@workstation (192.168.10.4:8083, the slow one).
   list back, no file). The gates of the 3000 frames on the fix build: scale 1
   ffc1cfd8, scale 4 ca121fb6 equal. The note W42.89.
 
+
+- W42.90 — the ground items of the level vanish after an in-game load (the
+  operator 17.12, 19:41 UTC: «проблема с предметами которые спавнятся игрой по
+  умолчанию на полу не решена … Сабля «Wolf», булава «Puma» на полу … я их
+  видел сам но сделал load, теперь вернулся а тут пусто … Ключа в нише где он
+  должен быть так же нет»). Reproduced on the kit (headless, the input script):
+  the save lol.144 (level 14 block 260; the eight items of LEVEL13.INI level 13
+  blocks 293/369/246/378/379, h38 prop 175 block 379 the key) -> the startup
+  load, 8 steps up to the level 13 (the chains of the blocks hold the items),
+  the in-game menu (click 21,189 = the button 0x58) -> Load a game (160,55) ->
+  the row of the slot 144 (160,76) -> the game loads the level 14 again -> 8
+  steps up to the level 13 -> the roundtrip lol.990: state level 13 block 291
+  and all the eight items level 14 with the blocks 293/369/246/378/379 (they
+  vanished from the level 13). The operator's saves: 137 and 144 intact for
+  the level 13; 145 (22:26) holds the four left on the floor (h21,h31,h36,h38 —
+  the key) level 14 with the blocks of the level 13, the four picked (h17,h23,
+  h27,h29) in the inventory. The cause: loadGameStateJson sets _currentLevel
+  from state.level (:694) and replaces _itemsInPlay (:734-763), then calls
+  loadLevel(_currentLevel) (:918); loadLevel calls resetItems(1) (scene_lol.cpp:
+  71) BEFORE _currentLevel = index (:81) — resetItems stamps every item of the
+  chains of _levelBlockProperties with _currentLevel and the block of the
+  chain; on the load path the chains are still those of the level that is
+  being left (293->17, 369->31->21, 246->29->27->23, 378->36, 379->38) while
+  the items are the savegame and the level is the savegame (14) — the level 13
+  items are stamped level 14. The binary reader clears the chains before
+  loadLevel (saveload_lol.cpp:237-241) — the JSON reader did not. The fix
+  (saveload_lol_json.cpp): the same clearing loop of the chains before
+  loadLevel. Verification: the repro before the fix — eight items level 14;
+  after the fix — eight items level 13 (blocks 293/369/246/378/379), the
+  roundtrip fixed point; the operator's lol.136 «KEY MISING» (level -1 in the
+  file) loads into eight items level 13; gates 3000 frames scale 1 ffc1cfd8,
+  scale 4 ca121fb6 equal on the fix build and on the installed binary
+  build-x4/bin/lolcore sha256 30c95671408f327744ec963371563f7a324e2bb7df313802
+  a748985ce4684106 (the backup .before-w4290 5ad1c6b1...); the repro on the
+  installed binary equal. The saves 145+ hold the wrong levels in the file; the
+  continuation is from 144 (or 137). The note W42.90.
