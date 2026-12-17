@@ -21,9 +21,14 @@ There are two kinds of controls (the correction of the operator, 17.12):
     frames 0 (the left arrow, 16x16) and 1 (the right arrow, 17x16) OVERLAID
     on the parchment tile (the sprite has the transparent background; the
     baked tile of PARCH.CPS stays under it).  The frames take the places the
-    map page uses: (232, 177) for the left arrow and (254, 176) for the right
-    one (the sprite mask covers the baked arrow art of the tile exactly:
-    0 glyph pixels uncovered).  The overlay is pasted with its transparency
+    map page uses: (232, 178) for the left arrow and (254, 178) for the right
+    one (the card C017 of the 17th of December 2026: the operator reported
+    the overlaid arrows a couple of pixels too high; measured on the factor
+    1 art the baked glyph of both arrows sits with its centroid at the row
+    185, the overlay diamond of the left arrow one row and of the right
+    arrow two rows above it; the overlays were lowered by the measured
+    delta, the C007 positions being (232, 177) and (254, 176)).  The overlay
+    is pasted with its transparency
     over the neural background: the background of the rect stays neural.
     The whole tiles of GAMESHP.SHP frames 74/75 (their own pink tile) are NOT
     the map page buttons and are not used here (the mistake of the first
@@ -72,10 +77,14 @@ UI_RECTS = (
 # The overlaid sprites of PARCH.CPS (the map page): (member, frame of
 # AUTOBUT.SHP, x, y) in the coordinates of the CPS of the factor 1.  The
 # sprite keeps its own transparent background: the neural tile of PARCH.CPS
-# stays under the opaque part of the sprite.
+# stays under the opaque part of the sprite.  The card C017 (the operator's
+# report of 17.12: the arrows sat a couple of pixels too high): the overlays
+# were lowered by the measured delta (left +1 row, right +2 rows; the baked
+# glyph of both arrows has its centroid at the row 185 of the factor 1);
+# the C007 positions were (232, 177) and (254, 176).
 AUTOBUT_OVERLAYS = (
-    ("PARCH.CPS", 0, 232, 177),
-    ("PARCH.CPS", 1, 254, 176),
+    ("PARCH.CPS", 0, 232, 178),
+    ("PARCH.CPS", 1, 254, 178),
 )
 
 MEMBERS = ("PLAYFLD.CPS", "PARCH.CPS")
