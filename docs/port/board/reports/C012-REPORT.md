@@ -49,6 +49,11 @@ C011).
 Nothing else: `lolcore/Makefile`, `host/*`, `tools/build_from_iso.sh`, the
 core, `port/`, the board — untouched.
 
+The push to GitHub was refused in the sandbox (no github.com entry in the
+credentials file, as in C009/C010): the branch is pushed to
+`http://192.168.10.6:3000/vaskes/LOL.git` (`git push gitea card/C012`, new
+branch, ref `5fe73c03` = the report commit of the first push).
+
 ## The numbers
 
 All measured on the kit (llmhost1) in `/tmp/pl/C012/` on 2026-12-17 from a
@@ -137,5 +142,6 @@ Findings:
   timeline and no device yet; `--dump-audio` and the device are pending
   C011 — the 30-STATE block says so.
 - R008 (the review of the Windows story) reproduces these numbers on the kit.
-- The push: see the branch note below (GitHub from the sandbox or the gitea
-  remote — the architect mirrors it or the stand pushes the bundle).
+- The branch sits on gitea (`card/C012`, ref `5fe73c03`); the GitHub push
+  needs credentials the sandbox does not hold (as in C009/C010). The
+  architect mirrors it or the stand pushes the bundle.
