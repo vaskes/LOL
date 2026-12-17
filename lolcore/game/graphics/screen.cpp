@@ -2362,6 +2362,16 @@ bool Screen::drawPackFigureGeometry(int pageNum, const std::string &member, uint
 			//  - the plot 37 gives the pixel whose index is 255 the colour of
 			//    the background, faded by the table of the fading of the
 			//    background.
+			// The pixel whose colour is the colour of the background under the
+			// figure (the pixel of the index 255 of the plot 33 and the plot 37):
+			// the picture of the pack of the factor 4 holds the colour of the
+			// shape (for the spot of blood of ICE.SHP it is the flat grey of the
+			// index 255), and that colour is not the colour of the pixel of the
+			// draw of 1994: the pixel must take the entry of the palette that
+			// the table of the background names (the report of the operator of
+			// the 18th of December: the spots of blood on the floor of the
+			// tower were white at the scale of 4).
+			bool backgroundPlot = false;
 			if (geo.plotType == 33) {
 				// The plot 33 (the spots of blood on the floor): the
 				// pixel whose index is 255 takes the fading of the
@@ -2371,6 +2381,7 @@ bool Screen::drawPackFigureGeometry(int pageNum, const std::string &member, uint
 				if (idx == 255) {
 					const uint8 under = page ? page[at] : 0;
 					idx = geo.bgTable ? geo.bgTable[under] : under;
+					backgroundPlot = true;
 				} else {
 					if (geo.table && geo.level > 0)
 						for (int i = 0; i < geo.level; i++)
@@ -2383,6 +2394,7 @@ bool Screen::drawPackFigureGeometry(int pageNum, const std::string &member, uint
 				// figure is the one of the game of 1994.
 				const uint8 under = page ? page[at] : 0;
 				idx = geo.bgTable ? geo.bgTable[under] : under;
+				backgroundPlot = true;
 			} else if (geo.table && geo.level > 0 &&
 			           (geo.plotType == 1 || geo.plotType == 5 || geo.plotType == 37)) {
 				for (int i = 0; i < geo.level; i++)
@@ -2427,7 +2439,7 @@ bool Screen::drawPackFigureGeometry(int pageNum, const std::string &member, uint
 			const int iy = srcRow * imgScale +
 												(imgScale == scale ? (geo.flipY ? scale - 1 - sy : sy) : 0);
 			uint8 *out = dst + ((size_t)sy * scale + sx) * 4;
-			if (scale > 1 && !transparencyBlend && ix >= 0 && iy >= 0 &&
+			if (scale > 1 && !transparencyBlend && !backgroundPlot && ix >= 0 && iy >= 0 &&
 					ix < (int)image.width && iy < (int)image.height) {
 				const uint8 *src = &image.pixels[((size_t)iy * image.width + ix) * 4];
 				if (_dsOverlayBlendT > 0) {
