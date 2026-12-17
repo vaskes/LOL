@@ -14,7 +14,9 @@
 #include "lol_host_linux.h"
 
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
+#include <ctime>
 #include <vector>
 
 #if LOLCORE_HAVE_X11
@@ -26,6 +28,60 @@
 namespace lol {
 
 #if LOLCORE_HAVE_X11
+
+/**
+ * The measure of the window (the card C021).
+ *
+ * LOL_X11_STATS=1 prints one line per present: the number of the
+ * present, the milliseconds since the first one, the bytes the present
+ * sent to the server, the rows it sent and the microseconds it took.
+ * At the exit the summary prints: the totals and the longest present.
+ * The measure is of the window only: the game does not run differently
+ * with it on or off.
+ */
+namespace {
+
+struct X11PresentStats {
+	bool enabled = false;
+	uint64_t presents = 0;
+	uint64_t bytes = 0;
+	uint64_t maxUs = 0;
+	uint64_t sumUs = 0;
+	uint64_t firstMs = 0;
+	uint64_t lastMs = 0;
+	bool haveFirst = false;
+};
+
+uint64_t x11MonoUs() {
+	timespec ts;
+	clock_gettime(CLOCK_MONOTONIC, &ts);
+	return (uint64_t)ts.tv_sec * 1000000ull + (uint64_t)ts.tv_nsec / 1000ull;
+}
+
+X11PresentStats &x11Stats() {
+	static X11PresentStats s;
+	return s;
+}
+
+void x11StatsSummary() {
+	X11PresentStats &s = x11Stats();
+	const uint64_t spanMs = s.lastMs - s.firstMs;
+	fprintf(stderr, "X11STATS-SUMMARY: presents=%llu bytes=%llu avgUs=%.1f maxUs=%llu spanMs=%llu presentsPerSec=%.1f\n",
+	        (unsigned long long)s.presents, (unsigned long long)s.bytes,
+	        s.presents ? (double)s.sumUs / (double)s.presents : 0.0,
+	        (unsigned long long)s.maxUs, (unsigned long long)spanMs,
+	        spanMs ? (double)s.presents * 1000.0 / (double)spanMs : 0.0);
+}
+
+void x11StatsInit() {
+	x11Stats().enabled = getenv("LOL_X11_STATS") != nullptr;
+	if (x11Stats().enabled)
+		atexit(x11StatsSummary);
+}
+
+} // namespace
+
+#endif // LOLCORE_HAVE_X11
 
 struct X11Window::State {
 	Display *display = nullptr;
@@ -279,6 +335,7 @@ bool X11Window::open(int width, int height, const std::string &title, std::strin
 		error = "no X display (is DISPLAY set?)";
 		return false;
 	}
+	x11StatsInit();
 	st->display = display;
 	st->screen = DefaultScreen(display);
 
@@ -453,6 +510,10 @@ void X11Window::present(const Surface &screen, const Palette &palette) {
 	if (!st->display || !st->window || !st->image)
 		return;
 
+	// The measure of the window: the whole present is timed.
+	const bool doStats = x11Stats().enabled;
+	const uint64_t t0Us = doStats ? x11MonoUs() : 0;
+
 	// The frame of the game is the surface the game hands over; the window
 	// can be of any size, and the frame is scaled into it.
 	if (st->gameWidth != screen.width || st->gameHeight != screen.height) {
@@ -525,6 +586,27 @@ void X11Window::present(const Surface &screen, const Palette &palette) {
 	XPutImage(st->display, st->window, st->gc, st->image, 0, 0, 0, 0,
 	          (unsigned)st->windowWidth, (unsigned)st->windowHeight);
 	XFlush(st->display);
+
+	if (doStats) {
+		X11PresentStats &s = x11Stats();
+		const uint64_t tUs = x11MonoUs();
+		const uint64_t durUs = tUs - t0Us;
+		const uint64_t nowMs = tUs / 1000;
+		if (!s.haveFirst) {
+			s.firstMs = nowMs;
+			s.haveFirst = true;
+		}
+		s.lastMs = nowMs;
+		++s.presents;
+		s.bytes += (uint64_t)st->windowWidth * (uint64_t)st->windowHeight * 4;
+		s.sumUs += durUs;
+		if (durUs > s.maxUs)
+			s.maxUs = durUs;
+		fprintf(stderr, "X11STATS: n=%llu t=%llu ms sent=%llu rows=%u us=%llu shm=0\n",
+		        (unsigned long long)s.presents, (unsigned long long)nowMs,
+		        (unsigned long long)((uint64_t)st->windowWidth * st->windowHeight * 4),
+		        (unsigned)st->windowHeight, (unsigned long long)durUs);
+	}
 #else
 	(void)screen;
 	(void)palette;
