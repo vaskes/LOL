@@ -1167,6 +1167,21 @@ class IndependentReviewTest(unittest.TestCase):
         self.assertIn("LOLFS DEBUG", r.stderr)
         self.assertIn("Traceback", r.stderr)  # shown with --debug
 
+    def test_absent_value_is_rc2(self):
+        # F1: a payload byte value the dictionary does not hold must fail
+        # loudly (rc 2), never a silent wrong offset.  An all-zero dictionary
+        # holds only value 0; a payload carrying value 1 is absent from it.
+        key = os.path.join(self.tmp, "zero_key.bin")
+        with open(key, "wb") as f:
+            f.write(bytes(1 << 16))  # only the byte value 0
+        pay = os.path.join(self.tmp, "absent_pay.bin")
+        with open(pay, "wb") as f:
+            f.write(bytes([0]) * 500 + bytes([1]) * 500)  # value 1 is absent
+        r = self._cli("encode", "--key", key, "--in", pay,
+                      "--out", os.path.join(self.tmp, "a.lolfs"), "--quiet")
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("absent from the dictionary", r.stderr)
+
     def test_extract_dir_counts_dir_symlinks(self):
         # N2 (the independent review): a symlinked directory is not descended
         # into (os.walk followlinks=False), but the skip note must count it too
@@ -1216,7 +1231,8 @@ class NumpyEquivalenceTest(unittest.TestCase):
         # carries across the numpy chunks; the offsets must equal the pure
         # reference exactly
         dic, _, _ = lolfs.load_dictionary(self.key, quiet=True)
-        n = lolfs.NUMPY_CHUNK + (1 << 20)  # 9 MiB -> two numpy chunks
+        n = lolfs.NUMPY_CHUNK + (1 << 20)  # 2 MiB -> two numpy chunks, so the
+        # global index carries across them (NUMPY_CHUNK is 1 MiB)
         payload = synth(n, 7)
         ppath = os.path.join(self.tmp, "pay.bin")
         with open(ppath, "wb") as f:

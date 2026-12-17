@@ -1,6 +1,6 @@
 # LOL-FS
 
-> **STATUS: SHIPPED (1.0.4)** — the tool is `lol-fs/lolfs.py` (stdlib-only
+> **STATUS: SHIPPED (1.0.5)** — the tool is `lol-fs/lolfs.py` (stdlib-only
 > Python, CPU-only): the assembler of the pi-fs offset table (W43.1), the
 > extractor (GOG installer / ISO 9660 / directory), the manifest, the
 > freshness gate and the rebuild (W43.2), with the progress bar and ETA,
@@ -26,10 +26,15 @@
 > the real 196 MB copy, encode ~11x and decode ~10x faster, byte-identical
 > output (an equivalence test pins it, the golden hash is unchanged), the pure
 > Python path is always the fallback and the reference, so the module stays
-> stdlib-only by default.  58 tests, incl. the regressions the two external
-> reviews found.  The external hosting of the artifact is the operator's
-> action and is pending the artifact (the HD pack itself is produced by the AI
-> pipeline outside this module).
+> stdlib-only by default.  1.0.5 closes the numpy review's four non-blocking
+> findings: the absent-value path is now loud on both branches (the pre-flight
+> rc 2 check pinned by a test, a numpy modulo guard that raises instead of
+> silently yielding offset 0, and `ArithmeticError` in the catch net), the decode
+> bounds compare in uint64 (version-independent, no numpy-1.x wrap), and two
+> cosmetic notes.  59 tests, incl. the regressions the external reviews found.
+> The external hosting of the artifact is the operator's action and is pending
+> the artifact (the HD pack itself is produced by the AI pipeline outside this
+> module).
 
 Possession-gated, CPU-only assembly of the Lands of Lore HD asset pack.
 The user's own, currently purchased game copy is the key. The distributed

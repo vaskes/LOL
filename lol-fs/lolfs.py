@@ -104,7 +104,7 @@ import traceback
 import zlib
 from array import array
 
-LOLFS_VERSION = "1.0.4"
+LOLFS_VERSION = "1.0.5"
 
 MAGIC = b"LOLFS1\x00\x00"
 FORM_OFFSETS = 1
@@ -169,6 +169,7 @@ def _np_dict(dic):
     starts = _np.array(dic.starts, dtype=_np.uint64)
     counts = _np.diff(starts)
     pos = _np.frombuffer(dic.pos, dtype=_np.uint32)
+    pos.flags.writeable = False  # F4: a true read-only view of the index buffer
     return starts, counts, pos
 
 
@@ -622,7 +623,13 @@ def encode_stream(payload_path, dic, out_path, quiet=False, timings=None):
                         values = _np.frombuffer(chunk, dtype=_np.uint8).astype(_np.uint64)
                         idxs = _np.arange(n, n + m, dtype=_np.uint64)
                         h = _sm64_np((idxs << _np.uint64(8)) | values)
-                        sel = h % counts_np[values]
+                        with _np.errstate(divide="raise", invalid="raise"):
+                            # the absent-value check above guarantees every
+                            # count > 0, so this never fires in practice; the
+                            # guard is belt-and-braces so a bypassed check
+                            # fails loudly (FloatingPointError -> rc 3) instead
+                            # of numpy silently yielding offset 0 (F1)
+                            sel = h % counts_np[values]
                         offs = pos_np[starts_np[values] + sel]
                         o_min = int(offs.min())
                         o_max = int(offs.max())
@@ -743,7 +750,10 @@ def decode_stream(key_path, keysha, keysize, paylen, crc_expected, art_path,
                             "payload byte %d of %d" % (written, paylen), 3)
                     if use_np:
                         offs = _np.frombuffer(body, dtype=_np.uint32)
-                        bad = offs >= _np.uint32(keysize)
+                        # F2: compare in uint64 — `_np.uint32(keysize)` would
+                        # wrap on numpy 1.x for a keysize >= 2^32 (silent wrong
+                        # bounds); the uint64 comparison is version-independent
+                        bad = offs.astype(_np.uint64) >= _np.uint64(keysize)
                         if bool(bad.any()):
                             k = int(bad.argmax())
                             raise LolFsError(
@@ -2110,11 +2120,14 @@ def main(argv=None):
         return 130
     except (struct.error, json.JSONDecodeError, UnicodeError, KeyError,
             AttributeError, ValueError, TypeError, OverflowError,
-            MemoryError) as e:
+            ArithmeticError, MemoryError) as e:
         # a corrupt header, a corrupt manifest (a JSON list, a missing field),
         # a binary name, a hostile input: the loud, typed way — never a bare
         # traceback.  AttributeError covers a manifest that is valid JSON but
-        # the wrong shape (a list has no .get).
+        # the wrong shape (a list has no .get); ArithmeticError covers the
+        # ZeroDivisionError of the pure encode path and the FloatingPointError
+        # of the numpy modulo guard (F1) — a bypassed absent-value check fails
+        # loudly instead of tracing back.
         #
         # N1 (the independent review): catching this family masks an INTERNAL
         # bug as "corrupt input" — a regression in the tool would look like a
