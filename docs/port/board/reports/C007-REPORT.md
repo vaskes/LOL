@@ -184,3 +184,42 @@ the stand.
   engine draws the other controls from the pack over the CPS); if the
   operator wants the CPS art visible everywhere, the engine side is a
   separate question (the runtime source is out of the scope of this card).
+
+## The correction of 17.12 — the PARCH buttons are AUTOBUT.SHP overlays
+
+The operator's correction after the first delivery: the buttons in
+PARCH.CPS are overlaid from AUTOBUT.SHP, while the first delivery pasted
+the whole tiles of GAMESHP.SHP frames 74/75 (their own pink tile).  The
+first delivery of PARCH was wrong: the factor 1 PARCH.CPS holds the same
+arrow art as GAMESHP 74/75 but in the palette of PARCH (312/400 and
+302/400 pixels differ), and the map page buttons are the AUTOBUT.SHP
+frames 0 (the left arrow, 16x16) and 1 (the right arrow, 17x16) overlaid
+on the parchment tile at (232, 177) and (254, 176) — the sprite mask
+covers the baked arrow glyph of the tile exactly (0 glyph pixels
+uncovered; the fit is (232, 177) for frame 0 and (254, 176) for frame 1).
+
+The tool was corrected (the commit after the report): UI_RECTS now holds
+only the 10 rects of PLAYFLD.CPS (GAMESHP.SHP frames, the factor 1
+PLAYFLD.CPS holds them exactly, diff 0 px), and the new typed table
+AUTOBUT_OVERLAYS holds the 2 overlays of PARCH.CPS: the nearest x4 of the
+AUTOBUT frame is pasted with its transparency over the neural background
+(the background of the rect stays neural; the tile under the sprite is the
+neural upscale of PARCH.CPS).  The idempotence check of an overlay is the
+opaque part of the sprite against the picture.
+
+The numbers of the architect on the kit after the correction:
+- PLAYFLD 10 of 10 rects exact (the picture unchanged, sha256 1d70a9c4...);
+- PARCH 2 of 2 overlays exact; the changed pixels against the before
+  picture: 5088 inside the overlay boxes, 0 outside; sha256 454d5fd3...;
+- the second run of the tool: 0 px written, the files byte-identical;
+- the map page of the game (the verified prefix of lol.101, the input
+  in_map.txt, --content-scale=4, LOL_PACK_MANIFEST=manifest_x4.tsv): the
+  arrow region (924, 704)-(1088, 784) equals the neural PARCH x4 with the
+  two AUTOBUT x4 overlays, 13120 of 13120 px;
+- the census of the run: PACKGEOM 18707, drawn out of the pack 22710, size
+  mismatch 2 (the same as the first delivery).
+
+The before image of the map screen is /tmp/pl/C007/shot_map_before_x4.bmp
+(65,536 px of the arrow region equal the neural PARCH x4 picture — the
+map page draws the x4 CPS art as it is; the engine does not overlay the
+arrow sprites there, the x4 picture must hold them).

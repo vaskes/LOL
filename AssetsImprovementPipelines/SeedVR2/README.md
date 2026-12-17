@@ -386,17 +386,28 @@ The rules of the blocks are the lessons of the waves W42.51..W42.69:
   the state row of the two members is up to date only with the method
   `nearest`, so a `seedvr2` row is stale and is remade.
 * **The baked controls of the two CPS — post-edited after the block.**
-  `PLAYFLD.CPS` and `PARCH.CPS` carry the UI controls baked in the picture
-  (10 rects of PLAYFLD, the 2 arrow rects of PARCH — the typed table
-  `UI_RECTS` of `tools/graphics/edit_ui_cps.py`).  After the CPS block
-  (never in the dry run) the driver calls `apply_ui_cps_edits`: the 12
-  rects are redrawn by the nearest neighbour x4 of the factor 1 sprites of
-  `GAMESHP.SHP`, and the rest of the two pictures keeps the neural
-  background.  The argument of the operator of the 17th of December 2026:
-  the neural upscale blurs the buttons, the UI must be alike.  The hook
-  makes a re-bake of the two CPS by the model unable to undo the edit; the
-  tool is idempotent (a second run leaves the files byte-identical) and
-  writes atomically.
+  PLAYFLD.CPS and PARCH.CPS carry the UI controls baked in the picture, of
+  two kinds (the operator's ruling and correction of the 17th of December
+  2026; the typed tables UI_RECTS and AUTOBUT_OVERLAYS of
+  tools/graphics/edit_ui_cps.py):
+  - PLAYFLD.CPS: 10 rects of the buttons are the whole GAMESHP.SHP frames
+    74..77 (20x20) and 79..84 (20x17) pasted into the picture (the factor 1
+    PLAYFLD.CPS holds those frames exactly; the frame 78, the book, is NOT
+    baked and is drawn by the engine); at the factor 4 the rect becomes
+    (4x, 4y, 4w, 4h) and is overwritten by the nearest neighbour x4 of the
+    frame;
+  - PARCH.CPS (the map page): the two arrow buttons are the AUTOBUT.SHP
+    frames 0 (16x16) and 1 (17x16) OVERLAID on the parchment tile at
+    (232, 177) and (254, 176) with their transparency — the sprite mask
+    covers the baked arrow art of the tile exactly; the whole tiles of
+    GAMESHP.SHP 74/75 (their own pink tile) are NOT the map page buttons
+    and are not used.
+  After the CPS block (never in the dry run) the driver calls
+  apply_ui_cps_edits: the background of both pictures stays the neural
+  upscale of the model (the operator's ruling: the neural upscale blurs the
+  buttons, the UI must be alike).  The hook makes a re-bake of the two CPS
+  by the model unable to undo the edit; the tool is idempotent (a second
+  run leaves the files byte-identical) and writes atomically.
 
 ### The state of the tree of the factor 4
 
