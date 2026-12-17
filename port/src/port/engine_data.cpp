@@ -13,7 +13,27 @@
 #include "common/util.h"
 
 #include <cstdio>
+#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+// R013: the wide module path is converted with WideCharToMultiByte; the
+// declaration (stringapiset.h) and CP_UTF8 (winnls.h) are kept out of
+// windows.h by WIN32_LEAN_AND_MEAN and by common/scummsys.h, which defines
+// NONLS under WIN32 and winnls.h wraps its content in #ifndef NONLS (the
+// _WINNLS_ guard is set even then, so NONLS must go before the first
+// windows.h). Re-allow NLS around the two includes, then restore NONLS.
+#ifdef NONLS
+#undef NONLS
+#define C020_NONLS_RESTORE
+#endif
+#include <windows.h>
+#include <stringapiset.h>
+#ifdef C020_NONLS_RESTORE
+#define NONLS
+#undef C020_NONLS_RESTORE
+#endif
+#else
 #include <unistd.h>
+#endif
 
 namespace {
 
@@ -51,6 +71,29 @@ Common::Path portFindRoot(const Common::Path &repoRoot) {
 
 	// Fall back to the location of the running binary: <port>/build/bin/lolport
 	// -> <port>. This keeps the port usable when it is invoked from anywhere.
+#ifdef _WIN32
+	// R013: the wide form. The ANSI one (GetModuleFileNameA) converts a
+	// non-ASCII exe path through the active ANSI code page - unmappable
+	// characters become '?' - which would break this root fallback; the
+	// wide path is converted to UTF-8, the encoding Common::Path carries.
+	// For an ASCII path (the kit) the result is the ANSI form's one.
+	WCHAR wbuf[4096];
+	const DWORD wlen = GetModuleFileNameW(nullptr, wbuf, sizeof(wbuf) / sizeof(wbuf[0]) - 1);
+	if (wlen > 0) {
+		wbuf[wlen] = L'\0';
+		char buf[4096 * 3 + 4];
+		const int blen = WideCharToMultiByte(CP_UTF8, 0, wbuf, (int)wlen, buf, sizeof(buf) - 1, nullptr, nullptr);
+		if (blen > 0) {
+			buf[blen] = '\0';
+			Common::Path exePath(buf);
+			// build/bin/lolport.exe -> build/bin -> build -> <port>
+			for (int i = 0; i < 3; ++i)
+				exePath = exePath.getParent();
+			if (looksLikePortRoot(exePath))
+				return exePath;
+		}
+	}
+#else
 	char buf[4096];
 	ssize_t len = readlink("/proc/self/exe", buf, sizeof(buf) - 1);
 	if (len > 0) {
@@ -62,6 +105,7 @@ Common::Path portFindRoot(const Common::Path &repoRoot) {
 		if (looksLikePortRoot(exePath))
 			return exePath;
 	}
+#endif
 
 	return Common::Path();
 }

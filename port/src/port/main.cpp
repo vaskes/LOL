@@ -59,7 +59,13 @@ int main(int argc, char *argv[]) {
 	const char *lang = "en";
 	uint32 frameLimit = 0;
 	bool virtualClock = false;
+#ifdef _WIN32
+	// The default dump of the Windows oracle lands next to the run, not in
+	// the build directory of the Linux checkout.
+	Common::Path screenshot("last_screen.bmp");
+#else
 	Common::Path screenshot("/workspace/lol/port/build/last_screen.bmp");
+#endif
 	Common::Array<uint16> keys;
 	bool checkIndex = false;
 	Common::String lookup;
@@ -276,6 +282,22 @@ int main(int argc, char *argv[]) {
 	// when a theme fails to load (gui/gui-manager.cpp:93-99); ask for it
 	// directly instead of parsing a theme that is known to fail.
 	ConfMan.set("gui_theme", "builtin");
+	// The music device of the headless oracle is the AdLib emulator on
+	// EVERY platform, so the frame of a run does not depend on the host.
+	// Without this the Windows build selects the winmm MIDI device: it is
+	// the only MT_GM device of its plugin set (backends/midi/windows.cpp,
+	// kept in the source set for the plugin table and the WINMM import),
+	// MidiDriver::detectDevice(MDT_..._PREFER_GM) returns it, the engine
+	// takes the SoundMidiPC path and waits for the title track in
+	// SoundMidiPC::init() (engines/kyra/sound/sound_pc_midi.cpp: the
+	// "while (isPlaying() && !shouldQuit())" loop presents a frame per
+	// iteration): the whole --quit-frames budget is spent there, before
+	// the prologue, and the intro is skipped (C020). On Linux no MT_GM
+	// device exists, the detection falls back to the AdLib emulator and
+	// the wait never runs - the two platforms diverged here. With the
+	// device named, both resolve the same AdLib device (SoundPC_v1) and
+	// the frames are the frames of the Linux oracle.
+	ConfMan.set("music_driver", "adlib");
 
 	Kyra::GameFlags flags = {};
 	flags.gameID = Kyra::GI_LOL;

@@ -3,8 +3,9 @@
  *
  * The port's own OSystem: headless (screen = PortScreen memory framebuffer,
  * mixer = PortMixerManager null device), real DefaultEventManager fed by a
- * scripted PortEventSource (key queue + frame-limit auto-quit), POSIX
- * filesystem, saves under a plain directory.
+ * scripted PortEventSource (key queue + frame-limit auto-quit), the platform
+ * filesystem (POSIX on Linux, Win32 on Windows), saves under a plain
+ * directory.
  */
 #ifndef PORT_SYSTEM_H
 #define PORT_SYSTEM_H
@@ -121,7 +122,12 @@ private:
 	// No _eventManager shadow member: the body/accessors use OSystem's real
 	// _eventManager (shadowing it left the base subobject's member null and
 	// tripped the reference-chain initBackend() manager validation).
+#ifdef _WIN32
+	// The monotonic clock of Windows: QueryPerformanceCounter counts.
+	uint64 _startTime;
+#else
 	timespec _startTime;
+#endif
 	bool _timeReady;
 	uint32 _lastVirtualMix = 0;
 };

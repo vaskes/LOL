@@ -60,7 +60,7 @@ game — take the original ScummVM engine.
 | the player | `lolcore` (`host/linux`: X11 window, ALSA/PulseAudio mixer) | `lolcore.exe` (`host/windows`: Win32/GDI window, winmm waveOut mixer) |
 | the build | `make -f lolcore/Makefile BUILD=build100` (or `./build.sh`) | `tools/build_windows.sh` — the MinGW-w64 cross build from Linux; `dist-win/` is the release folder |
 | the data pipeline (steps 1–6) | yes — the only place it runs | no: it takes the finished data tree (`game/`, `port/data/`, `docs/port/scripts/`) from Linux |
-| the ScummVM oracle `port/` | `make -C port` | backlog (card C013) |
+| the ScummVM oracle `port/` | `make -C port` | `make -C port PLATFORM=windows CROSS=x86_64-w64-mingw32- BUILD=build-win` — the headless oracle `lolport.exe`, runs under `wine64` (card C013; the frame parity of the two is an open finding — `docs/port/board/reports/C013-REPORT.md`) |
 | the run | section 7, "Linux" | section 7, "Windows x64" (`run-lol.bat`) |
 
 Two paths through this file:
@@ -130,8 +130,11 @@ Two front ends over the same engine:
   This is the binary the gates of the work drive, and the one to read when
   you want to know what the engine does with the game.
 * `lolport` — the same engine as a port under ScummVM 2026.4.0 (the shim is
-  in `port/src/port/`).  It is the oracle of the frame gate; its build is
-  Linux for now (the Windows build is the backlog card C013).
+  in `port/src/port/`).  It is the oracle of the frame gate; it builds on
+  Linux (`make -C port`) and on Windows x64 (`make -C port PLATFORM=windows
+  CROSS=x86_64-w64-mingw32- BUILD=build-win`, the headless oracle runs under
+  `wine64` — card C013; the frame parity of the two is an open finding,
+  `docs/port/board/reports/C013-REPORT.md`).
 
 ## WHY
 
