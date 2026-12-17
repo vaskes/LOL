@@ -29,6 +29,13 @@ W42.51..W42.68):
     SHP that is missing in the tree of the factor 4 after the pass of the
     model is filled the same way.
 
+The pixel-art UI of the game -- the buttons of the interface and the
+marks of the map in the members AUTOBUT.SHP and GAMESHP.SHP
+(NEAREST_MEMBERS below) -- always takes the nearest neighbour x4 and
+never the model: the operator's ruling of the 17th of December 2026, the
+neural upscale spoils the integrity of the UI and the buttons come out a
+little different each.
+
 The pipeline keeps the state of the tree of the factor 4 in the file
 game/graphics/png_x4/x4_state.tsv (the sha256 of the picture of the factor
 1 that the picture of the factor 4 was made of, the method seedvr2 or
@@ -82,6 +89,17 @@ SERVERS_OF_KIND = {
 # minimum of 16).
 FACTOR = 4
 MIN_RESOLUTION = 16
+
+# The pixel-art UI of the game: the buttons of the interface (AUTOBUT.SHP,
+# the 122 frames of GENERAL.PAK and the same 122 of ENG/GENERAL.PAK) and
+# the map marks (GAMESHP.SHP, the 89 frames of STARTUP.PAK).  The
+# operator's ruling of the 17th of December 2026: the neural upscale
+# spoils the integrity of the UI -- the buttons come out a little
+# different each and look sloppy -- so the factor 4 of these two members
+# is ALWAYS the nearest replication of the 1994 pixels, never the model;
+# a state row of them is up to date only with the method nearest, so a
+# seedvr2 row is stale and is remade.  The single source of the rule.
+NEAREST_MEMBERS = frozenset({"AUTOBUT.SHP", "GAMESHP.SHP"})
 
 STATE_HEADER = ["png", "sha256_x1", "method", "width_x4", "height_x4", "time"]
 STATE_NAME = "x4_state.tsv"
@@ -259,15 +277,19 @@ def plan_kind(kind, pictures, state, source_root, target_root, adopt, force,
         sha = sha256_of(source)
         entry = state.get(png)
         forced = force or member in force_members
+        # The pixel-art UI (NEAREST_MEMBERS): the nearest x4 always, and
+        # the state row is up to date with the method nearest only.
+        always_nearest = member in NEAREST_MEMBERS
+        up_methods = ("nearest",) if always_nearest else ("seedvr2", "nearest")
 
         if forced:
             counters["forced"] += 1
             action = "work"
-        elif entry and entry["sha256_x1"] == sha and entry["method"] in (
-                "seedvr2", "nearest") and size_ok:
+        elif entry and entry["sha256_x1"] == sha and entry["method"] in \
+                up_methods and size_ok:
             counters["up_to_date"] += 1
             continue
-        elif entry is None and size_ok and adopt:
+        elif entry is None and size_ok and adopt and not always_nearest:
             # The tree of the factor 4 that was made before the state file:
             # the picture is taken as the picture of the current factor 1.
             state[png] = {"sha256_x1": sha, "method": "seedvr2",
@@ -289,7 +311,11 @@ def plan_kind(kind, pictures, state, source_root, target_root, adopt, force,
             continue
         tiny = min(width, height) * FACTOR < MIN_RESOLUTION or \
             min(width, height) < 1
-        if tiny:
+        if always_nearest:
+            # The pixel-art UI: the nearest x4 whatever the size, the
+            # state or the force (NEAREST_MEMBERS).
+            nearest.append((png, width, height, sha))
+        elif tiny:
             counters["tiny"] += 1
             nearest.append((png, width, height, sha))
         else:
@@ -306,8 +332,12 @@ def fill_nearest(items, source_root, target_root, state, log, why):
         state[png] = {"sha256_x1": sha, "method": "nearest",
                       "width_x4": size[0], "height_x4": size[1],
                       "time": now_text()}
+        reason = why
+        if member_of(png)[1] in NEAREST_MEMBERS:
+            reason = ("the pixel-art UI (NEAREST_MEMBERS): the nearest x4 "
+                      "by the ruling of the operator of the 17.12.2026")
         log("  nearest: %s (%dx%d -> %dx%d; %s)"
-            % (png, width, height, size[0], size[1], why))
+            % (png, width, height, size[0], size[1], reason))
 
 
 def chunks_of(member, items, servers):
