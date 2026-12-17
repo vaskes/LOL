@@ -120,7 +120,7 @@ the dump pair within ~2 minutes each and the 600 s-cap pair within ~4.
 
 ## The files changed
 
-    host/windows/lol_mixer_windows.cpp   (259 -> 706 lines: the real mixer)
+    host/windows/lol_mixer_windows.cpp   (259 -> 823 lines: the real mixer)
     lolcore/Makefile                     (+3: -lwinmm for PLATFORM=windows)
     docs/port/board/reports/C011-REPORT.md (new)
 
