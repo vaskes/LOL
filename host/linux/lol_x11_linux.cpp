@@ -14,10 +14,15 @@
 #include "lol_host_linux.h"
 
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
+#include <ctime>
 #include <vector>
 
 #if LOLCORE_HAVE_X11
+#include <dlfcn.h>
+#include <sys/ipc.h>
+#include <sys/shm.h>
 #include <X11/Xlib.h>
 #include <X11/Xutil.h>
 #include <X11/keysym.h>
@@ -27,13 +32,152 @@ namespace lol {
 
 #if LOLCORE_HAVE_X11
 
+/**
+ * The measure of the window (the card C021).
+ *
+ * LOL_X11_STATS=1 prints one line per present: the number of the
+ * present, the milliseconds since the first one, the bytes the present
+ * sent to the server, the rows it sent and the microseconds it took.
+ * At the exit the summary prints: the totals and the longest present.
+ * The measure is of the window only: the game does not run differently
+ * with it on or off.
+ */
+namespace {
+
+struct X11PresentStats {
+	bool enabled = false;
+	uint64_t presents = 0;
+	uint64_t bytes = 0;
+	uint64_t maxUs = 0;
+	uint64_t sumUs = 0;
+	uint64_t firstMs = 0;
+	uint64_t lastMs = 0;
+	bool haveFirst = false;
+};
+
+uint64_t x11MonoUs() {
+	timespec ts;
+	clock_gettime(CLOCK_MONOTONIC, &ts);
+	return (uint64_t)ts.tv_sec * 1000000ull + (uint64_t)ts.tv_nsec / 1000ull;
+}
+
+X11PresentStats &x11Stats() {
+	static X11PresentStats s;
+	return s;
+}
+
+void x11StatsSummary() {
+	X11PresentStats &s = x11Stats();
+	const uint64_t spanMs = s.lastMs - s.firstMs;
+	fprintf(stderr, "X11STATS-SUMMARY: presents=%llu bytes=%llu avgUs=%.1f maxUs=%llu spanMs=%llu presentsPerSec=%.1f\n",
+	        (unsigned long long)s.presents, (unsigned long long)s.bytes,
+	        s.presents ? (double)s.sumUs / (double)s.presents : 0.0,
+	        (unsigned long long)s.maxUs, (unsigned long long)spanMs,
+	        spanMs ? (double)s.presents * 1000.0 / (double)spanMs : 0.0);
+}
+
+void x11StatsInit() {
+	x11Stats().enabled = getenv("LOL_X11_STATS") != nullptr;
+	if (x11Stats().enabled)
+		atexit(x11StatsSummary);
+}
+
+/**
+ * The MIT-SHM of the X server, loaded at run time (the card C021).
+ *
+ * The library of the extension (libXext) is not a build dependency of
+ * the host: the window is loaded from it when the server allows the
+ * extension, and the XPutImage path stays when it does not. The layout
+ * of the XShmSegmentInfo below was verified against the header of
+ * X.Org libXext 1.3.4 on the kit of 17.12.2026: sizeof 32, the offsets
+ * of the fields 0, 8, 16, 24 on x86_64 — the layout is the one of the
+ * X11R4 and it does not change.
+ */
+struct LolShmSegmentInfo {
+	unsigned long shmseg;
+	int shmid;
+	char *shmaddr;
+	int readOnly;
+};
+
+struct LolShmApi {
+	bool loaded = false;
+	void *handle = nullptr;
+	Bool (*queryVersion)(Display *, int *, int *, Bool *) = nullptr;
+	Bool (*attach)(Display *, LolShmSegmentInfo *) = nullptr;
+	Bool (*detach)(Display *, LolShmSegmentInfo *) = nullptr;
+	XImage *(*createImage)(Display *, Visual *, unsigned int, int, char *,
+	                       LolShmSegmentInfo *, unsigned int, unsigned int) = nullptr;
+	Bool (*putImage)(Display *, Drawable, GC, XImage *, int, int, int, int,
+	                 unsigned int, unsigned int, Bool) = nullptr;
+};
+
+LolShmApi &shmApi() {
+	static LolShmApi api;
+	return api;
+}
+
+/** Load the symbols of the MIT-SHM from libXext. False when they are
+ *  not there: the window then stays on the XPutImage path. */
+bool shmApiLoad() {
+	LolShmApi &api = shmApi();
+	if (api.loaded)
+		return true;
+	api.handle = dlopen("libXext.so.6", RTLD_LAZY | RTLD_LOCAL);
+	if (!api.handle)
+		return false;
+	api.queryVersion = (Bool (*)(Display *, int *, int *, Bool *))dlsym(api.handle, "XShmQueryVersion");
+	api.attach = (Bool (*)(Display *, LolShmSegmentInfo *))dlsym(api.handle, "XShmAttach");
+	api.detach = (Bool (*)(Display *, LolShmSegmentInfo *))dlsym(api.handle, "XShmDetach");
+	api.createImage = (XImage *(*)(Display *, Visual *, unsigned int, int, char *,
+	                               LolShmSegmentInfo *, unsigned int, unsigned int))dlsym(api.handle, "XShmCreateImage");
+	api.putImage = (Bool (*)(Display *, Drawable, GC, XImage *, int, int, int, int,
+	                         unsigned int, unsigned int, Bool))dlsym(api.handle, "XShmPutImage");
+	if (!api.queryVersion || !api.attach || !api.detach || !api.createImage || !api.putImage) {
+		dlclose(api.handle);
+		api.handle = nullptr;
+		return false;
+	}
+	api.loaded = true;
+	return true;
+}
+
+/** True when the server allows the MIT-SHM and the library is loaded. */
+bool shmProbe(Display *display) {
+	if (!shmApiLoad())
+		return false;
+	int major = 0, minor = 0;
+	Bool pixmaps = False;
+	if (!shmApi().queryVersion(display, &major, &minor, &pixmaps))
+		return false;
+	return major >= 1;
+}
+
+} // namespace
+
 struct X11Window::State {
 	Display *display = nullptr;
 	int screen = 0;
 	Window window = 0;
 	GC gc = nullptr;
 	XImage *image = nullptr;
-	std::vector<uint32_t> pixels;
+	/** The pixels of the window: the shared memory when the server
+	 *  allows it, the vector below otherwise. */
+	uint32_t *pixels = nullptr;
+	std::vector<uint32_t> pixelsOwned;
+	bool pixelsShm = false;
+
+	/** The MIT-SHM of the frame (the card C021). */
+	bool shmAvail = false;
+	LolShmSegmentInfo shmInfo = {};
+	bool shmActive = false;
+	/** The bytes of one row of the image: the image can pad the rows. */
+	int rowBytes = 0;
+
+	/** The buffer of the last present: the rows that are equal to it
+	 *  are not sent again (the card C021). */
+	std::vector<uint32_t> lastPixels;
+	bool haveLast = false;
 
 	/** The cursor of the game: the shape it handed over last. */
 	Cursor cursor = 0;
@@ -90,12 +234,91 @@ struct X11Window::State {
 
 	/** True when the window was closed by the window manager. */
 	bool quit = false;
+	/** The quit of a destroyed window was handed to the game (once). */
+	bool quitHanded = false;
 
 	/** The visual of the screen and its depth: the image of the window is
 	 *  made for them, and it is made again when the window changes size. */
 	Visual *visual = nullptr;
 	int depth = 0;
 };
+
+void X11Window::freeFrame() {
+	State *st = _state;
+	if (st->image) {
+		st->image->data = nullptr;
+		XDestroyImage(st->image);
+		st->image = nullptr;
+	}
+	if (st->shmActive) {
+		shmApi().detach(st->display, &st->shmInfo);
+		shmdt(st->shmInfo.shmaddr);
+		shmctl(st->shmInfo.shmid, IPC_RMID, nullptr);
+		st->shmActive = false;
+	}
+	st->pixelsOwned.clear();
+	st->pixelsOwned.shrink_to_fit();
+	st->pixels = nullptr;
+	st->pixelsShm = false;
+	st->rowBytes = 0;
+	// The buffer of the last present does not match a new window.
+	st->lastPixels.clear();
+	st->haveLast = false;
+}
+
+bool X11Window::allocFrame(int width, int height) {
+	State *st = _state;
+	freeFrame();
+	const size_t bytes = (size_t)width * height * sizeof(uint32_t);
+
+	// The shared memory first: the server keeps the picture, and the
+	// present does not copy the pixels through the socket of X.
+	if (st->shmAvail) {
+		LolShmSegmentInfo info;
+		memset(&info, 0, sizeof(info));
+		XImage *img = shmApi().createImage(st->display, st->visual, (unsigned)st->depth,
+		                                   ZPixmap, nullptr, &info,
+		                                   (unsigned)width, (unsigned)height);
+		if (img) {
+			info.shmid = shmget(IPC_PRIVATE, bytes, IPC_CREAT | 0600);
+			char *addr = info.shmid != -1 ? (char *)shmat(info.shmid, nullptr, 0) : nullptr;
+			if (addr && addr != (char *)-1) {
+				img->data = addr;
+				info.shmaddr = addr;
+				info.readOnly = False;
+				if (shmApi().attach(st->display, &info)) {
+					st->shmInfo = info;
+					st->pixels = (uint32_t *)addr;
+					st->pixelsShm = true;
+					st->shmActive = true;
+					st->image = img;
+					st->rowBytes = img->bytes_per_line;
+					// The buffer of the last present has the stride of
+					// the image: a row of it is a row of the window.
+					st->lastPixels.assign((size_t)height * (img->bytes_per_line / sizeof(uint32_t)), 0);
+					return true;
+				}
+				shmdt(addr);
+			}
+			if (info.shmid != -1)
+				shmctl(info.shmid, IPC_RMID, nullptr);
+			img->data = nullptr;
+			XDestroyImage(img);
+		}
+		// The server refused the shared memory: the path of XPutImage
+		// below is the one that stays for this window.
+	}
+
+	st->pixelsOwned.assign((size_t)width * height, 0);
+	st->pixels = st->pixelsOwned.data();
+	st->image = XCreateImage(st->display, st->visual, (unsigned)st->depth, ZPixmap, 0,
+	                         (char *)st->pixels, (unsigned)width, (unsigned)height, 32, 0);
+	if (!st->image)
+		return false;
+	st->rowBytes = st->image->bytes_per_line;
+	st->lastPixels.assign((size_t)height * (st->rowBytes / sizeof(uint32_t)), 0);
+	return true;
+}
 
 /** The number of bits a mask holds, and where its lowest bit stands. */
 static void maskInfo(uint32_t mask, int &bits, int &shift) {
@@ -204,14 +427,29 @@ static uint32_t mapModifiers(unsigned int state) {
 }
 
 /**
- * The X server error that the host lets pass.
+ * The X server error that the host lets pass (the card C021).
  *
- * The host asks the X server for the focus of the window, and the
- * server may answer that it cannot: on a rootless server (Xwayland
- * inside a Wayland session) the window is not viewable right after
- * XMapWindow, and the ask of the focus answers BadMatch there.
+ * The host installs this handler for the whole life of the connection
+ * (open): the errors of the server must not end the game — the ask of
+ * the focus and the making of the cursor are not followed by XSync any
+ * more, and an error that comes late would find the default handler of
+ * Xlib, which ends the process.
+ *
+ * One error is not dropped but acted on: the window was destroyed under
+ * the game (the close of the window by the window manager, or by
+ * xdotool windowclose, which destroys the window). The requests to the
+ * destroyed window answer BadWindow or BadDrawable; the game learns of
+ * it here, it sets the quit flag, and the pump hands the quit to the
+ * game in the iteration that follows — the window that is gone ends the
+ * game instead of keeping it alive with no window at all.
  */
-static int ignoreXError(Display *, XErrorEvent *) {
+static X11Window::State *s_errorWindow = nullptr;
+
+static int ignoreXError(Display *, XErrorEvent *e) {
+	if (s_errorWindow && e && s_errorWindow->window &&
+	    (e->error_code == BadDrawable || e->error_code == BadWindow) &&
+	    e->resourceid == (unsigned long)s_errorWindow->window)
+		s_errorWindow->quit = true;
 	return 0;
 }
 
@@ -220,13 +458,11 @@ static int ignoreXError(Display *, XErrorEvent *) {
  *
  * The focus is a convenience and not a requirement: the first click of
  * the player gives it anyway. The ask must not end the game, so the
- * error of the server is caught by the handler of the host.
- *
- * The handler has to stand until the error comes: Xlib delivers the
- * error of a request asynchronously, so the ask is followed by XSync
- * (a round trip to the server, the error is delivered by then) and
- * only after that is the old handler put back. Otherwise the error
- * finds the default handler of Xlib, which ends the process.
+ * error of the server is caught by the handler of the host — the host
+ * installs it for the whole life of the connection (open), so the ask
+ * below needs no handler of its own and no round trip of XSync: a
+ * BadMatch of a window that is not viewable yet is delivered when the
+ * server answers it, and the handler drops it.
  *
  * The focus can only go to a window that is on the screen, so the ask
  * is made only when the window is viewable. On a rootless server the
@@ -234,20 +470,13 @@ static int ignoreXError(Display *, XErrorEvent *) {
  * window is mapped.
  */
 static void requestFocus(Display *display, Window window) {
-	XErrorHandler previous = XSetErrorHandler(ignoreXError);
-
-	// The state of the window is asked inside the handler as well: the
-	// answer of the server may be an error too.
+	// The state of the window is asked from the server: the answer may
+	// be an error too, and the handler of the host drops it.
 	XWindowAttributes attributes;
 	if (XGetWindowAttributes(display, window, &attributes) &&
 	    attributes.map_state == IsViewable) {
 		XSetInputFocus(display, window, RevertToParent, CurrentTime);
 	}
-
-	// The round trip to the server: the error of the ask is delivered
-	// by then, and the old handler may go back.
-	XSync(display, False);
-	XSetErrorHandler(previous);
 	XFlush(display);
 }
 
@@ -279,6 +508,15 @@ bool X11Window::open(int width, int height, const std::string &title, std::strin
 		error = "no X display (is DISPLAY set?)";
 		return false;
 	}
+	x11StatsInit();
+	// The errors of the server do not end the game: they are dropped for
+	// the whole life of the connection (the card C021). The handler used
+	// to stand only around the asks that were followed by XSync; the
+	// cursor and the focus are made without a round trip now, and an
+	// error that comes late would find the default handler of Xlib,
+	// which ends the process.
+	XSetErrorHandler(ignoreXError);
+	s_errorWindow = st;
 	st->display = display;
 	st->screen = DefaultScreen(display);
 
@@ -348,11 +586,12 @@ bool X11Window::open(int width, int height, const std::string &title, std::strin
 
 	st->gc = XCreateGC(display, st->window, 0, nullptr);
 
-	st->pixels.assign((size_t)st->windowWidth * st->windowHeight, 0);
-	st->image = XCreateImage(display, visual, (unsigned)visualInfo->depth, ZPixmap, 0,
-	                          (char *)st->pixels.data(), (unsigned)st->windowWidth,
-	                          (unsigned)st->windowHeight, 32, 0);
-	if (!st->image) {
+	// The MIT-SHM: when the server allows the extension and the library
+	// of it is there, the pixels of the window live in the shared memory
+	// and the present does not copy them through the socket of X (the
+	// card C021). When it is not, the path of XPutImage stays.
+	st->shmAvail = shmProbe(display);
+	if (!allocFrame(st->windowWidth, st->windowHeight)) {
 		error = "the X server gave no image";
 		XFree(visualInfo);
 		XDestroyWindow(display, st->window);
@@ -447,11 +686,20 @@ int X11Window::scale() const {
 #endif
 }
 
-void X11Window::present(const Surface &screen, const Palette &palette) {
+void X11Window::present(const Surface &screen, const Palette &palette, bool force) {
 #if LOLCORE_HAVE_X11
 	State *st = _state;
 	if (!st->display || !st->window || !st->image)
 		return;
+	// The window is gone (the card C021): the error handler saw the
+	// request to the destroyed window and set the quit flag; the game
+	// ends in the pump that follows, and there is nothing to show.
+	if (st->quit)
+		return;
+
+	// The measure of the window: the whole present is timed.
+	const bool doStats = x11Stats().enabled;
+	const uint64_t t0Us = doStats ? x11MonoUs() : 0;
 
 	// The frame of the game is the surface the game hands over; the window
 	// can be of any size, and the frame is scaled into it.
@@ -522,12 +770,82 @@ void X11Window::present(const Surface &screen, const Palette &palette) {
 		}
 	}
 
-	XPutImage(st->display, st->window, st->gc, st->image, 0, 0, 0, 0,
-	          (unsigned)st->windowWidth, (unsigned)st->windowHeight);
-	XFlush(st->display);
+	// The rows that changed since the last present (the card C021):
+	// the field that does not move sends nothing at all, the field that
+	// moves sends the band of the rows that moved. The forced present
+	// (the Expose, the resize) sends the whole window whatever changed.
+	int firstRow = 0;
+	int lastRow = wh - 1;
+	bool send = true;
+	if (!force && st->haveLast) {
+		firstRow = -1;
+		lastRow = -1;
+		const size_t stridePx = (size_t)(st->rowBytes / sizeof(uint32_t));
+		for (int y = 0; y < wh; ++y) {
+			const uint32_t *now = st->pixels + (size_t)y * stridePx;
+			const uint32_t *last = st->lastPixels.data() + (size_t)y * stridePx;
+			if (memcmp(now, last, (size_t)st->rowBytes) != 0) {
+				if (firstRow < 0)
+					firstRow = y;
+				lastRow = y;
+			}
+		}
+		if (firstRow < 0)
+			send = false;
+	}
+
+	uint64_t sentBytes = 0;
+	int sentRows = 0;
+	if (send) {
+		const int rows = lastRow - firstRow + 1;
+		sentRows = rows;
+		sentBytes = (uint64_t)rows * (uint64_t)st->rowBytes;
+		if (st->pixelsShm) {
+			// The pixels are in the shared memory: the request carries
+			// the place of the segment, not the pixels (the card C021).
+			shmApi().putImage(st->display, st->window, st->gc, st->image,
+			                  0, firstRow, 0, firstRow,
+			                  (unsigned)st->windowWidth, (unsigned)rows, False);
+		} else {
+			XPutImage(st->display, st->window, st->gc, st->image,
+			          0, firstRow, 0, firstRow,
+			          (unsigned)st->windowWidth, (unsigned)rows);
+		}
+		XFlush(st->display);
+
+		// Keep the presented buffer: the rows that were sent are the
+		// rows that may differ from it now.
+		const size_t stridePx = (size_t)(st->rowBytes / sizeof(uint32_t));
+		for (int y = firstRow; y <= lastRow; ++y)
+			memcpy(st->lastPixels.data() + (size_t)y * stridePx,
+			       st->pixels + (size_t)y * stridePx, (size_t)st->rowBytes);
+		st->haveLast = true;
+	}
+
+	if (doStats) {
+		X11PresentStats &s = x11Stats();
+		const uint64_t tUs = x11MonoUs();
+		const uint64_t durUs = tUs - t0Us;
+		const uint64_t nowMs = tUs / 1000;
+		if (!s.haveFirst) {
+			s.firstMs = nowMs;
+			s.haveFirst = true;
+		}
+		s.lastMs = nowMs;
+		++s.presents;
+		s.bytes += sentBytes;
+		s.sumUs += durUs;
+		if (durUs > s.maxUs)
+			s.maxUs = durUs;
+		fprintf(stderr, "X11STATS: n=%llu t=%llu ms sent=%llu rows=%d us=%llu shm=%d\n",
+		        (unsigned long long)s.presents, (unsigned long long)nowMs,
+		        (unsigned long long)sentBytes, sentRows,
+		        (unsigned long long)durUs, (int)st->pixelsShm);
+	}
 #else
 	(void)screen;
 	(void)palette;
+	(void)force;
 #endif
 }
 
@@ -549,7 +867,11 @@ void X11Window::setCursor(const uint8_t *image, int width, int height, int hotX,
 	st->cursorKey = keyColor;
 	st->cursorScale = 0;
 
-	applyCursor();
+	// The cursor is NOT made here (the card C021): this call comes from
+	// the path of the input (a click that takes an item), and the making
+	// of the cursor of X was a round trip to the server (XSync) that
+	// blocked the game until the server answered. The shape is kept and
+	// the cursor is made at the next present, with the frame it shows.
 #else
 	(void)image;
 	(void)width;
@@ -627,16 +949,17 @@ void X11Window::applyCursor() {
 	fore.red = fore.green = fore.blue = 0xffff;
 	back.red = back.green = back.blue = 0;
 
-	// A refusal of the server must not take the game down: the old handler
-	// is put back right after the round trip, as it is done for the focus.
-	XErrorHandler previous = XSetErrorHandler(ignoreXError);
-	// The hot spot is in the pixels of the game; on the screen it is as big
-	// as the frame, so it grows with the scale.
+	// A refusal of the server must not take the game down: the handler
+	// of the host ignores the errors for the whole life of the
+	// connection (open), so the ask below needs no handler of its own
+	// and no round trip of XSync (the card C021): the requests go with
+	// the XFlush of the present, and the error of the ask, if any, is
+	// delivered when the server answers it and the handler drops it.
+	// The hot spot is in the pixels of the game; on the screen it is as
+	// big as the frame, so it grows with the scale.
 	Cursor cursor = XCreatePixmapCursor(st->display, pixmap, maskPixmap, &fore, &back,
 	                                    (unsigned)(st->cursorHotX * scale),
 	                                    (unsigned)(st->cursorHotY * scale));
-	XSync(st->display, False);
-	XSetErrorHandler(previous);
 
 	if (cursor) {
 		XDefineCursor(st->display, st->window, cursor);
@@ -689,15 +1012,11 @@ void X11Window::pump(LinuxHost &host) {
 			if (w > 0 && h > 0 && (w != st->windowWidth || h != st->windowHeight)) {
 				st->windowWidth = w;
 				st->windowHeight = h;
-				if (st->image) {
-					st->image->data = nullptr;
-					XDestroyImage(st->image);
-					st->image = nullptr;
-				}
-				st->pixels.assign((size_t)w * h, 0);
-				st->image = XCreateImage(st->display, st->visual, (unsigned)st->depth,
-				                          ZPixmap, 0, (char *)st->pixels.data(),
-				                          (unsigned)w, (unsigned)h, 32, 0);
+				// The buffer of the pixels is made for the new size:
+				// the shared memory when the server allows it, the
+				// vector otherwise (the card C021). The whole window
+				// goes to the server with the forced present below.
+				allocFrame(w, h);
 				host.presentToWindow(true);
 			}
 		} break;
@@ -782,6 +1101,19 @@ void X11Window::pump(LinuxHost &host) {
 			break;
 		}
 	}
+
+	// The window was destroyed under the game (the card C021): the error
+	// handler of the host set the quit flag on the BadWindow/BadDrawable
+	// of the last request. The quit goes to the game in this iteration:
+	// the window that is gone ends the game, the way the close message
+	// of the window manager ends it.
+	if (st->quit && !st->quitHanded) {
+		st->quitHanded = true;
+		Event evt;
+		evt.type = kEventQuit;
+		host.pushEvent(evt);
+		host.eventManager()->quitGame();
+	}
 #else
 	(void)host;
 #endif
@@ -792,11 +1124,12 @@ void X11Window::close() {
 	State *st = _state;
 	if (!st || !st->display)
 		return;
-	if (st->image) {
-		st->image->data = nullptr;
-		XDestroyImage(st->image);
-		st->image = nullptr;
-	}
+	// The error handler serves no window any more: the requests of the
+	// close below are on purpose, and they are not the quit of the game.
+	s_errorWindow = nullptr;
+	// The buffer of the pixels goes first: the shared memory of the
+	// frame is detached and removed with it (the card C021).
+	freeFrame();
 	if (st->gc) {
 		XFreeGC(st->display, st->gc);
 		st->gc = nullptr;

@@ -331,7 +331,10 @@ void LinuxHost::presentToWindow(bool force) {
 	_lastPresentMs = now;
 	_presentedOnce = true;
 	++_presents;
-	_window->present(_screen, _palette);
+	// The force flag goes to the window: a forced present (the Expose,
+	// the resize) sends the whole window; the frame that did not change
+	// sends nothing (the card C021).
+	_window->present(_screen, _palette, force);
 	memcpy(_presentedPalette, _palette.rgb, sizeof(_presentedPalette));
 	_palettePresented = true;
 }
@@ -364,16 +367,21 @@ bool LinuxHost::pollEvent(Event &out) {
 	// into the queue of the game before it asks for them.
 	if (_script)
 		_script->advance(_iterations, *this);
+	if (_eventPos >= _events.size() && _window) {
+		// The events of the window are read BEFORE the present (the
+		// card C021): the close message of the window manager and the
+		// clicks of the mouse are handled in the iteration they
+		// arrive, even when the present is slow. The present used to
+		// come first: a present that blocked in the socket of X kept
+		// the close message and the clicks out of the queue, and the
+		// window did not answer (the report of the operator of 17.12).
+		_window->pump(*this);
+	}
 	// The colours of the game can change without a new picture (a fade
 	// of the palette), and the window has to show them: the window is
 	// shown again every time the game asks for its events.
 	if (_window)
 		presentToWindow();
-	if (_eventPos >= _events.size() && _window) {
-		// The window has the events of the keyboard and of the mouse:
-		// they go into the queue of the game.
-		_window->pump(*this);
-	}
 	if (_eventPos < _events.size()) {
 		out = _events[_eventPos++];
 		if (_traceInput)
