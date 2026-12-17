@@ -18,6 +18,12 @@ The commits that are after the release v0.1.2.
 
 ### 2026-12-17
 
+- **fix(host)** — the black window of the new binary — the MIT-SHM segment info lived on the stack of allocFrame, XShmPutImage read the dead obdata (the window was black while the game ran, 282 presents shm=1, 60 px cursor only; the fix keeps the info in the state of the window; Xvfb :79: 42296 px not black, the same picture as the 14:10 backup 42295 px; the note W42.87) (Hermes, 2026-12-17) (Mavis, 2026-12-17) (`2884aa21`)
+
+- **docs(board)** — C018 reopened — the operator clarification of 17.12: the map objects (pits, portals, walls) can be dynamic (buttons, floor plates); the dynamic objects show on the atlas page but the minimap does not update; the second run card/C018b dispatched on Qwen4@workstation (Hermes, 2026-12-17) (Mavis, 2026-12-17) (`d70e43e8`)
+
+- **docs(changelog)** — the changelog after the merge of card/C018 (the report of the card; the changelog entry of the merge) (Hermes, 2026-12-17) (Mavis, 2026-12-17) (`86aaad9c`)
+
 - **merge(card/C018)** — the portal on the minimap — the report only, no change in lolcore: the mark IS on the minimap in the scenario of lol.114 (768 px in the map window of the panel, 192 px in the legend, with and without the atlas; the atlas 2176 px); level15.xxx has 1 entry (block 399, l[5]=8, frame 43) skipped by both paths (flags=0); the portal room block 52 wall 44 automap 17 draws AUTOBUT 79..82 by the same formula 11+(l<<2); not reproduced on the base; two readings for the operator (an older build, or the portal outside the 9x9 viewport of the panel); observation: updatePanelOverlay rebuilds every iteration (Hermes, 2026-12-17) (Mavis, 2026-12-17) (`8db963a2`)
 
 - **docs(changelog)** — the changelog after the cards closed — C020 and C016 merged, the board rows and the note W42.86 (Hermes, 2026-12-17) (Mavis, 2026-12-17) (`84ba6ec8`)
