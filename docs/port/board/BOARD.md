@@ -6,10 +6,12 @@ renderer (pack, plot, WSA), **D** GUI / host, **E** data / pipelines, **F** acce
 
 | ID | Title | Lane | Area | Status | Card | Branch | Report | Wave |
 |----|-------|------|------|--------|------|--------|--------|------|
-| C001 | The cast of the Fireball: run the W42.76 fix and measure it | work | C/A | in_progress | [cards/C001-FIREBALL-CAST.md](cards/C001-FIREBALL-CAST.md) | card/C001 | session local-d2c30378 (Qwen4@workstation) | |
-| C002 | The gates on a clean clone of the kit | work (worktree /workspace/wt-C002) | F | assigned | [cards/C002-THE-GATES-ON-A-CLEAN-CLONE.md](cards/C002-THE-GATES-ON-A-CLEAN-CLONE.md) | card/C002 | session (Qwen4@llmhost1) | |
+| C001 | The cast of the Fireball: run the W42.76 fix and measure it | work | C/A | shipped | [cards/C001-FIREBALL-CAST.md](cards/C001-FIREBALL-CAST.md) | card/C001 | [reports/C001-REPORT.md](reports/C001-REPORT.md) | W42.78 |
+| C002 | The gates on a clean clone of the kit | work (worktree /workspace/wt-C002) | F | shipped | [cards/C002-THE-GATES-ON-A-CLEAN-CLONE.md](cards/C002-THE-GATES-ON-A-CLEAN-CLONE.md) | card/C002 | [reports/C002-REPORT.md](reports/C002-REPORT.md) | W42.78 |
 | C003 | DARK.WSA: the offscreen decode of the page member on the level 28 scene | work | C | backlog | [cards/C003-DARK-WSA.md](cards/C003-DARK-WSA.md) | | | |
 | C004 | The plot 3 draws in the census of the portal run | read | C | backlog | [cards/C004-THE-PLOT-3-CENSUS.md](cards/C004-THE-PLOT-3-CENSUS.md) | | | |
+| C005 | The flying Fireball: the plot 20 in knownPlot and the blend | work | C/A | backlog (next; seat Qwen4@llmhost1) | [cards/C005-THE-FLYING-FIREBALL-PLOT-20.md](cards/C005-THE-FLYING-FIREBALL-PLOT-20.md) | | | |
+| R005 | The review of C005 (the other Qwen, the other host; read only) | read (review) | F | backlog (after C005 is delivered) | [cards/R005-THE-REVIEW-OF-C005.md](cards/R005-THE-REVIEW-OF-C005.md) | | | |
 
 Lane rule: one work card owns `/workspace/lol`; a parallel work card runs in its own
 git worktree (the card names it); read cards may run in parallel. The BOARD.md rows are
@@ -26,3 +28,6 @@ preferred seat) and Qwen4@workstation (192.168.10.4:8083, the slow one).
   (the fix is in, the cast run was not made — card C001)
 - W42.77 — PUMP1.WSA (the flag 0x08); the portal (the plot 48); the ice blue of the
   freeze of the swamp (the numeric tint)
+- W42.78 — the first two deliveries of the board: C001 (the Fireball is spell id 3 and
+  draws with the plot 20, the W42.76 plot-16 fix does not apply) and C002 (both gates
+  green on a clean clone of the kit); the review policy and the triage

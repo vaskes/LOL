@@ -61,12 +61,16 @@
 - The save JSON `state.selected_spell` is an INDEX into `state.spells_available`;
   the cast uses `_availableSpells[_selectedSpell]` (the spell id). `gui_lol.cpp:424`,
   `gui_lol.cpp:1126`.
-- The spell ids: see the text table 53 Heal, 54 Freeze, 55 Lightning, 56 Fireball;
-  the ids are `_spellProperties` (`lolcore/game/engine/`), e.g. 2 = Freeze, 4 = Fireball.
+- The spell ids are `_spellProcs` (`lolcore/game/engine/lol.cpp:998-1005`): 0 Spark,
+  1 Heal, 2 Ice/Freeze, 3 castFireball, 4 HandOfFate, 5 MistOfDoom, 6 Lightning
+  (measured by card C001: the Fireball is id 3, id 4 is HandOfFate). The text table
+  53 Heal, 54 Freeze, 55 Lightning, 56 Fireball is the UI names only.
 - The plot numbers of the draw of 1994: `drawShape` in `screen.cpp` (`knownPlot`
-  ~7059); 16 = the flying fireball, the teleporters; 48 = the portal of the pack
-  (W42.77). A new plot must be added to `knownPlot` and to the blend of
-  `drawPackFigureGeometry` (~2405).
+  main:7091, the kit tree ~7237); **20** = the flying fireball (flight/impact,
+  measured by C001; the plot 16 was never seen), 4 = the explosion of the fireball,
+  16 = the teleporters, 48 = the portal of the pack (W42.77). A new plot must be
+  added to `knownPlot` and to the blend of `drawPackFigureGeometry`
+  (`screen.cpp:2402`, the kit ~2405).
 - The flag 0x08 of `animations` in `graphics-index.json` = a page member with its own
   first frame: `WSAMovie_v2::open` sets `WF_OFFSCREEN_DECODE` (`wsamovie.cpp` ~618-684);
   the generator is `tools/graphics/build_port_data.py` (one source of the rule).

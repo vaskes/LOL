@@ -2,7 +2,7 @@
 
 Lane: work (the branch carries the report only; no engine edits)
 Area: C true-colour renderer / A engine (spells)
-Status: assigned
+Status: shipped (W42.78; the report is delivered, the numbers reproduced by the architect)
 Card date: 2026-12-17, base commit: e0392b3a (origin/main)
 Budget: one session (60 min, 80 tool turns)
 
@@ -113,3 +113,20 @@ does the fireball draw, and does it blend? Report the numbers; do not fix the en
 - `docs/port/board/reports/C001-REPORT.md` from TEMPLATE-REPORT.md; the BOARD.md row
   -> delivered with the commit;
 - final message: 10 lines.
+
+## Result (W42.78)
+
+The report `docs/port/board/reports/C001-REPORT.md` answered the card: **the cast
+triggers (iteration 49000) and the flying fireball is not drawn.** Two premises of
+this card were wrong and are corrected here:
+
+- the Fireball is **spell id 3**, not 4 (`_spellProcs` `lol.cpp:998-1005`: 0 Spark,
+  1 Heal, 2 Ice/Freeze, 3 castFireball, 4 HandOfFate, 5 MistOfDoom, 6 Lightning);
+- the fireball draws with **plot 20** (flight/impact: 19 draws, 13 flags 1 + 6 flags 3)
+  and **plot 4** (explosion: 4 draws, 2 size mismatch); plot 16 never appears, so the
+  W42.76 plot-16 blend is never exercised by the fireball.
+
+`knownPlot` does not hold 20, so the 19 plot-20 draws are refused and
+`drawPackFigureGeometry` is never called for them. The numbers were reproduced by the
+architect from the run log on the kit (23 FIREBALL.SHP draws, plot 20 13+6, plot 3 2,
+drawn out of the pack 35560, PACKGEOM 30664, 0 field pixels). The fix card is C005.
