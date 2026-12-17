@@ -6068,6 +6068,31 @@ void LoLEngine::updatePanelOverlay() {
 		};
 
 		if (anyBlock) {
+			// The floors of the visible blocks of the window go first and the
+			// walls and the marks on the top of them (wave W42.91): the mark of
+			// a pit (the automap type 11) lies on the block of the pit and is
+			// drawn by the blocks around it, and the block that drew it before
+			// its own floor erased the mark with the opaque floor.  The atlas
+			// darkens the paper of the block and a dark mark stays on it; the
+			// panel fills the floor, so the marks must go after all the floors.
+			for (int row = 0; row < visRows; row++) {
+				for (int col = 0; col < visCols; col++) {
+					const int gc = startCol + col;
+					const int gr = startRow + row;
+					if (gc < 0 || gc > 31 || gr < 0 || gr > 31)
+						continue;
+					const uint16 bl = (uint16)((gr << 5) + gc);
+					if ((_levelBlockProperties[bl].flags & 7) != 7)
+						continue;
+					const LevelBlockProperty &bp = _levelBlockProperties[bl];
+					if ((_wllAutomapData[bp.walls[0]] & 0xC0) || (_wllAutomapData[bp.walls[2]] & 0xC0) ||
+					    (_wllAutomapData[bp.walls[1]] & 0xC0) || (_wllAutomapData[bp.walls[3]] & 0xC0))
+						continue;
+					const int bx = kAtlasX + originX + (gc - startCol) * 7;
+					const int by = kAtlasY + originY + (gr - startRow) * 6;
+					mapFill(bx, by, 7, 6, kFloor[0], kFloor[1], kFloor[2]);
+				}
+			}
 			for (int row = 0; row < visRows; row++) {
 				for (int col = 0; col < visCols; col++) {
 					const int gc = startCol + col;
@@ -6084,7 +6109,6 @@ void LoLEngine::updatePanelOverlay() {
 
 					const int bx = kAtlasX + originX + (gc - startCol) * 7;
 					const int by = kAtlasY + originY + (gr - startRow) * 6;
-					mapFill(bx, by, 7, 6, kFloor[0], kFloor[1], kFloor[2]);
 
 					const uint16 b0 = calcNewBlockPosition(bl, 0);
 					const uint16 b2 = calcNewBlockPosition(bl, 2);
