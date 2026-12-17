@@ -18,6 +18,12 @@ The commits that are after the release v0.1.2.
 
 ### 2026-12-17
 
+- **docs(board)** — the wave W42.90 — the ground items of the level vanished after an in-game load, the fix (the JSON reader drops the chains of the level that is being left before loadLevel, the way the binary reader does; resetItems of loadLevel stamped the items of the savegame with the wrong level); the notes W42.90 (Hermes, 2026-12-17) (Mavis, 2026-12-17) (`a20ffa74`)
+
+- **fix(saveload)** — the ground items of the level vanished after an in-game load — the JSON reader sets _currentLevel from state.level and replaces _itemsInPlay before loadLevel, and resetItems(1) of loadLevel (before _currentLevel = index) stamped the items of the savegame with the level and the blocks of the chains of the level that is being left; the chains are dropped before loadLevel the way the binary reader does (saveload_lol.cpp:237-241); repro on the kit (headless, input script): load lol.144 (level 14) from the in-game menu while the party is on level 13 -> lol.990 has the 8 items of LEVEL13.INI level 14 blocks 293/369/246/378/379, after the descent to 13 they are gone; after the fix the 8 items stay level 13 blocks 293/369/246/378/379; the operator save lol.136 loads into the 8 items level 13; gates 3000 frames scale 1 ffc1cfd8 scale 4 ca121fb6 equal; the note W42.90 (Hermes, 2026-12-17) (Mavis, 2026-12-17) (`d3f0d246`)
+
+- **docs(changelog)** — the changelog after the save-name keys fix and the wave W42.89 (Hermes, 2026-12-17) (Mavis, 2026-12-17) (`6dd34b08`)
+
 - **docs(board)** — the wave W42.89 — the keys of the save name were lost every other time, the fix 14f22a3 (the double drain of getInput/checkInput; the typed keys out of the list; Return/Escape for the buttons); the note W42.89 (Hermes, 2026-12-17) (Mavis, 2026-12-17) (`957a7e72`)
 
 - **fix(gui)** — the keys of the save name were lost every other time — getInput drained the window twice (its own updateInput and checkInput's), and a KeyDown arriving between the scan and checkInput's drain was processed by checkInput before _keyPressed saw it and erased by removeInputTop; checkInput takes updateEvents (false from the savename getInput), the typed keys are taken out of the list (first typed now, the rest returned to the front for the next calls), Return/Escape stay for the Save/Cancel buttons; kit Xvfb: qwerty 6/6 (was QWERT), uiop 25 ms 4/4 (was UOP), Backspace, Enter saves lol.001 description QWERTYUIOP, Escape cancels; gates ffc1cfd8/ca121fb6 equal; the note W42.89 (Hermes, 2026-12-17) (Mavis, 2026-12-17) (`14f22a30`)
