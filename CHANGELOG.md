@@ -18,6 +18,10 @@ The commits that are after the release v0.1.2.
 
 ### 2026-12-17
 
+- **fix(card/C007)** — the PARCH buttons are AUTOBUT.SHP overlays (frames 0, 1 at (232,177)/(254,176)), not the whole GAMESHP 74/75 tiles — the operator's correction of 17.12; UI_RECTS keeps the 10 rects of PLAYFLD (GAMESHP, diff 0 px), AUTOBUT_OVERLAYS pastes the nearest x4 sprites with transparency over the neural background; on the kit: PLAYFLD 10/10 exact, PARCH 2/2 overlays exact, 5088 px changed inside, 0 outside, idempotent; the map page of the game equals the composite 13120 of 13120 px (Hermes, 2026-12-17) (Mavis, 2026-12-17) (`d806448e`)
+
+- **docs(changelog)** — rebuild for W42.79 (Mavis, 2026-12-17) (`9f007e43`)
+
 - **docs(board)** — W42.79 — the UI integrity merged: C006 (d7b46c7) and C007 (796f5c6) verified and merged (the architect reproduced 12/12 rects exact 71040 px, 0 px outside, idempotent, dry-run 0/136 up to date, manifest 23262 lines 0 empty); the note W42.79; the review cards R006 (llmhost1 reviews C006) and R007 (workstation reviews C007) (Mavis, 2026-12-17) (`0ca0fef1`)
 
 - **merge(card/C007)** — the UI integrity: the baked controls of PLAYFLD.CPS and PARCH.CPS — the C007 delivery (edit_ui_cps.py: the 12 rects = 10 PLAYFLD + 2 PARCH redrawn by the nearest x4 of GAMESHP 74..84; 71040 px; the neural background untouched, 0 px outside; idempotent; the hook apply_ui_cps_edits after the CPS block of x4_pipeline.py so a re-bake cannot undo it; the run on the kit: 12 of 12 exact, the game: 12778 px changed only inside the 10 button rects, the map arrows 6400/6400 each; the architect reproduced 12/12 exact, 71040 px, 58164+12800 px changed inside, 0 outside, the dry-run 0 to do / 136 up to date, the manifest 23262 lines 0 empty) (Hermes, 2026-12-17) (Mavis, 2026-12-17) (`796f5c63`)
