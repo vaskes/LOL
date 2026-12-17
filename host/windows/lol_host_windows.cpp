@@ -17,6 +17,11 @@
 #define NOMINMAX
 #include <windows.h>
 
+// The winsock of the Windows headers carries the BSD compatibility macros
+// of inaddr.h: s_host is one of them (S_un.S_un_b.s_b2).  The host keeps
+// its own name, so the macro of the framework is taken away.
+#undef s_host
+
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>

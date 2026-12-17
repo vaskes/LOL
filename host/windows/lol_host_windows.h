@@ -365,6 +365,9 @@ public:
 	/** The file the settings of the player live in. */
 	const std::string &settingsPath() const { return _settingsPath; }
 
+	/** Read the file of the settings of the player. */
+	void readSettingsFile();
+
 	// -- time --------------------------------------------------------------
 	uint32_t getMillis() override;
 	void delayMillis(uint32_t millis) override;
