@@ -18,6 +18,16 @@ The commits that are after the release v0.1.2.
 
 ### 2026-12-17
 
+- **docs(board)** — C008 verified (merged 05e6cd2, 105 objects pe-x86-64, Linux parity ac879725); C009 assigned; the story note and the card C008 corrected to 105 objects (the two CORE_SRCS) (Mavis, 2026-12-17) (`ac0ccad2`)
+
+- **merge(card/C008)** — the build takes PLATFORM=windows — the core cross-compiles on mingw-w64: 105 objects (79 cpp + 26 lua) pe-x86-64, 0 errors, 0 source fixes, second run up to date; Linux all rc=0 and the 600-frame menu sha256 ac879725 equal to build-x4; the report finding: the card's 103 was the probe undercount (the two CORE_SRCS) (Hermes, 2026-12-17) (Mavis, 2026-12-17) (`05e6cd22`)
+
+- **docs(report)** — C008 delivered — win core 105 objects (79 cpp + 26 lua, pe-x86-64, 0 errors), linux all rc=0 + parity sha256 ac879725 equal to build-x4, diff = Makefile only, pushed to gitea (GitHub blocked) (Hermes, 2026-12-17) (`d1815680`)
+
+- **build(makefile)** — PLATFORM=linux|windows — CROSS cross compiler (user CXX/CC kept), host dir switch (host/windows empty, C009), no X11 on windows, static link + lolcore.exe, CORE_OBJS/HOST_OBJS split + core target; dry-run: win core 105 cmds (79 cpp + 26 C), linux all 112 cmds unchanged (Hermes, 2026-12-17) (`b208e333`)
+
+- **docs(changelog)** — rebuild for the Windows story W42.80 (Mavis, 2026-12-17) (`47d0cd57`)
+
 - **docs(board)** — the Windows story W42.80 — the decomposition C008 (PLATFORM=windows, the core cross-compiles), C009 (host/windows headless under wine), C010 (the Win32 window), C011 (the sound), C012 (the tree and the docs), R008 (the review), C013 backlog (the ScummVM oracle); R007 done passed true (C007 verified: F1 stale docstrings, F2 one gold px); the toolchain on the kit (mingw-w64 13.2.0 + libz-mingw-w64 1.3.1 + wine64 10.0) (Mavis, 2026-12-17) (`7f0b6b69`)
 
 - **merge(card/R007)** — the review of C007 — passed true: 10/10 PLAYFLD rects exact (GAMESHP nearest, factor 1 diff 0 px), 2/2 PARCH AUTOBUT overlays exact (5088 px inside, 0 outside, 0 semi-transparent), idempotent 0 px, dry-run 136/0/0, manifest 23262/0, the map page 13120/13120; findings F1 the stale docstrings of x4_pipeline.py, F2 one uncovered gold px (261,192) of the right arrow (Hermes, 2026-12-17) (Mavis, 2026-12-17) (`6d77438e`)
