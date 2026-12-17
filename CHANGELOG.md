@@ -18,6 +18,32 @@ The commits that are after the release v0.1.2.
 
 ### 2026-12-17
 
+- **docs(board)** — W42.79 — the UI integrity merged: C006 (d7b46c7) and C007 (796f5c6) verified and merged (the architect reproduced 12/12 rects exact 71040 px, 0 px outside, idempotent, dry-run 0/136 up to date, manifest 23262 lines 0 empty); the note W42.79; the review cards R006 (llmhost1 reviews C006) and R007 (workstation reviews C007) (Mavis, 2026-12-17) (`0ca0fef1`)
+
+- **merge(card/C007)** — the UI integrity: the baked controls of PLAYFLD.CPS and PARCH.CPS — the C007 delivery (edit_ui_cps.py: the 12 rects = 10 PLAYFLD + 2 PARCH redrawn by the nearest x4 of GAMESHP 74..84; 71040 px; the neural background untouched, 0 px outside; idempotent; the hook apply_ui_cps_edits after the CPS block of x4_pipeline.py so a re-bake cannot undo it; the run on the kit: 12 of 12 exact, the game: 12778 px changed only inside the 10 button rects, the map arrows 6400/6400 each; the architect reproduced 12/12 exact, 71040 px, 58164+12800 px changed inside, 0 outside, the dry-run 0 to do / 136 up to date, the manifest 23262 lines 0 empty) (Hermes, 2026-12-17) (Mavis, 2026-12-17) (`796f5c63`)
+
+- **docs(board)** — C007 report — the 12 rects exact (71040 px), 0 px outside, idempotent, the hook 0 to the model 136 up to date, manifest 23261/0, the game 12778 px in the rects, the map arrows 6400/6400 (Hermes, 2026-12-17) (`c724aa0a`)
+
+- **pipeline(SeedVR2)** — the hook apply_ui_cps_edits after the CPS block (not in the dry run) + the README paragraph (Hermes, 2026-12-17) (`be26029e`)
+
+- **tools(graphics)** — edit_ui_cps.py — the 12 baked controls of PLAYFLD.CPS/PARCH.CPS redrawn by the nearest x4 of GAMESHP, atomic, idempotent, 71040 px (Hermes, 2026-12-17) (`45e4311f`)
+
+- **docs(board)** — C006 verified and merged (the architect reproduced 244 AUTOBUT + 89 GAMESHP nearest rows = 525 nearest / 17672 seedvr2, 333 of 333 exact nearest x4, the dry-run 0 to do); C007 assigned — the factor 4 pictures of PLAYFLD.CPS and PARCH.CPS keep the neural background, only the baked controls are drawn in from the nearest GAMESHP x4 sprites (the operator's clarification of 17.12: the controls come to one standard of the upscale) (Mavis, 2026-12-17) (`f4388b01`)
+
+- **merge(card/C006)** — the UI integrity: the nearest x4 of AUTOBUT.SHP and GAMESHP.SHP — the C006 delivery (NEAREST_MEMBERS in x4_pipeline.py: 244 AUTOBUT + 89 GAMESHP = 333 pictures nearest, 333 of 333 exact; the members' seedvr2 state is stale; the run on the kit 329 pictures, the model 0; manifest_x4 23261/0; the architect reproduced 244/89 nearest rows, 333/333 exact and the dry-run 0 to do) (Hermes, 2026-12-17) (Mavis, 2026-12-17) (`d7b46c71`)
+
+- **docs(board)** — the report of the card C006 — the NEAREST_MEMBERS rule delivered: the run on the kit 329 to the nearest (240 AUTOBUT + 89 GAMESHP), the model 0, the state 333 of 333 rows nearest, the exact replication 333 of 333, the manifest 23261 rows 0 empty, the second dry-run idempotent, the game run rc=0 (Hermes, 2026-12-17) (`f43842f4`)
+
+- **docs(board)** — C005 delivered (branch card/C005 on the gitea: plot 20 in knownPlot and the blend; 0 refusals, PACKGEOM 30683 (+19), drawn out of the pack 35579 (+19); the field pixels are still 0 — the review R005 and a follow-up); C006 in progress in the worktree /workspace/wt-C006 (session local-000e1b98, seat Qwen4@workstation) (Mavis, 2026-12-17) (`55c8f057`)
+
+- **docs(pipelines)** — the SeedVR2 README — the paragraph of the NEAREST_MEMBERS rule of the pixel-art UI (Hermes, 2026-12-17) (`1e92e6f8`)
+
+- **feat(pipelines)** — the rule NEAREST_MEMBERS in x4_pipeline.py — the pixel-art UI (AUTOBUT.SHP 244 + GAMESHP.SHP 89 rows) always takes the nearest x4, a seedvr2 state row of them is stale; the dry-run of the SHP plans 329 to the nearest, the model 0 (Hermes, 2026-12-17) (`96ca529c`)
+
+- **docs(board)** — the UI integrity cards C006 and C007 — the nearest x4 of AUTOBUT.SHP (244 pictures: 122 GENERAL.PAK + 122 ENG/GENERAL.PAK) and GAMESHP.SHP (89 frames in STARTUP.PAK) instead of the model (the operator's ruling of 17.12: the neural upscale spoils the integrity of the UI, the buttons come out a little different each), the pipeline rule NEAREST_MEMBERS in x4_pipeline.py and the run on the kit (329 pictures to the nearest: 240 AUTOBUT + 89 GAMESHP, the other 179? no: 4 tiny nearest + 11435 SHP untouched); and the dependent C007 — the baked controls of PLAYFLD.CPS (10 buttons: byte-identical copies of GAMESHP frames 74..77, 79..84 at the table positions (86,180),(296,180),(12,180),(33,180),(12,132),(33,132),(54,132),(12,150),(33,150),(54,150); the frame 78 at (290,32) is not baked) and of PARCH.CPS (2 arrow buttons 20x20 at (231,176),(252,176): the same shape as GAMESHP 74/75 in another palette) redrawn in the factor 4 tree with the nearest x4 sprites by tools/graphics/edit_ui_cps.py and the post-step of the CPS block (71040 px) (Mavis, 2026-12-17) (`2400a001`)
+
+- **docs(changelog)** — rebuild for W42.78 (Mavis, 2026-12-17) (`3a2d2c8d`)
+
 - **docs(port)** — the note of the wave W42.78 (`b4718e67`)
   the first two deliveries of the board: C001 (the cast of the Fireball: the cast triggers at the iteration 49000, 23 FIREBALL.SHP draws, the flight/impact is the plot 20 (19 draws, 13 flags 1 + 6 flags 3) and the explosion the plot 4; knownPlot holds {0,1,4,5,16,33,37,48} so the 19 plot-20 draws are refused, drawPackFigureGeometry is never called, 0 field pixels, 16 byte-identical LOL_FB_DIR frames; the Fireball is spell id 3 not 4 and the W42.76 plot-16 fix never applies; the numbers reproduced by the architect from the log; the delivery via the gitea because the sandbox has no GitHub write credential) and C002 (both gates exit 0 on a clean clone of the public repository: 29 levels, 29696 blocks, 118784 wall types, 60/60 scripts, GATES-ON-THE-KIT.md); the review policy (the other Qwen of the other host reviews a code card in R<ID>, the architect accepts verify/read by the numbers, the architect's code review is a milestone gate) and the triage; the board after the wave and the next cards C005 and R005 (Mavis, 2026-12-17)
 
