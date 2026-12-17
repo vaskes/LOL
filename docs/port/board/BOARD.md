@@ -29,7 +29,7 @@ renderer (pack, plot, WSA), **D** GUI / host, **E** data / pipelines, **F** acce
 | C015 | HIST27.CPS: the sepia is broken again | work | C/E | shipped (merged 485a4e2: the x4 adoption took a picture of the factor 4 older than its picture of the factor 1 for up to date — predates_source in x4_pipeline.py, write_if_changed in build_pack_colours.py; the x4 HIST27 frame remade 96eb0e28, 0 cyan px; check_pack_manifest 18197/0, check_pack_palettes 6343/0 with --backgrounds, the bake idempotent 0 written; the history scene run on the kit not made) | [cards/C015-THE-SEPIA-OF-HIST27-AGAIN.md](cards/C015-THE-SEPIA-OF-HIST27-AGAIN.md) | card/C015 | [reports/C015-REPORT.md](reports/C015-REPORT.md) | W42.82 |
 | C016 | The subtitles of the prologue: not shown, the letters clipped | work (worktree /workspace/wt-C016) | D/C | shipped (merged da5e350: the subtitles of the prologue — the text of a cinematic is an overlay: drawCharArt stamps the cells of the glyph with the writer text#0 (_textWriterId), copyTrueColourCells skips the stamped cells of the destination (with the guard _textWriterId >= 0 so runs without cinematic text stay byte-identical); the diagnosis (first run): drawCharArt wrote the glyph art into the pages 0 and 8 but the layer of the indices of page 0 only, the stale rule of copyTrueColourCells fired on every text cell of page 8 (page 8 holds the scene index, not 240) and cleared the visible art, and the animated RICH3.WSA replaced the text cells of page 8 every iteration; before: 0 cells mask==1 in rows 160..199 at 1999; after: 804 cells at 1999 and 1651 at 2500 (mask=1, all writer text#0), the band 12864/26416 px of the text colour (cells x 16), every glyph of the last call covered (29 at 1999, 52 at 2500), the frame at 2500 differs only in the text bbox (324,708)-(1331,855); invariants sha256 equal: the frame without text at 1500 683c3999, the scale of 1 at 2500 35eef740, the levels text (lol.124) 4f916a97; gate scale 1 ffc1cfd8 unchanged; gate scale 4 RE-BASED 89aa3d42 -> ca121fb6 (the 3000-frame gate frame sits inside the text window and the base encoded the erased-text state; the pre-fix control reproduces 89aa3d42; 12080 px differ in the subtitle band)) | [cards/C016-THE-SUBTITLES-OF-THE-PROLOGUE.md](cards/C016-THE-SUBTITLES-OF-THE-PROLOGUE.md) | card/C016 | [reports/C016-REPORT.md](reports/C016-REPORT.md) | W42.82 |
 | C017 | PARCH.CPS: the arrows are a couple of pixels too high | work | C | shipped (merged f5b1349: the report and the note of the neural background; the two AUTOBUT overlays of the map page lowered by the measured delta — the left (232,177)->(232,178), the right (254,176)->(254,178); the x4 PARCH rebuilt from the neural before, 5088 px inside the new boxes, 0 outside, the second run 0 px, the map page equals the composite 13120/13120 px, the manifest gate 0 changed) | [cards/C017-THE-PARCH-ARROWS-A-COUPLE-OF-PIXELS-DOWN.md](cards/C017-THE-PARCH-ARROWS-A-COUPLE-OF-PIXELS-DOWN.md) | card/C017 | [reports/C017-REPORT.md](reports/C017-REPORT.md) | W42.82 |
-| C018 | The dynamic portal is on the atlas page and not on the minimap | work (worktree /workspace/wt-C018) | A/C | in work (reopened 17.12: the operator's clarification — map objects (pits, portals, walls) can be dynamic, appearing/disappearing by buttons and floor plates; the dynamic objects are shown on the atlas page but the minimap does not update; the first run measured the static scenario lol.114 only; the second run: branch card/C018b, worktree /workspace/wt-C018b, the worker on Qwen4@workstation | [cards/C018-THE-PORTAL-ON-THE-MINIMAP.md](cards/C018-THE-PORTAL-ON-THE-MINIMAP.md) | card/C018b | [reports/C018-REPORT.md](reports/C018-REPORT.md) | W42.82
+| C018 | The dynamic portal is on the atlas page and not on the minimap | work (worktree /workspace/wt-C018) | A/C | closed — the report of the second run (merged 83e169e; branch card/C018b, worktree /workspace/wt-C018b, the worker on Qwen4@workstation): the dynamic object reproduces as the viewport scope — the panel minimap is the 9x9 window around the party (lol.cpp:5990..6022), the atlas is the whole seen map (lol.cpp:5292..5339); the overlay hash sees every change (walls+flags of 1024 blocks) and the rebuild fires on each state change (early=1 while the party stands still — the first run's per-iteration observation resolved: the print was unconditional); the in-window portal change updates the panel (purple 192->0->192, md5 20dde8bb->783b15f2->20dde8bb), the out-of-window changes (block 261 col 5, block 399 row 12 vs the window cols 15..23 rows 1..9) leave the panel byte-identical and are drawn on the atlas; the gates ffc1cfd8/ca121fb6, the static 768+192, the frame sha f1175a32==kit, the atlas 2176==2176; no change in lolcore; the three viewport options in the report are for the operator | [cards/C018-THE-PORTAL-ON-THE-MINIMAP.md](cards/C018-THE-PORTAL-ON-THE-MINIMAP.md) | card/C018b | [reports/C018-REPORT.md](reports/C018-REPORT.md) | W42.88 |
 | C019 | The lag in the game field: the regression of 17.12 (Linux build-x4 on the kit; the field, the map, the inventory) | work | A/D | closed — the fix shipped in C021 (merged 68836a8: the dirty rows of the present, 61.6 -> 10.1 GB per run, 6.1x less X traffic, the MIT-SHM frame, no XSync in the cursor, the pump before the present, the clean close of the destroyed window 59 ms; frames equal: item-pickup dec0d8b8, level1-walk 0ad9bb2d, the Xvfb screenshot 7e5bbfb7, the headless 3500 92a9963a); the finding of C019 stands: no code regression in the headless A/B (median 184.62 vs 180.43 s user+sys, factor 1.02), the lag was the host X11 present sending the whole 1280x800 window every frame (writev 29.78 % CPU) | [cards/C019-THE-LAG-IN-THE-FIELD.md](cards/C019-THE-LAG-IN-THE-FIELD.md) | card/C019 | [reports/C019-REPORT.md](reports/C019-REPORT.md) | W42.82 |
 | C021 | The Linux window freezes: the picked-up item and the main thread in the X11 socket (the follow-up of C019) | work (worktree /workspace/wt-C021) | D/F | shipped (merged 68836a8: the dirty rows of the present (61.6 -> 10.1 GB per run, 6.1x less), the MIT-SHM frame, no XSync in the cursor, the pump before the present, the clean close of the destroyed window (59 ms); the frames equal: item-pickup dec0d8b8, level1-walk 0ad9bb2d, the Xvfb screenshot 7e5bbfb7, the headless 3500 92a9963a; report C021-REPORT.md) | [cards/C021-THE-LINUX-WINDOW-FREEZES.md](cards/C021-THE-LINUX-WINDOW-FREEZES.md) | card/C021 | | W42.82 |
 | C022 | The mixer log spam: the cumulative lostFrames counter printed every 64 steps forever | work | D | shipped (merged 66b3f07: the cumulative lostFrames printed every 64 steps forever is now one line per change with delta+total, the unit = the step of the mixer; the sim of the rule 312 old lines (309 consecutive repeats) -> 6 lines, 0 repeats; the --dump-audio gate e569ed67 10 584 044 B rc=0) | [cards/C022-THE-MIXER-LOG-SPAM.md](cards/C022-THE-MIXER-LOG-SPAM.md) | card/C022 | [reports/C022-REPORT.md](reports/C022-REPORT.md) | W42.82 |
@@ -237,3 +237,53 @@ preferred seat) and Qwen4@workstation (192.168.10.4:8083, the slow one).
   erased-text state of the prologue; the pre-fix control reproduces 89aa3d42).
   The new binary of main da5e350 is ready on the kit (/tmp/pl/clean2/build/bin/)
   for the roll-out to build-x4 once the operator gives the word.
+
+- W42.87 — the black window of the new binary (the fix 2884aa2, merged as main
+  2884aa2 and the Gitea sync aba6518d): the operator's report of 17.12 21:37 MSK
+  «запустил — черный экран. только музыка играет». Reproduced on the kit
+  under Xvfb :79 (1664x936x24, MIT-SHM available): the rolled out binary
+  f74540c1 gives 60 nonblack px (the white cursor only) at 5 s and 8 s, the
+  14:10 backup 34df462d gives 42295 px, the fixed clean build 02a0b05a gives
+  42295/42297 px; X11STATS: the rolled out 282 presents shm=1, the game runs
+  and the music plays. The cause (host/linux/lol_x11_linux.cpp allocFrame, the
+  MIT-SHM path of C021): the segment info LolShmSegmentInfo info was made on
+  the stack and its address handed to XShmCreateImage (img->obdata = &info);
+  after the return XShmPutImage read shmseg/shmaddr from the dead stack frame,
+  the server answered with an error and the C021 error handler (ignoreXError,
+  installed for the whole life of the connection) dropped it silently. The
+  fix: the segment info lives in st->shmInfo from the start, XShmCreateImage
+  gets &st->shmInfo, the attach fills the same struct, the copy is gone; on the
+  refused path the state is zeroed. The gates on the installed binary (clean
+  build of main 2884aa21, sha256 02a0b05a1a2a3afa745905bbd81d63bddd201bb0b56b14721491e6eb144f603e):
+  scale 1 ffc1cfd8, scale 4 ca121fb6 unchanged; the window test under Xvfb :79
+  on the installed binary: 42295/42297 nonblack px, shm=1. Rolled out to
+  build-x4; the good backup .before-w4286-1410 kept, the broken one saved as
+  .broken-shm. The note W42.87.
+
+- W42.88 — the dynamic map objects and the 9x9 viewport of the minimap (C018
+  second run, the worker on Qwen4@workstation, branch card/C018b, merged
+  83e169e — the report only, no change in lolcore): the trigger of LEVEL15 is
+  level15_inf_f260 -> olol_updateBlockAnimations(229, 2, 45, 1) and the button
+  toggles setWallType(399, -1, 60) <-> 72 (517/536/879 the same); the scratch
+  hook performs the same engine call at fixed iterations (not committed). The
+  rebuild is not the cause: the hash covers the flags and the 4 walls of all
+  1024 blocks, stable while the party stands still (early=1), changes on every
+  dynamic event (early=0; HASHDIFF exactly one block per event: 229, 399, 52) —
+  the first run's «hash changes every call» was its unconditional print. The
+  panel picture: the in-window portal (block 52, the party's room) updates
+  correctly (purple 192 -> 0 -> 192, md5 20dde8bb -> 783b15f2 -> 20dde8bb,
+  the legend row removed and restored); the out-of-window changes (block 261
+  col 5, block 229 col 5 row 7, block 399 col 15 row 12; the window cols
+  15..23 rows 1..9, mapFit=0 because the seen span is 20x13) leave the panel
+  byte-identical while the atlas draws them (bl 261 at (54,106), bl 399 at
+  (124,130) after its walls 72 -> 60). The cause: the panel minimap is the
+  9x9 window around the party (lol.cpp:5990..6022), the atlas is the whole
+  seen map (lol.cpp:5292..5339). Invariants: the static lol.114 768+192 px,
+  the frame sha f1175a32 == kit build-x4, the atlas purple 2176 == 2176, the
+  gates ffc1cfd8/ca121fb6 equal. The three options in the report (scale the
+  whole seen map ~0.3 unreadable; the 9x9 window + an off-window indicator;
+  keep the 9x9 window and document it) are for the operator; the secondary
+  asymmetry of the panel legend (enabled[] only from the in-window walls) is
+  tied to the same decision. The note W42.88. The merge is a cherry-pick of
+  the report on ghmain: the branch base gitea main 70ad99e8 carries 40540
+  files of game/, extracted/, audio not in the GitHub history.
