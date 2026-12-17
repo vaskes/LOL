@@ -65,9 +65,12 @@ TARGET   := $(BUILD)/bin/lolport.exe
 # dropping the directory would leave those undefined and the link would fail.
 # windows.cpp needs the SDL win32 wrapper, which this tree carries
 # (backends/platform/sdl/win32/win32_wrapper, under a WIN32 guard). The
-# headless oracle selects no MIDI device (detectDevice("auto") matches the
-# AUTO/null plugin, audio/null.cpp, on every platform); windows.cpp is in the
-# set only so the plugin table and the WINMM import stay whole.
+# headless oracle selects no MIDI device: port/src/port/main.cpp names the
+# AdLib emulator as the music device on every platform (C020) - without it
+# the Windows build would select winmm (the only MT_GM device of its plugin
+# set) and the engine would wait for the title track in SoundMidiPC::init,
+# spending the whole --quit-frames budget before the prologue. windows.cpp
+# is in the set only so the plugin table and the WINMM import stay whole.
 #
 # The graphics backends in the tree are null only and the mixer is the port's
 # own offline one, so the headless oracle needs no SDL/Win32 window.
