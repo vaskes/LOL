@@ -12,6 +12,8 @@ renderer (pack, plot, WSA), **D** GUI / host, **E** data / pipelines, **F** acce
 | C004 | The plot 3 draws in the census of the portal run | read | C | backlog | [cards/C004-THE-PLOT-3-CENSUS.md](cards/C004-THE-PLOT-3-CENSUS.md) | | | |
 | C005 | The flying Fireball: the plot 20 in knownPlot and the blend | work | C/A | backlog (next; seat Qwen4@llmhost1) | [cards/C005-THE-FLYING-FIREBALL-PLOT-20.md](cards/C005-THE-FLYING-FIREBALL-PLOT-20.md) | | | |
 | R005 | The review of C005 (the other Qwen, the other host; read only) | read (review) | F | backlog (after C005 is delivered) | [cards/R005-THE-REVIEW-OF-C005.md](cards/R005-THE-REVIEW-OF-C005.md) | | | |
+| C006 | The UI integrity: the nearest x4 of AUTOBUT.SHP and GAMESHP.SHP | work (worktree /workspace/wt-C006) | E/C | backlog (next, the operator's 17.12 ruling) | [cards/C006-THE-NEAREST-X4-OF-AUTOBUT-AND-GAMESHP.md](cards/C006-THE-NEAREST-X4-OF-AUTOBUT-AND-GAMESHP.md) | | | |
+| C007 | The UI integrity: the baked controls of PLAYFLD.CPS and PARCH.CPS redrawn from the nearest GAMESHP frames | work | C/D | backlog (after C006) | [cards/C007-THE-BAKED-CONTROLS-OF-PLAYFLD-AND-PARCH.md](cards/C007-THE-BAKED-CONTROLS-OF-PLAYFLD-AND-PARCH.md) | | | |
 
 Lane rule: one work card owns `/workspace/lol`; a parallel work card runs in its own
 git worktree (the card names it); read cards may run in parallel. The BOARD.md rows are
