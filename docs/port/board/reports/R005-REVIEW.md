@@ -187,6 +187,14 @@ branch, no BOARD.md, no engine or docs changes; `saves/lol.100..119` read-only (
 in /tmp/pl/R005); no game images, saves or extracted files in the repository (the
 screenshots stay in /tmp/pl/R005 on the kit, numbers only here).
 
+## Delivery
+
+The GitHub push of `card/R005` is blocked from the worker sandbox (no github.com
+credential — the same as C001 reported), so the branch was pushed to the gitea
+`http://192.168.10.6:3000/vaskes/LOL.git` (new branch `card/R005`, read back with
+`git ls-remote`). To land it on GitHub, push from the stand or mirror the gitea
+branch — a logistics step, not part of the review.
+
 ## Recommendation
 
 **passed false.** The census part of the delivery is verified and honest (F1-F3, F6);
