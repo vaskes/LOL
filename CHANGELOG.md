@@ -18,9 +18,27 @@ The commits that are after the release v0.1.2.
 
 ### 2026-12-17
 
+- **docs(board)** — C024 shipped (the money box of the factor 4: the red stone of the inventory — the cause, the reproduction with the hooks, the fix 4bf8cf65, the numbers); C017 merged (f5b1349, the PARCH arrows lowered); C022 merged (66b3f07, the mixer loss line); the cards and the note W42.84 (Hermes, 2026-12-17) (Mavis, 2026-12-17) (`58d963a0`)
+
+- **merge(card/C022)** — the mixer loss line prints only when the counter changed — one line per change with delta+total, the unit is the step of the mixer; the sim 312 -> 6 lines, 0 repeats; the --dump-audio gate e569ed67 10 584 044 B rc=0 (Hermes, 2026-12-17) (Mavis, 2026-12-17) (`66b3f073`)
+
+- **merge(card/C017)** — the PARCH arrows lowered by the measured delta — the left overlay (232,177)->(232,178), the right (254,176)->(254,178); the x4 PARCH rebuilt from the neural before, 5088 px inside the new boxes, 0 outside, the second run 0 px; the report and the note of the neural background (Hermes, 2026-12-17) (Mavis, 2026-12-17) (`f5b13496`)
+
+- **fix(gui)** — the money box at the factor of 4 is drawn on page 0 and not through the scratch page 6 with the art of the inventory — the copy 6->0 carried the red stone of INVENT over the panel art of the playfield (the operator's report of 17.12: the crooked piece of the interface when the sum of money updates; reproduced with the inventory hook, the box was exactly the 25x22 cells, the fixed frame differs from the normal load by 25 px; the gates of 3000 frames scale 1 and 4 identical to the base) (Hermes, 2026-12-17) (Mavis, 2026-12-17) (`4bf8cf65`)
+
+- **docs** — the report of C017 — the PARCH arrows lowered by the measured delta (left +1, right +2 rows), the numbers before/after (Hermes, 2026-12-17) (`03cb1782`)
+
+- **docs(changelog)** — the changelog of the wave W42.83 (Hermes, 2026-12-17) (Mavis, 2026-12-17) (`55bd71ff`)
+
 - **docs(board)** — C023 shipped — the log firehose (the whole journal of ProgressTracker printed on every flag set, the debug lines of the scripts on stdout; the A/B on the hot save of 17.12: 20.3 MB -> 444 KB of stderr, 569 KB -> 5.3 KB of stdout, the journal 7d6ee9c6 and the frame 0fa9bca3 identical); the note W42.83; C021/C022 assigned (in work: a1d737d4; 31d2dccb, ba6a77cd) (Hermes, 2026-12-17) (Mavis, 2026-12-17) (`183a415b`)
 
+- **graphics** — the PARCH arrows lowered by the measured delta (left +1, right +2 rows): AUTOBUT_OVERLAYS (232,177)->(232,178), (254,176)->(254,178); the x4 PARCH rebuilt from the neural before, 5088 px inside the new boxes, 0 outside, the second run 0 px (Hermes, 2026-12-17) (`ded292c8`)
+
 - **fix(host/linux,platform)** — C023 the log firehose — onGameLog no longer prints the whole journal of ProgressTracker on every olol_setGameFlag (O(n^2): 20.3 MB of stderr on a hot save in 22 000 iterations) and debugC/debug print to stdout only under LOL_DEBUG; the last line is traced with --trace-input; the --dump-progress journal is byte-identical (7d6ee9c6, 834 lines) and the frame too (0fa9bca3) (Hermes, 2026-12-17) (Mavis, 2026-12-17) (`d6edd32e`)
+
+- **docs(board)** — the C022 report — the mixer loss line: one line per change (delta+total, steps), the gate e569ed67 10584044 B rc=0, the sim 312->6 lines, 0 repeats (Hermes, 2026-12-17) (`ba6a77cd`)
+
+- **fix(host/linux)** — the mixer loss line prints only when the counter changed — the cumulative lostFrames printed every 64 steps forever (the same count ~50x, the operator 17.12) is now one line per change, delta+total, unit = steps of the mixer; the sim of the rule: 312 old lines (309 consecutive repeats) -> 6 lines for 6 changes, 0 repeats; the --dump-audio gate e569ed67... 10584044 B rc=0 (Hermes, 2026-12-17) (`31d2dccb`)
 
 - **docs(changelog)** — the changelog of the wave W42.82 (Hermes, 2026-12-17) (Mavis, 2026-12-17) (`01874786`)
 
