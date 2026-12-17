@@ -3382,6 +3382,10 @@ int LoLEngine::processMagicIce(int charNum, int spellLevel) {
 			SWAP(sc[i], dc[i]);
 
 		_flagsTable[52] |= 0x04;
+		// The ice blue of the freeze (the wave W42.77): the palette of 1994
+		// turns the screen blue; the true colour path does the same to its
+		// frame numerically.
+		_screen->setFreezeTint(256);
 		static const uint8 freezeTimes[] =  { 20, 28, 40, 60 };
 		setCharacterUpdateEvent(charNum, 8, freezeTimes[spellLevel], 1);
 	}
@@ -4179,7 +4183,7 @@ void LoLEngine::transferSpellToScollAnimation(int charNum, int spell, int slot) 
 			_screen->copyRegion(201, 1, 17, 15, 6, h, 2, 2, Screen::CR_NO_P_CHECK);
 			_screen->copyRegion(208, 1, 89, 15, 6, h, 2, 2, Screen::CR_NO_P_CHECK);
 			int cp = _screen->setCurPage(2);
-			_screen->fillRect(21, 15, 89, h + 15, _flags.use16ColorMode ? 0xBB : 206);
+			_screen->fillSolidRect(21, 15, 89, h + 15, _flags.use16ColorMode ? 0xBB : 206);
 			_screen->copyRegion(112, 16, 12, h + 15, 87, 14, 2, 2, Screen::CR_NO_P_CHECK);
 
 			int y = 15;
@@ -4891,6 +4895,9 @@ void LoLEngine::stunCharacter(int charNum) {
 
 void LoLEngine::restoreSwampPalette() {
 	_flagsTable[52] &= 0xFB;
+	// The freeze is over: the ice blue of the true colour frame goes away
+	// (the wave W42.77).
+	_screen->setFreezeTint(0);
 	if (_currentLevel != 11)
 		return;
 

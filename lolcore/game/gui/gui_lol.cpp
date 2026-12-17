@@ -162,7 +162,7 @@ void LoLEngine::gui_drawScroll() {
 	if (h) {
 		_screen->copyRegion(201, 1, 17, 15, 6, h, 2, 2, Screen::CR_NO_P_CHECK);
 		_screen->copyRegion(208, 1, 89, 15, 6, h, 2, 2, Screen::CR_NO_P_CHECK);
-		_screen->fillRect(21, 15, 89, h + 15, _flags.use16ColorMode ? 0xBB : 206);
+		_screen->fillSolidRect(21, 15, 89, h + 15, _flags.use16ColorMode ? 0xBB : 206);
 	}
 
 	_screen->copyRegion(112, 16, 12, h + 15, 87, 14, 2, 2, Screen::CR_NO_P_CHECK);
@@ -543,10 +543,10 @@ void LoLEngine::gui_drawLiveMagicBar(int x, int y, int curPoints, int unk, int m
 	}
 
 	if (barHeight > 0)
-		_screen->fillRect(x, y - barHeight, x + w, y, col1);
+		_screen->fillSolidRect(x, y - barHeight, x + w, y, col1);
 
 	if (barHeight < h)
-		_screen->fillRect(x, y - h, x + w, y - barHeight, col2);
+		_screen->fillSolidRect(x, y - h, x + w, y - barHeight, col2);
 
 	if (unk > 0 && unk < maxPoints)
 		_screen->drawBox(x, y - barHeight, x + w, y, col1 - 2);

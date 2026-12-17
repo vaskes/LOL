@@ -1243,8 +1243,20 @@ int TIMInterpreter_LoL::initAnimStruct(int index, const char *filename, int x, i
 		}
 	}
 
-	if (wsa && (wsaFlags & 7))
+	if (wsa && (wsaFlags & 7)) {
+		// The composite of the scene: the first frame of the movie is drawn
+		// here, before the binding of the animation, and the movie that is
+		// played over the background of the scene must be bound to the
+		// composite before the frame is drawn.  Without the binding the
+		// frame is taken out of the movie itself from the place 0,0 (the
+		// report of the operator of the 17th of December: the dialogue of
+		// the dwarf showed a piece of the old picture at the place of
+		// DWIGHT2.WSA).  The animator takes the movie first, so that the
+		// binding sees its place on the screen.
+		_animator->init(index, wsa, x, y, wsaFlags, frameDelay);
+		_vm->bindSceneComposite(index);
 		wsa->displayFrame(0, 0, x, y, 0, 0, 0);
+	}
 
 	if (wsaFlags & 3) {
 		if (_vm->_flags.use16ColorMode) {

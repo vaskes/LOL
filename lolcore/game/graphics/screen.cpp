@@ -146,6 +146,7 @@ Screen::Screen(KyraEngine_v1 *vm, lol::Host *system, const ScreenDim *dimTable, 
 	_tcFadeNum = 0;
 	_tcFadeStep = 0;
 	_tcLampFactor = 256;
+	_tcFreezeTint = 0;
 	_tcLampAcceptanceDone = false;
 	_tcFadeSeq = 0;
 	_tcGeometryDrawn = 0;
@@ -2394,6 +2395,23 @@ bool Screen::drawPackFigureGeometry(int pageNum, const std::string &member, uint
 			    idx == 0)
 				continue;
 
+	// The plot 16 (the flying fireball, the teleporters): the tables of
+	// the transparency blend the colour of the shape with the colour of
+	// the page under it, and the table of the blend gives the entry of
+	// the palette of the screen.  The figure of the pack carries the
+	// colours of the shape, and the cell of the blend is the colour of
+	// that entry (the report of the operator of the 17th of December: the
+	// flying fireballs of the spell were not drawn).
+	bool transparencyBlend = false;
+	if ((geo.plotType == 16 || geo.plotType == 48) && _dsTransparencyTable1 && _dsTransparencyTable2) {
+		const uint8 tOffs = _dsTransparencyTable1[idx];
+		if (!(tOffs & 0x80)) {
+			const uint8 under = page ? page[at] : 0;
+			idx = _dsTransparencyTable2[(tOffs << 8) | under];
+			transparencyBlend = true;
+		}
+	}
+
 	// The colour of the pixel is the entry of the palette of the
 	// screen at its index.  At the scale of 4 the art goes with its own
 	// colour: the colour of the picture of the factor 4 is the colour of
@@ -2406,7 +2424,7 @@ bool Screen::drawPackFigureGeometry(int pageNum, const std::string &member, uint
 			const int iy = srcRow * imgScale +
 												(imgScale == scale ? (geo.flipY ? scale - 1 - sy : sy) : 0);
 			uint8 *out = dst + ((size_t)sy * scale + sx) * 4;
-			if (scale > 1 && ix >= 0 && iy >= 0 &&
+			if (scale > 1 && !transparencyBlend && ix >= 0 && iy >= 0 &&
 					ix < (int)image.width && iy < (int)image.height) {
 				const uint8 *src = &image.pixels[((size_t)iy * image.width + ix) * 4];
 				if (_dsOverlayBlendT > 0) {
@@ -3105,6 +3123,29 @@ void Screen::presentTrueColour() {
 	// host after the composition.
 
 	// The dump of the region is the state of the frame that is presented
+	// The ice blue of the freeze of the swamp (the wave W42.77): the frame
+	// of the true colour path does not take its colours from the entries of
+	// the palette of the screen, so the swap of the palette of 1994 for the
+	// ice palette does not turn it blue.  The frame is moved to the ice blue
+	// numerically: the colour goes to (0, v, 2v), v the average of the three
+	// channels, by the share of the tint.
+	if (_tcFreezeTint > 0) {
+		const int k = _tcFreezeTint;
+		const int keep = 256 - k;
+		for (int y = 0; y < frameRows; y++) {
+			uint8 *out = _tcSurface.data() + (size_t)y * (size_t)frameWidth * 4;
+			for (int x = 0; x < frameWidth; x++, out += 4) {
+				const int v = (out[0] + out[1] + out[2]) / 3;
+				int tb = v * 2;
+				if (tb > 255)
+					tb = 255;
+				out[0] = (uint8)((out[0] * keep) >> 8);
+				out[1] = (uint8)((out[1] * keep + v * k) >> 8);
+				out[2] = (uint8)((out[2] * keep + tb * k) >> 8);
+			}
+		}
+	}
+
 	// (the fade has its own frames, and they are not the frame of the
 	// screen).
 	dumpTrueColourRegion(_tcSurface.data());
@@ -3274,6 +3315,14 @@ void Screen::setLampFactor(int factor) {
 	else if (factor > 256)
 		factor = 256;
 	_tcLampFactor = factor;
+}
+
+void Screen::setFreezeTint(int strength) {
+	if (strength < 0)
+		strength = 0;
+	else if (strength > 256)
+		strength = 256;
+	_tcFreezeTint = strength;
 }
 
 // The acceptance of the art of the factor 4 under the fade: the brightness
@@ -5981,6 +6030,26 @@ void Screen::fillRect(int x1, int y1, int x2, int y2, uint8 color, int pageNum, 
 	}
 }
 
+// The fill of the content of the interface: the flat colour of the fill of
+// 1994 is the picture of the rectangle, and the art of the panel of the pack
+// under it is covered by the colour.  The fill of the interface that
+// repaints the panel keeps the art of the panel (fillRect); the fill of the
+// content does not (the report of the operator of the 17th of December: the
+// scroll of the spells was holey, the paper of it showed the relief of the
+// panel under it, and the bars of the life and of the magic of the
+// characters showed the gold of the panel).
+void Screen::fillSolidRect(int x1, int y1, int x2, int y2, uint8 color, int pageNum) {
+	if (pageNum == -1)
+		pageNum = _curPage;
+
+	fillRect(x1, y1, x2, y2, color, pageNum);
+
+	// fillRect kept the art of the interface under the rectangle: the
+	// content of the fill covers it, the cell is the colour of the fill.
+	if (_trueColour)
+		clearTrueColourRect(pageNum, x1, y1, x2 - x1 + 1, y2 - y1 + 1);
+}
+
 void Screen::drawBox(int x1, int y1, int x2, int y2, int color) {
 	drawClippedLine(x1, y1, x2, y1, color);
 	drawClippedLine(x1, y1, x1, y2, color);
@@ -7019,7 +7088,7 @@ void Screen::drawShape(uint8 pageNum, const uint8 *shapeData, int x, int y, int 
 					                                    shapeOrigin.frame, geo, &why, value);
 			} else {
 				const bool ownColorPlot = ((ppc == 5 || ppc == 37) && (flags & kDRAWSHP_COLOR));
-				const bool knownPlot = (((ppc == 0 || ppc == 1 || ppc == 4 || ppc == 5 || ppc == 33 || ppc == 37) &&
+				const bool knownPlot = (((ppc == 0 || ppc == 1 || ppc == 4 || ppc == 5 || ppc == 16 || ppc == 33 || ppc == 37 || ppc == 48) &&
 				                        !(flags & kDRAWSHP_COLOR)) || ownColorPlot);
 				if (!knownPlot) {
 					snprintf(whyBuffer, sizeof(whyBuffer),

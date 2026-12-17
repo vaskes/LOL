@@ -664,6 +664,16 @@ int WSAMovie_v2::open(const char *filename, int unk1, Palette *palBuf) {
 			// the rest of the page alone.
 			if (!(unk1 & 2))
 				_flags |= WF_OFFSCREEN_DECODE;
+			// The page member that carries the first frame of its own:
+			// the pack holds the whole frames of the member (the picture
+			// of every frame over nothing), not the deltas over the page,
+			// and the runtime draws the frame of the pack as a picture
+			// (the flag 0x08 of the index of the graphics; the report of
+			// the operator of the 17th of December: PUMP1.WSA in the pump
+			// room of the level 12).  The path of the picture draws the
+			// frame of the pack over the page of the scene.
+			if ((animation->flags & 0x08) != 0)
+				_flags |= WF_OFFSCREEN_DECODE;
 			_currentFrame = _numFrames;
 			_packOnly = true;
 

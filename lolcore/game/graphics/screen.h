@@ -1451,6 +1451,19 @@ public:
 	 */
 	void setLampFactor(int factor);
 
+	/** The share of the ice blue of the freeze of the swamp (0..256).
+	 *
+	 * The freeze of the Gorkha Swamp of 1994 swaps the palette of the scene
+	 * for the ice palette: the whole screen turns blue.  The art of the pack
+	 * takes its colours from the pictures of the pack and not from the
+	 * entries of the palette, so the ice blue is applied to the frame
+	 * numerically: the colour is moved to (0, v, 2v), v the average of the
+	 * three channels (the ice palette of 1994 is built that way).
+	 *
+	 * @param strength  the share of the tint, in the 256ths of the colour
+	 */
+	void setFreezeTint(int strength);
+
 	/** True when the art of the factor 4 is on the screen.
 	 *
 	 * The art of the factor 4 is the block of the true colour of a figure
@@ -1490,6 +1503,10 @@ public:
 
 	void shuffleScreen(int sx, int sy, int w, int h, int srcPage, int dstPage, int ticks, bool transparent);
 	void fillRect(int x1, int y1, int x2, int y2, uint8 color, int pageNum = -1, bool xored = false);
+	// The fill of the content of the interface (the paper of the scroll of the
+	// spells, the bars of the life and of the magic of the characters):
+	// the flat colour of 1994 covers the art of the pack under the rectangle.
+	void fillSolidRect(int x1, int y1, int x2, int y2, uint8 color, int pageNum = -1);
 
 	void clearPage(int pageNum);
 
@@ -2078,6 +2095,13 @@ protected:
 
 	// The factor of the lamp: 256 means that the lamp does not touch the art.
 	int _tcLampFactor;
+
+	// The tint of the freeze of the swamp (the wave W42.77): the share,
+	// in the 256ths, of the ice blue that the frame is moved to.  The
+	// palette of 1994 turns the whole screen to the ice palette; the art
+	// of the factor 4 does not go through the palette of the screen, so
+	// the blue is applied to the frame numerically.
+	int _tcFreezeTint;
 
 	// The lamp of the acceptance was lit already (LOL_LAMP_FACTOR).
 	bool _tcLampAcceptanceDone;
