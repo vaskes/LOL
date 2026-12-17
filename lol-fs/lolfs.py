@@ -26,12 +26,13 @@ No sequence search: the dictionary is a compressed installer archive of
 high entropy — a random 4-byte sequence is expected 196353632 / 256^4 =
 0.046 times in it — so multi-byte matching is useless and every byte stands
 alone (the operator, 16.12.2026).  Size is a non-goal (the README): the
-artifact is 4x the payload plus the 62-byte header.
+artifact is 4x the payload plus the 94-byte header.
 
-Container LOLFS1, all integers little-endian (a big-endian host is refused
-loudly at startup):
+Container LOLFS2, all integers little-endian (a big-endian host is refused
+loudly at startup).  The legacy LOLFS1 — a 62-byte header, no payload sha256 —
+is still read; new artifacts are LOLFS2:
 
-  magic   8s   b"LOLFS1\\0\\0"
+  magic   8s   b"LOLFS2\\0\\0"
   form    H    1 = offset table (pi-fs), the form of the module.  The
                SHAKE256 full-copy stream form was rejected by the operator
                ruling of 16.12.2026 (lol-fs/README.md, "Encoding"): it looks
@@ -41,6 +42,7 @@ loudly at startup):
   keysize Q    size of the dictionary file, bytes
   paylen  Q    size of the payload, bytes
   crc32   I    zlib.crc32 of the payload
+  paysha  32s  sha256 of the payload (LOLFS2; the legacy LOLFS1 has none)
   body    paylen * 4   the offsets, uint32 LE, every one < keysize
 
 Commands:
@@ -104,7 +106,7 @@ import traceback
 import zlib
 from array import array
 
-LOLFS_VERSION = "1.1.0"
+LOLFS_VERSION = "1.1.1"
 
 MAGIC = b"LOLFS2\x00\x00"          # the format `encode` writes: the header
                                    # carries the payload sha256 (stronger
@@ -522,9 +524,11 @@ def read_artifact(path):
     return keysha, keysize, paylen, crc, paysha, body
 
 
-def decode_payload(key_path, keysha, keysize, paylen, crc, body,
+def decode_payload(key_path, keysha, keysize, paylen, crc, body, paysha=None,
                    quiet=False, timings=None):
-    """Gate on the whole copy first, then read payload[i] = dictionary[offset_i]."""
+    """Gate on the whole copy first, then read payload[i] = dictionary[offset_i].
+    `paysha` (the LOLFS2 header pin) is checked against the decoded payload when
+    given, so this path carries the same integrity guarantee as decode_stream."""
     t = timings if timings is not None else {}
     if sys.byteorder != "little":
         raise LolFsError(
@@ -579,6 +583,12 @@ def decode_payload(key_path, keysha, keysize, paylen, crc, body,
             "CRC mismatch: the payload read is %08x, the artifact pins %08x — "
             "the dictionary is not the copy the encoder used, or the artifact "
             "is corrupt" % (got, crc), 3)
+    if paysha is not None:
+        psha = hashlib.sha256(bytes(out)).digest()
+        if psha != paysha:
+            raise LolFsError(
+                "the payload sha256 is %s, the artifact pins %s — the payload "
+                "is corrupt (LOLFS2)" % (psha.hex(), paysha.hex()), 3)
     return bytes(out)
 
 

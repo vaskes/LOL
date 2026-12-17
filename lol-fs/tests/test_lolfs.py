@@ -88,8 +88,9 @@ class LolfSTestCase(unittest.TestCase):
         lolfs.write_artifact(art, dic.size, lolfs.sha256_file(dict_path),
                              len(payload), zlib.crc32(payload),
                              hashlib.sha256(payload).digest(), offsets)
-        keysha, keysize, paylen, crc, _paysha, body = lolfs.read_artifact(art)
-        out = lolfs.decode_payload(dict_path, keysha, keysize, paylen, crc, body)
+        keysha, keysize, paylen, crc, paysha, body = lolfs.read_artifact(art)
+        out = lolfs.decode_payload(dict_path, keysha, keysize, paylen, crc,
+                                   body, paysha)
         self.assertEqual(out, payload)
         return art, offsets
 
@@ -1284,6 +1285,31 @@ class IndependentReviewTest(unittest.TestCase):
         doc = json.loads(r.stdout)
         self.assertEqual(doc["crc32"], "00000000")  # a string, not the integer 0
         self.assertIsInstance(doc["crc32"], str)
+
+    def test_corrupt_paysha_in_lolfs2_header_is_rc3(self):
+        # LOLFS2 (Gemini's review noted the missing negative test): corrupting
+        # the payload-sha256 field in the header is caught even though the body
+        # and its CRC32 are intact — the sha256 is the stronger accidental-
+        # corruption check, and this is the test that the new field actually
+        # fires.  The paysha field is the last 32 bytes of the 94-byte header
+        # (offset 62, right after the 4-byte crc32).
+        pay = os.path.join(self.tmp, "p.bin")
+        with open(pay, "wb") as f:
+            f.write(synth(1024, 31))
+        art = os.path.join(self.tmp, "art.lolfs")
+        r = self._cli("encode", "--key", self.key, "--in", pay, "--out", art,
+                      "--quiet")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        with open(art, "r+b") as f:
+            f.seek(62)
+            b = f.read(1)
+            f.seek(62)
+            f.write(bytes([b[0] ^ 0x01]))  # flip one bit of the paysha field
+        r = self._cli("decode", "--key", self.key, "--in", art, "--out",
+                      os.path.join(self.tmp, "o.bin"), "--quiet")
+        self.assertEqual(r.returncode, 3)
+        self.assertIn("payload sha256", r.stderr)
+        self.assertNotIn("Traceback", r.stderr)
 
 
 @unittest.skipIf(lolfs._np is None,

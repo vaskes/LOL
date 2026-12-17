@@ -1,6 +1,6 @@
 # LOL-FS
 
-> **STATUS: SHIPPED (1.1.0)** — the tool is `lol-fs/lolfs.py` (stdlib-only
+> **STATUS: SHIPPED (1.1.1)** — the tool is `lol-fs/lolfs.py` (stdlib-only
 > Python, CPU-only): the assembler of the pi-fs offset table (W43.1), the
 > extractor (GOG installer / ISO 9660 / directory), the manifest, the
 > freshness gate and the rebuild (W43.2), with the progress bar and ETA,
@@ -39,8 +39,11 @@
 > `"00000000"` in the decode JSON.  1.1.0 is a container-format change: LOLFS2
 > — the header now carries sha256(payload), a stronger accidental-corruption
 > check than the CRC32 alone (not a tamper proof; the manifest's `file_sha256`
-> stays that), and the legacy LOLFS1 is still read.  62 tests, incl. the
-> regressions the external reviews found.
+> stays that), and the legacy LOLFS1 is still read.  1.1.1 is the Gemini
+> LOLFS2-review cleanup: the module docstring describes LOLFS2, `decode_payload`
+> checks the payload sha256 too (the same guarantee as `decode_stream`), and a
+> negative test pins that a corrupt paysha field is caught (rc 3).  63 tests,
+> incl. the regressions the external reviews found.
 > The external hosting of the artifact is the operator's action and is pending
 > the artifact (the HD pack itself is produced by the AI pipeline outside this
 > module).
