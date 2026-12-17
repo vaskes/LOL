@@ -29,6 +29,7 @@ renderer (pack, plot, WSA), **D** GUI / host, **E** data / pipelines, **F** acce
 | C016 | The subtitles of the prologue: not shown, the letters clipped | work | D/C | backlog (the operator's report of 17.12) | [cards/C016-THE-SUBTITLES-OF-THE-PROLOGUE.md](cards/C016-THE-SUBTITLES-OF-THE-PROLOGUE.md) | | | |
 | C017 | PARCH.CPS: the arrows are a couple of pixels too high | work | C | backlog (the operator's report of 17.12) | [cards/C017-THE-PARCH-ARROWS-A-COUPLE-OF-PIXELS-DOWN.md](cards/C017-THE-PARCH-ARROWS-A-COUPLE-OF-PIXELS-DOWN.md) | | | |
 | C018 | The dynamic portal is on the atlas page and not on the minimap | work | A/C | backlog (the operator's report of 17.12) | [cards/C018-THE-PORTAL-ON-THE-MINIMAP.md](cards/C018-THE-PORTAL-ON-THE-MINIMAP.md) | | | |
+| C019 | The lag in the game field: the regression of 17.12 (Linux build-x4 on the kit; the field, the map, the inventory) | work | A/D | backlog (the operator's report of 17.12; the regression) | [cards/C019-THE-LAG-IN-THE-FIELD.md](cards/C019-THE-LAG-IN-THE-FIELD.md) | | | |
 
 Lane rule: one work card owns `/workspace/lol`; a parallel work card runs in its own
 git worktree (the card names it); read cards may run in parallel. The BOARD.md rows are
