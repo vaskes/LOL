@@ -100,3 +100,29 @@ the `drawPackFigureGeometry` overlay blend of `ee9cea6` (the
 the kit's `lolcore/`, `host/`, `build-x4/`, `port/src`; saves read-only; no
 game images/screenshots in the repository (numbers only); never push main,
 never merge.
+
+## The operator's clarification (17.12, 18:19)
+
+- the machine is free: Firefox works and typing in it is fine at the same
+  moment, so it is NOT the load of the kit — it is the game's own response;
+- the latency is 0.5–1 s per mouse click or key press; sometimes a control
+  does not work at all (rare).
+
+So the cost is paid per interaction in the game (not in the intro/menu),
+not per frame alone: the work triggered by an input event in the field
+frame. The measurement must therefore be taken around the input handling
+of the engine and around the steps of the field frame that it triggers:
+`LoLEngine::updatePanelOverlay()` (the rebuild of the canvas
+`96 x 234 x scale^2` — 1664x936 = 1.56 M cells at scale 4 — and the copy to
+`setFrameOverlay()`), `Screen::updateFrameIndices()` (the nearest search of
+the palette over the frame and the overlay, 416x234 = 97 344 cells at the
+factor 1, 254 entries), `Screen::setFrameOverlay()` (the copy of the RGBA
+layer), `Screen::presentTrueColour()` / `composeOverlay()` (the loop over
+1.56 M cells per frame), `blitFrameIndices()` / `blitFrameOverlayField()`
+(the copies to the host), and the input path of the engine
+(`checkInput`, the click handlers — `clickedScene`, `clickedSceneDropItem`,
+`backpackClickSlot`, `updatePanelOverlay` callers). The temporary timing
+prints in the kit copy only (`clock_gettime(CLOCK_MONOTONIC)`, the sum per
+name over 100 frames and the max per call), then bisect what the marker
+names.
+
