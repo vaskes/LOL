@@ -234,6 +234,8 @@ struct X11Window::State {
 
 	/** True when the window was closed by the window manager. */
 	bool quit = false;
+	/** The quit of a destroyed window was handed to the game (once). */
+	bool quitHanded = false;
 
 	/** The visual of the screen and its depth: the image of the window is
 	 *  made for them, and it is made again when the window changes size. */
@@ -425,14 +427,29 @@ static uint32_t mapModifiers(unsigned int state) {
 }
 
 /**
- * The X server error that the host lets pass.
+ * The X server error that the host lets pass (the card C021).
  *
- * The host asks the X server for the focus of the window, and the
- * server may answer that it cannot: on a rootless server (Xwayland
- * inside a Wayland session) the window is not viewable right after
- * XMapWindow, and the ask of the focus answers BadMatch there.
+ * The host installs this handler for the whole life of the connection
+ * (open): the errors of the server must not end the game — the ask of
+ * the focus and the making of the cursor are not followed by XSync any
+ * more, and an error that comes late would find the default handler of
+ * Xlib, which ends the process.
+ *
+ * One error is not dropped but acted on: the window was destroyed under
+ * the game (the close of the window by the window manager, or by
+ * xdotool windowclose, which destroys the window). The requests to the
+ * destroyed window answer BadWindow or BadDrawable; the game learns of
+ * it here, it sets the quit flag, and the pump hands the quit to the
+ * game in the iteration that follows — the window that is gone ends the
+ * game instead of keeping it alive with no window at all.
  */
-static int ignoreXError(Display *, XErrorEvent *) {
+static X11Window::State *s_errorWindow = nullptr;
+
+static int ignoreXError(Display *, XErrorEvent *e) {
+	if (s_errorWindow && e && s_errorWindow->window &&
+	    (e->error_code == BadDrawable || e->error_code == BadWindow) &&
+	    e->resourceid == (unsigned long)s_errorWindow->window)
+		s_errorWindow->quit = true;
 	return 0;
 }
 
@@ -499,6 +516,7 @@ bool X11Window::open(int width, int height, const std::string &title, std::strin
 	// error that comes late would find the default handler of Xlib,
 	// which ends the process.
 	XSetErrorHandler(ignoreXError);
+	s_errorWindow = st;
 	st->display = display;
 	st->screen = DefaultScreen(display);
 
@@ -672,6 +690,11 @@ void X11Window::present(const Surface &screen, const Palette &palette, bool forc
 #if LOLCORE_HAVE_X11
 	State *st = _state;
 	if (!st->display || !st->window || !st->image)
+		return;
+	// The window is gone (the card C021): the error handler saw the
+	// request to the destroyed window and set the quit flag; the game
+	// ends in the pump that follows, and there is nothing to show.
+	if (st->quit)
 		return;
 
 	// The measure of the window: the whole present is timed.
@@ -1078,6 +1101,19 @@ void X11Window::pump(LinuxHost &host) {
 			break;
 		}
 	}
+
+	// The window was destroyed under the game (the card C021): the error
+	// handler of the host set the quit flag on the BadWindow/BadDrawable
+	// of the last request. The quit goes to the game in this iteration:
+	// the window that is gone ends the game, the way the close message
+	// of the window manager ends it.
+	if (st->quit && !st->quitHanded) {
+		st->quitHanded = true;
+		Event evt;
+		evt.type = kEventQuit;
+		host.pushEvent(evt);
+		host.eventManager()->quitGame();
+	}
 #else
 	(void)host;
 #endif
@@ -1088,6 +1124,9 @@ void X11Window::close() {
 	State *st = _state;
 	if (!st || !st->display)
 		return;
+	// The error handler serves no window any more: the requests of the
+	// close below are on purpose, and they are not the quit of the game.
+	s_errorWindow = nullptr;
 	// The buffer of the pixels goes first: the shared memory of the
 	// frame is detached and removed with it (the card C021).
 	freeFrame();
