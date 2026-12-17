@@ -13,9 +13,37 @@
 #
 # The framework is not here: there is no ScummVM object in this link.
 
+# The platform of the build.  linux is the test environment and stays the
+# default: its flags are the ones of today, byte for byte.  windows is the
+# x86_64 MinGW-w64 cross build; CROSS is the prefix of the cross compiler
+# (x86_64-w64-mingw32- on the kit).
+PLATFORM ?= linux
+CROSS    ?=
+
+# The host of the build.  host/windows has no sources yet (C009 brings it),
+# so its list is empty there; this build does not create host/windows.
+ifeq ($(PLATFORM),windows)
+  HOST_DIR := host/windows
+else
+  HOST_DIR := host/linux
+endif
+
+# The compiler: for windows the cross one, unless the user gave their own
+# CXX/CC.  make carries a built-in default (CXX=g++, CC=cc, origin "default"),
+# so "undefined" never matches: a user override is a command line, environment
+# or override value, and those are the only flavors that count here.
+ifeq ($(PLATFORM),windows)
+  ifeq ($(filter command line environment override,$(origin CXX)),)
+    CXX := $(CROSS)g++
+  endif
+  ifeq ($(filter command line environment override,$(origin CC)),)
+    CC  := $(CROSS)gcc
+  endif
+endif
+
 CXX      ?= g++
 CXXFLAGS ?= -std=c++17 -O1 -g -Wall -Wextra -Wno-unused-parameter \
-            -I lolcore -I host/linux \
+            -I lolcore -I $(HOST_DIR) \
             -DENABLE_KYRA=1 -DENABLE_KYRA1=1 -DENABLE_LOL=1
 LDFLAGS  ?=
 LDLIBS   ?= -lz -lm
@@ -74,31 +102,46 @@ CORE_SRCS := \
 	 lolcore/host/lol_debugger.cpp \
 	 lolcore/host/lol_surface.cpp
 
-HOST_SRCS := \
-	host/linux/lol_host_linux.cpp \
-	host/linux/lol_main.cpp \
-	host/linux/lol_mixer_linux.cpp \
-	host/linux/lol_savefiles_linux.cpp \
-	host/linux/lol_script_linux.cpp \
-	host/linux/lol_progress_linux.cpp \
-	host/linux/lol_x11_linux.cpp
+# The host sources of the platform.  host/linux has the seven files of the
+# working host; host/windows has none yet (C009 brings them), so the list is
+# empty there and the Windows build of this card is the core only.
+HOST_SRCS := $(wildcard $(HOST_DIR)/*.cpp)
 
 # The window of the game is X11. The build works without it: the host
-# stays headless and --interactive says that there is no X11.
+# stays headless and --interactive says that there is no X11.  The Windows
+# build has no X11: the block is not run, so LOLCORE_HAVE_X11 is not defined.
+ifneq ($(PLATFORM),windows)
 X11_CFLAGS := $(shell pkg-config --cflags x11 2>/dev/null)
 X11_LIBS   := $(shell pkg-config --libs x11 2>/dev/null)
 ifneq ($(X11_LIBS),)
 CXXFLAGS += -DLOLCORE_HAVE_X11=1 $(X11_CFLAGS)
 LDLIBS   += $(X11_LIBS)
 endif
+endif
 
-ALL_SRCS := $(PLATFORM_SRCS) $(DATA_SRCS) $(CORE_SRCS) $(GAME_SRCS) $(HOST_SRCS)
-OBJS     := $(patsubst %.cpp,$(OBJDIR)/%.o,$(ALL_SRCS))
-DEPS     := $(OBJS:.o=.d) $(LUA_OBJS:.o=.d)
+# The core objects: the four lists (platform, data, the core of lolcore/host,
+# game) -- everything the engine needs, with no host.  The host objects are
+# separate, so the names do not depend on the host.
+CORE_OBJS := $(patsubst %.cpp,$(OBJDIR)/%.o,$(PLATFORM_SRCS) $(DATA_SRCS) $(CORE_SRCS) $(GAME_SRCS))
+HOST_OBJS := $(patsubst %.cpp,$(OBJDIR)/%.o,$(HOST_SRCS))
+OBJS      := $(CORE_OBJS) $(HOST_OBJS)
+DEPS      := $(OBJS:.o=.d) $(LUA_OBJS:.o=.d)
 
-TARGET   := $(BINDIR)/lolcore
+ifeq ($(PLATFORM),windows)
+  # The Windows link is static: the exe carries the runtime, no DLL.  The
+  # target is the player of the story, lolcore.exe.
+  LDFLAGS += -static -static-libgcc -static-libstdc++
+  TARGET  := $(BINDIR)/lolcore.exe
+else
+  TARGET  := $(BINDIR)/lolcore
+endif
 
 all: independence $(TARGET)
+
+# The core of the port -- platform, data, the core of lolcore/host, game and
+# the Lua of the scripts -- without the host.  On Windows this is the whole
+# cross build of this card (host/windows comes with C009).
+core: $(CORE_OBJS) $(LUA_OBJS)
 
 $(TARGET): $(OBJS) $(LUA_OBJS)
 	@mkdir -p $(dir $@)
@@ -224,4 +267,4 @@ clean:
 
 -include $(DEPS)
 
-.PHONY: all clean independence frame-gate progress-check json-reader-check png-reader-check surface-rgba-check pack-reader-check emc-trace-check lua-runtime-check
+.PHONY: all core clean independence frame-gate progress-check json-reader-check png-reader-check surface-rgba-check pack-reader-check emc-trace-check lua-runtime-check
