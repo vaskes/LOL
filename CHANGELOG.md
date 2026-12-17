@@ -18,6 +18,16 @@ The commits that are after the release v0.1.2.
 
 ### 2026-12-17
 
+- **docs(board)** — C010 verified (merged 3cdd7c3; interactive == headless == Linux A 43f0ff1d); C012 assigned (Hermes, 2026-12-17) (Mavis, 2026-12-17) (`4e2042ee`)
+
+- **merge(card/C010)** — the Win32 window of --interactive — host/windows/lol_win32_windows.{h,cpp} (the port of lol_x11_linux: CreateWindowExW, StretchDIBits over a BGRA DIB, the key table, mouse, cursor, WM_CLOSE, the pump, 16 ms throttle); the Makefile links -luser32 -lgdi32 for windows only; interactive under xvfb-run wine64 equals headless and Linux A 43f0ff1d (3072054 bytes), 2 runs rc=0, the window shown 451/1012 frames; exe PE32+ system DLLs GDI32/KERNEL32/msvcrt/USER32 (Hermes, 2026-12-17) (Mavis, 2026-12-17) (`3cdd7c3a`)
+
+- **docs(board)** — C010 report — the Win32 window: interactive == headless == linux A 43f0ff1d (3072054 bytes), two runs rc=0 in 18 s/17 s, exe PE32+ system DLLs only, -lgdi32 added for PLATFORM=windows (Hermes, 2026-12-17) (`86def7e8`)
+
+- **feat(host/windows)** — the Win32 window of --interactive (C010): Win32Window, the port of lol_x11_linux.cpp — RegisterClassExW/CreateWindowExW, WM_PAINT StretchDIBits from a 32bpp BGRA DIB, the key table to lol::KeyCode, the mouse events, the cursor, WM_CLOSE -> kEventQuit, the pump in pollEvent, the 16 ms present throttle, --window=WxH; the Makefile links -luser32 -lgdi32 for PLATFORM=windows only (Hermes, 2026-12-17) (`1ae66b48`)
+
+- **docs(changelog)** — rebuild for C009 (Mavis, 2026-12-17) (`5e557838`)
+
 - **docs(board)** — C009 verified (merged 53ee72d; wine == Linux: A 43f0ff1d, B dce95158, palette ef115a0e); C010 and C011 assigned (Hermes, 2026-12-17) (Mavis, 2026-12-17) (`139cc002`)
 
 - **merge(card/C009)** — the Windows host, headless — host/windows (9 files, 2666 lines): the same CLI, the virtual clock and mixer timeline as host/linux, UTF-8→UTF-16 paths, binary outputs; lolcore.exe PE32+ static (KERNEL32/msvcrt only); under wine64 scenario A (menu) sha256 43f0ff1d and scenario B (map page) dce95158 EQUAL to the Linux build of the same sources, palette dumps equal, --interactive answers the C010 message rc=2 (Hermes, 2026-12-17) (Mavis, 2026-12-17) (`53ee72d5`)
