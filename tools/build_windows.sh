@@ -134,7 +134,8 @@ EOF
         echo "the data of $TREE is copied into $DIST (--with-data): the folder holds game data now"
         for d in game port/data docs/port/scripts; do
             [ -d "$TREE/$d" ] || fail "--tree $TREE has no $d: it is not a data tree"
-            cp -r "$TREE/$d" "$DIST/" || fail "the copy of $d failed"
+            mkdir -p "$DIST/$d" || fail "cannot create $DIST/$d"
+            cp -r "$TREE/$d/." "$DIST/$d/" || fail "the copy of $d failed"
         done
     else
         echo "no game data in $DIST: the data tree goes next to the exe (--with-data copies it)"
