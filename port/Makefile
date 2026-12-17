@@ -37,8 +37,11 @@ BUILD    ?= build
 ifeq ($(PLATFORM),windows)
 CXX      := $(CROSS)g++
 # The Windows oracle: no -DPOSIX -DUNIX, none of the USE_* of the libraries
-# the kit has no MinGW build of, no freetype include path.
-CXXFLAGS ?= -std=c++17 -O1 -g -w -DFORBIDDEN_SYMBOL_ALLOW_ALL -DENABLE_KYRA=1 -DENABLE_KYRA1=1 -DENABLE_LOL=1 -DUSE_NULL_DRIVER=1 -DADVDETECTION_STATIC=1 -DUSE_ZLIB=1 -DUSE_TRANSLATION=1 -DUSE_RGB_COLOR=1 -DSCUMM_LITTLE_ENDIAN -Isrc -Isrc/engines
+# the kit has no MinGW build of, no freetype include path. -DWIN32: the
+# x86_64 MinGW-w64 compiler defines _WIN32 but not WIN32, and the upstream
+# sources (the null platform's filesystem factory choice among them) gate on
+# WIN32, the way MSVC defines it on x64 too.
+CXXFLAGS ?= -std=c++17 -O1 -g -w -DFORBIDDEN_SYMBOL_ALLOW_ALL -DWIN32 -DENABLE_KYRA=1 -DENABLE_KYRA1=1 -DENABLE_LOL=1 -DUSE_NULL_DRIVER=1 -DADVDETECTION_STATIC=1 -DUSE_ZLIB=1 -DUSE_TRANSLATION=1 -DUSE_RGB_COLOR=1 -DSCUMM_LITTLE_ENDIAN -Isrc -Isrc/engines
 LDLIBS   ?= -lz
 LDFLAGS  ?= -static -static-libgcc -static-libstdc++
 TARGET   := $(BUILD)/bin/lolport.exe
@@ -81,7 +84,28 @@ WINDOWS_EXCLUDE_DIRS := \
 	src/backends/plugins/riscos \
 	src/backends/plugins/sdl \
 	src/backends/plugins/wii
-WINDOWS_EXCLUDE_FILES :=
+# The files below include a third-party or non-Windows header unconditionally
+# (upstream builds them only under the matching USE_* flag, this tree has no
+# module.mk): the ALSA OPL emulation (sys/ioctl.h + the ALSA headers, nothing
+# in the tree references it), the samplerate adapter of mt32 (samplerate.h,
+# never selected: the MT32EMU_WITH_*_RESAMPLER macros are undefined, so
+# createDelegate returns NULL and nothing references the adapter), the MPEG2
+# video codec (mpeg2dec/mpeg2.h; the one reference, codec.cpp, is under
+# USE_MPEG2), the GIF image decoder (gif_lib.h) and the curl networking files
+# (curl/curl.h). None of them is reachable from the headless LoL oracle with
+# the USE_* switches of the Windows build off. The Bink video decoder is out
+# for the mirror-image reason: its header is under USE_BINK, its .cpp is not,
+# and nothing outside it references the decoder.
+WINDOWS_EXCLUDE_FILES := \
+	src/audio/alsa_opl.cpp \
+	src/audio/softsynth/mt32/srchelper/SamplerateAdapter.cpp \
+	src/image/codecs/mpeg.cpp \
+	src/image/gif.cpp \
+	src/video/bink_decoder.cpp \
+	src/backends/networking/basic/curl/url.cpp \
+	src/backends/networking/basic/curl/socket.cpp \
+	src/backends/networking/http/curl/connectionmanager-curl.cpp \
+	src/backends/networking/http/curl/networkreadstream-curl.cpp
 else
 CXX      ?= g++
 CXXFLAGS ?= -std=c++17 -O1 -g -w -DFORBIDDEN_SYMBOL_ALLOW_ALL -DPOSIX -DUNIX -DENABLE_KYRA=1 -DENABLE_KYRA1=1 -DENABLE_LOL=1 -DUSE_NULL_DRIVER=1 -DADVDETECTION_STATIC=1 -DUSE_MAD=1 -DUSE_VORBIS=1 -DUSE_FLAC=1 -DUSE_ALSA=1 -DUSE_GIF=1 -DUSE_PNG=1 -DUSE_JPEG=1 -DUSE_ZLIB=1 -DUSE_BINK=1 -DUSE_INDEO3=1 -DUSE_FREETYPE2=1 -DUSE_CURL=1 -DUSE_TRANSLATION=1 -DUSE_RGB_COLOR=1 -DSCUMM_LITTLE_ENDIAN -Isrc -Isrc/engines -I/usr/include/freetype2

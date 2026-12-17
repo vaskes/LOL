@@ -168,8 +168,11 @@ void PortOSystem::initBackend() {
 		char tmp[MAX_PATH + 1];
 		const DWORD len = GetTempPathA(sizeof(tmp) - 1, tmp);
 		Common::String dir = len > 0 ? Common::String(tmp) : Common::String(".\\");
-		if (!dir.empty() && (dir.back() == '\\' || dir.back() == '/'))
-			dir.erase(dir.size() - 1);
+		if (!dir.empty()) {
+			const char last = dir[dir.size() - 1];
+			if (last == '\\' || last == '/')
+				dir.erase(dir.size() - 1);
+		}
 		_savefileManager = new PortSaveFileManager(dir + "\\lolport-saves");
 	}
 #else
