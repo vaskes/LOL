@@ -26,11 +26,13 @@ renderer (pack, plot, WSA), **D** GUI / host, **E** data / pipelines, **F** acce
 | C014 | The frame parity of the Windows oracle: why the engine leaves runGame() early (the follow-up of C013) | work (worktree /workspace/wt-C014) | D/F | delivered (handover 2026-12-17; branch card/C014 c92381e8, d6f79c51: the Makefile restored — the Windows oracle links rc=0; the cause localised: the Windows framebuffer is never painted — copyRectToScreen 0 calls, showIntro loop entered with shouldQuit=1, 0 iterations, the 600 frames spent before the intro loop; the parity NOT fixed; the follow-up C020) | [cards/C014-THE-FRAME-PARITY-ON-WINDOWS.md](cards/C014-THE-FRAME-PARITY-ON-WINDOWS.md) | card/C014 | [reports/C014-REPORT.md](reports/C014-REPORT.md) | W42.82 |
 | R013 | The review of C013 (the other Qwen, the other host; read only) | read (review) | F | done — passed false (2026-12-17; F1 the committed tree does not link (647 objects compile, rc=2; midi windows.cpp excluded, curl refs), F2 the report's Windows numbers are an uncommitted variant, F3 the docs repeat the claim, F4 the Linux side reproduces exactly (071055dd, 295b821d, 686 objects), F5 the finding real on the variant, F6 the shim notes (QPC freq per call, GetModuleFileNameA, struct tm lt), F7 the upstream files clean, F8 the ruled-out list, F9 hygiene) | [cards/R013-THE-REVIEW-OF-C013.md](cards/R013-THE-REVIEW-OF-C013.md) | card/R013 | [reports/R013-REVIEW.md](reports/R013-REVIEW.md) | W42.82 |
 | C020 | The Windows oracle paints nothing: the frame limit is spent before the intro loop (the follow-up of C014) | work (worktree /workspace/wt-C020) | D/F | in work (2026-12-17) | [cards/C020-THE-WINDOWS-ORACLE-PAINTS-NOTHING.md](cards/C020-THE-WINDOWS-ORACLE-PAINTS-NOTHING.md) | card/C020 | | W42.82 |
-| C015 | HIST27.CPS: the sepia is broken again | work | C/E | backlog (the operator's report of 17.12) | [cards/C015-THE-SEPIA-OF-HIST27-AGAIN.md](cards/C015-THE-SEPIA-OF-HIST27-AGAIN.md) | | | |
-| C016 | The subtitles of the prologue: not shown, the letters clipped | work | D/C | backlog (the operator's report of 17.12) | [cards/C016-THE-SUBTITLES-OF-THE-PROLOGUE.md](cards/C016-THE-SUBTITLES-OF-THE-PROLOGUE.md) | | | |
-| C017 | PARCH.CPS: the arrows are a couple of pixels too high | work | C | backlog (the operator's report of 17.12) | [cards/C017-THE-PARCH-ARROWS-A-COUPLE-OF-PIXELS-DOWN.md](cards/C017-THE-PARCH-ARROWS-A-COUPLE-OF-PIXELS-DOWN.md) | | | |
-| C018 | The dynamic portal is on the atlas page and not on the minimap | work | A/C | backlog (the operator's report of 17.12) | [cards/C018-THE-PORTAL-ON-THE-MINIMAP.md](cards/C018-THE-PORTAL-ON-THE-MINIMAP.md) | | | |
-| C019 | The lag in the game field: the regression of 17.12 (Linux build-x4 on the kit; the field, the map, the inventory) | work | A/D | backlog (the operator's report of 17.12; the regression) | [cards/C019-THE-LAG-IN-THE-FIELD.md](cards/C019-THE-LAG-IN-THE-FIELD.md) | | | |
+| C015 | HIST27.CPS: the sepia is broken again | work | C/E | delivered (merged 485a4e2: the x4 adoption took a picture of the factor 4 older than its picture of the factor 1 for up to date — predates_source in x4_pipeline.py, write_if_changed in build_pack_colours.py; the x4 HIST27 frame remade 96eb0e28, 0 cyan px; check_pack_manifest 18197/0, check_pack_palettes 6343/0 with --backgrounds, the bake idempotent 0 written; the history scene run on the kit not made) | [cards/C015-THE-SEPIA-OF-HIST27-AGAIN.md](cards/C015-THE-SEPIA-OF-HIST27-AGAIN.md) | card/C015 | [reports/C015-REPORT.md](reports/C015-REPORT.md) | W42.82 |
+| C016 | The subtitles of the prologue: not shown, the letters clipped | work (worktree /workspace/wt-C016) | D/C | assigned (2026-12-17) | [cards/C016-THE-SUBTITLES-OF-THE-PROLOGUE.md](cards/C016-THE-SUBTITLES-OF-THE-PROLOGUE.md) | card/C016 | | W42.82 |
+| C017 | PARCH.CPS: the arrows are a couple of pixels too high | work (worktree /workspace/wt-C017) | C | assigned (2026-12-17) | [cards/C017-THE-PARCH-ARROWS-A-COUPLE-OF-PIXELS-DOWN.md](cards/C017-THE-PARCH-ARROWS-A-COUPLE-OF-PIXELS-DOWN.md) | card/C017 | | W42.82 |
+| C018 | The dynamic portal is on the atlas page and not on the minimap | work (worktree /workspace/wt-C018) | A/C | assigned (2026-12-17) | [cards/C018-THE-PORTAL-ON-THE-MINIMAP.md](cards/C018-THE-PORTAL-ON-THE-MINIMAP.md) | card/C018 | | W42.82 |
+| C019 | The lag in the game field: the regression of 17.12 (Linux build-x4 on the kit; the field, the map, the inventory) | work | A/D | handover (merged 6bf2578: the headless A/B main vs ee9cea6 shows no code regression — median 184.62 vs 180.43 s user+sys, factor 1.02; the cause is in the host: X11Window::present sends the whole 1280x800 window (4.096 MB) with XPutImage every frame and the main thread blocks in writev on Xwayland, composeTrueColour 15.1 %; the fix is card C021) | [cards/C019-THE-LAG-IN-THE-FIELD.md](cards/C019-THE-LAG-IN-THE-FIELD.md) | card/C019 | [reports/C019-REPORT.md](reports/C019-REPORT.md) | W42.82 |
+| C021 | The Linux window freezes: the picked-up item and the main thread in the X11 socket (the follow-up of C019) | work | D/F | backlog (the operator's report of 17.12; the freeze) | [cards/C021-THE-LINUX-WINDOW-FREEZES.md](cards/C021-THE-LINUX-WINDOW-FREEZES.md) | | | |
+| C022 | The mixer log spam: the cumulative lostFrames counter printed every 64 steps forever | work | D | backlog (the operator's report of 17.12) | [cards/C022-THE-MIXER-LOG-SPAM.md](cards/C022-THE-MIXER-LOG-SPAM.md) | | | |
 
 Lane rule: one work card owns `/workspace/lol`; a parallel work card runs in its own
 git worktree (the card names it); read cards may run in parallel. The BOARD.md rows are
@@ -80,3 +82,26 @@ preferred seat) and Qwen4@workstation (192.168.10.4:8083, the slow one).
   pei-x86-64, DLL whitelist gdi32/kernel32/msvcrt/user32/winmm, dist-win 3
   files, the wine64 smoke rc=2); the first run 50075074887 on main 9ce0443b
   success, both jobs success; the gates that need the CD stay on the kit
+
+- W42.82 — the deliveries of the board and the freeze of the Linux window: C019
+  (handover, merged 6bf2578: the headless A/B main 669e1bfe vs ee9cea6 median
+  184.62 s vs 180.43 s user+sys, factor 1.02 — no code regression; the lag is in
+  the host: host/linux/lol_x11_linux.cpp present() sends the whole 1280x800 window
+  with XPutImage (4.096 MB) every frame, XPutImage -> xcb_writev -> writev 29.78 %
+  of the CPU, composeTrueColour 15.1 %; display :0 is Xwayland) and C015 (the sepia
+  of HIST27.CPS stays: the x4 adoption refused a picture of the factor 4 older than
+  its picture of the factor 1 — predates_source in x4_pipeline.py, write_if_changed
+  in build_pack_colours.py; the x4 frame remade 96eb0e28 with 0 cyan px, the bake
+  idempotent); the operator's report of 17.12 ~18:45: after the pickup of the
+  dropped item (the message "Ginseng taken.", the cursor the item icon) the game
+  answers to nothing — not the inventory, not the drop, not the load menu, not the
+  window close — while the music plays; the architect sampled the live lolcore of
+  the kit (15:55-15:58 UTC, a new session started after the report): the main
+  thread in composeFrame/presentTrueColour, in X11Window::present -> writev, in
+  composeOverlay of movePartySmoothScrollUp; it handled a click during the sampling
+  (no game-side spin), the mixer thread asleep in loop; the hang watcher
+  /tmp/pl/hangwatch.sh on the kit writes the stacks of a frozen lolcore to
+  /tmp/pl/hangwatch/hang_*.txt; the new cards C021 (the Linux window: the X11
+  present and the freeze, host/linux/) and C022 (the mixer log spam: the cumulative
+  lostFrames printed every 64 steps forever); C016, C017, C018, C020, C021, C022
+  dispatched
