@@ -6,13 +6,17 @@ renderer (pack, plot, WSA), **D** GUI / host, **E** data / pipelines, **F** acce
 
 | ID | Title | Lane | Area | Status | Card | Branch | Report | Wave |
 |----|-------|------|------|--------|------|--------|--------|------|
-| C001 | The cast of the Fireball: run the W42.76 fix and measure it | work | C/A | assigned | [cards/C001-FIREBALL-CAST.md](cards/C001-FIREBALL-CAST.md) | card/C001 | | |
-| C002 | The gates on a clean clone of the kit | work | F | backlog | [cards/C002-THE-GATES-ON-A-CLEAN-CLONE.md](cards/C002-THE-GATES-ON-A-CLEAN-CLONE.md) | | | |
+| C001 | The cast of the Fireball: run the W42.76 fix and measure it | work | C/A | in_progress | [cards/C001-FIREBALL-CAST.md](cards/C001-FIREBALL-CAST.md) | card/C001 | session local-d2c30378 (Qwen4@workstation) | |
+| C002 | The gates on a clean clone of the kit | work (worktree /workspace/wt-C002) | F | assigned | [cards/C002-THE-GATES-ON-A-CLEAN-CLONE.md](cards/C002-THE-GATES-ON-A-CLEAN-CLONE.md) | card/C002 | session (Qwen4@llmhost1) | |
 | C003 | DARK.WSA: the offscreen decode of the page member on the level 28 scene | work | C | backlog | [cards/C003-DARK-WSA.md](cards/C003-DARK-WSA.md) | | | |
 | C004 | The plot 3 draws in the census of the portal run | read | C | backlog | [cards/C004-THE-PLOT-3-CENSUS.md](cards/C004-THE-PLOT-3-CENSUS.md) | | | |
 
-Lane rule: one `work` card in_progress at a time (the worker tree is shared); `read`
-cards may run in parallel. See README.md.
+Lane rule: one work card owns `/workspace/lol`; a parallel work card runs in its own
+git worktree (the card names it); read cards may run in parallel. The BOARD.md rows are
+maintained by the architect; a worker writes only its report. See README.md.
+
+Workers: Qwen4@llmhost1 (192.168.10.6:8082, qwen4-35b-a3b MXFP8, the fast one, the
+preferred seat) and Qwen4@workstation (192.168.10.4:8083, the slow one).
 
 ## Shipped waves (last)
 

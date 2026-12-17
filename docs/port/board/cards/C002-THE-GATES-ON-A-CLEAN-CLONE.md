@@ -54,6 +54,16 @@ with the measured numbers.
 - The gates themselves (`docs/port/acceptance/check_*.py`), `tools/`, `port/data/`
   of the repository, the kit tree, `saves/`.
 
+## Parallel work card: your own worktree
+
+Another worker (C001) owns `/workspace/lol` — do not edit or checkout there. Work in
+your own git worktree:
+
+    cd /workspace/lol && git fetch origin && git worktree add /workspace/wt-C002 -B card/C002 origin/main
+    cd /workspace/wt-C002 && ... edit, test, commit ...
+    git -C /workspace/wt-C002 push origin card/C002
+
 ## Deliverable
 
-- branch `card/C002` pushed; `docs/port/board/reports/C002-REPORT.md`; BOARD.md row.
+- branch `card/C002` pushed; `docs/port/board/reports/C002-REPORT.md`;
+  `docs/port/acceptance/GATES-ON-THE-KIT.md`; do NOT edit docs/port/board/BOARD.md.

@@ -35,9 +35,15 @@ report.
 
 ## Lanes
 
-- **work**: edits the repository and/or runs the kit. Only ONE work card may be
-  in_progress at a time in the worker tree `/workspace/lol` (one git working tree,
-  one sandbox: two writers collide). Start of every work card:
+- **work**: edits the repository and/or runs the kit. Only ONE work card at a time
+  may own the main worker tree `/workspace/lol` (one git working tree, one sandbox:
+  two writers collide). A PARALLEL work card (a second worker at the same time) runs
+  in its own git worktree and the card says so:
+
+      cd /workspace/lol && git fetch origin && git worktree add /workspace/wt/<ID> -B card/<ID> origin/main
+      # work in /workspace/wt/<ID>; push: git -C /workspace/wt/<ID> push origin card/<ID>
+
+  A card that does not name a worktree starts like this in `/workspace/lol`:
 
       cd /workspace/lol && git fetch origin && git checkout -B card/<ID> origin/main
 
@@ -58,8 +64,9 @@ leaves the kit binary complete if it rebuilds it.
 2. Work inside the card Scope / Do not touch.
 3. Commit on `card/<ID>` in small commits: English, one line, with the measured
    numbers, ending `(Hermes, YYYY-MM-DD)`. Push the branch: `git push origin card/<ID>`.
-4. Write `docs/port/board/reports/<ID>-REPORT.md` from TEMPLATE-REPORT.md and set the
-   BOARD.md row to delivered.
+4. Write `docs/port/board/reports/<ID>-REPORT.md` from TEMPLATE-REPORT.md. Do NOT edit
+   `docs/port/board/BOARD.md`: the board rows are the architect's (two workers editing
+   the same table gives merge conflicts; the architect moves the row on delivery).
 5. Final message: 10 lines that point to the report (no logs).
 6. Budget: the architect launches with `--run-budget` and `--max-turns`. When the
    budget is nearly gone and the card is not done: commit what works, write
@@ -84,7 +91,7 @@ leaves the kit binary complete if it rebuilds it.
     Read docs/port/board/README.md and the card docs/port/board/cards/<ID>-<name>.md.
     Start: cd /workspace/lol && git fetch origin && git checkout -B card/<ID> origin/main
     Then read ONLY the files the card names; do the card; commit; push the branch;
-    write the report and update docs/port/board/BOARD.md. Budget: <N> minutes.
+    write docs/port/board/reports/<ID>-REPORT.md (do not edit BOARD.md). Budget: <N> minutes.
 
 ## The launch (how the architect starts a worker; the session MUST be visible in the UI)
 
