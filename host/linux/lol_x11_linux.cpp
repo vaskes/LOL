@@ -274,20 +274,22 @@ bool X11Window::allocFrame(int width, int height) {
 	// The shared memory first: the server keeps the picture, and the
 	// present does not copy the pixels through the socket of X.
 	if (st->shmAvail) {
-		LolShmSegmentInfo info;
-		memset(&info, 0, sizeof(info));
+		// The image keeps the pointer to its segment info (its obdata): the
+		// segment lives in the state of the window, not on the stack of
+		// this call (the card C021 fix: the pointer to the local info was
+		// dangling after the return, and XShmPutImage read a dead shmseg).
+		memset(&st->shmInfo, 0, sizeof(st->shmInfo));
 		XImage *img = shmApi().createImage(st->display, st->visual, (unsigned)st->depth,
-		                                   ZPixmap, nullptr, &info,
+		                                   ZPixmap, nullptr, &st->shmInfo,
 		                                   (unsigned)width, (unsigned)height);
 		if (img) {
-			info.shmid = shmget(IPC_PRIVATE, bytes, IPC_CREAT | 0600);
-			char *addr = info.shmid != -1 ? (char *)shmat(info.shmid, nullptr, 0) : nullptr;
+			st->shmInfo.shmid = shmget(IPC_PRIVATE, bytes, IPC_CREAT | 0600);
+			char *addr = st->shmInfo.shmid != -1 ? (char *)shmat(st->shmInfo.shmid, nullptr, 0) : nullptr;
 			if (addr && addr != (char *)-1) {
 				img->data = addr;
-				info.shmaddr = addr;
-				info.readOnly = False;
-				if (shmApi().attach(st->display, &info)) {
-					st->shmInfo = info;
+				st->shmInfo.shmaddr = addr;
+				st->shmInfo.readOnly = False;
+				if (shmApi().attach(st->display, &st->shmInfo)) {
 					st->pixels = (uint32_t *)addr;
 					st->pixelsShm = true;
 					st->shmActive = true;
@@ -300,8 +302,11 @@ bool X11Window::allocFrame(int width, int height) {
 				}
 				shmdt(addr);
 			}
-			if (info.shmid != -1)
-				shmctl(info.shmid, IPC_RMID, nullptr);
+			if (st->shmInfo.shmid != -1)
+				shmctl(st->shmInfo.shmid, IPC_RMID, nullptr);
+			st->shmInfo.shmid = -1;
+			st->shmInfo.shmaddr = nullptr;
+			st->shmInfo.shmseg = 0;
 			img->data = nullptr;
 			XDestroyImage(img);
 		}
