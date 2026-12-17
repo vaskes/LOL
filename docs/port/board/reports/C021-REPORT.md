@@ -134,6 +134,13 @@ measured — no strace was attached to his process.
       --input=/home/vaskes/loltest/LOL/docs/port/playthrough/item-pickup.txt \
       --quit-iterations=80000 --screenshot-iteration=79000 --screenshot=/tmp/pl/C021/gate-itempickup-after.bmp
 
+## The push
+
+The GitHub push of the branch was refused in the sandbox (`could not read
+Username for 'https://github.com'`), as the card foresees: the branch `card/C021`
+(the four commits above, the report included) is pushed to the gitea
+`http://192.168.10.6:3000/vaskes/LOL.git` (new branch card/C021, 2026-12-17).
+
 ## The files changed
 
 - `host/linux/lol_x11_linux.cpp` — the measure (`LOL_X11_STATS`), the dirty
