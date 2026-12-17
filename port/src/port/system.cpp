@@ -12,10 +12,34 @@
 #include "common/util.h"
 #include "common/textconsole.h"
 
+#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#include "backends/fs/windows/windows-fs-factory.h"
+#else
 #include "backends/fs/posix/posix-fs-factory.h"
+#endif
 #include "backends/mutex/null/null-mutex.h"
 #include "backends/fs/stdiostream.h"
 #include "backends/timer/default/default-timer.h"
+
+#ifdef _WIN32
+// The monotonic clock of the port: the performance counter of Windows. The
+// oracle runs on the virtual clock (the frames do not depend on it), but the
+// wall-clock path must work too, so it is the same millisecond clock as the
+// POSIX one below.
+static uint64 portQueryPerfCounter() {
+	LARGE_INTEGER li;
+	QueryPerformanceCounter(&li);
+	return (uint64)li.QuadPart;
+}
+
+static uint64 portQueryPerfFrequency() {
+	LARGE_INTEGER li;
+	QueryPerformanceFrequency(&li);
+	return (uint64)li.QuadPart;
+}
+#endif
 
 void PortEventSource::pushKey(uint16 kc) {
 	Common::Event ev;
@@ -108,7 +132,11 @@ Common::MutexInternal *PortOSystem::createMutex() {
 }
 
 void PortOSystem::initTime() {
+#ifdef _WIN32
+	_startTime = portQueryPerfCounter();
+#else
 	clock_gettime(CLOCK_MONOTONIC, &_startTime);
+#endif
 	_timeReady = true;
 }
 
@@ -127,9 +155,26 @@ void PortOSystem::initBackend() {
 	if (!_timerManager)
 		_timerManager = new DefaultTimerManager();
 	if (!_fsFactory)
+#ifdef _WIN32
+		_fsFactory = new WindowsFilesystemFactory();
+#else
 		_fsFactory = new POSIXFilesystemFactory();
+#endif
 	if (!_savefileManager)
+#ifdef _WIN32
+	{
+		// The saves of the port live under the temp directory of Windows,
+		// the same plain-directory form as the POSIX one below.
+		char tmp[MAX_PATH + 1];
+		const DWORD len = GetTempPathA(sizeof(tmp) - 1, tmp);
+		Common::String dir = len > 0 ? Common::String(tmp) : Common::String(".\\");
+		if (!dir.empty() && (dir.back() == '\\' || dir.back() == '/'))
+			dir.erase(dir.size() - 1);
+		_savefileManager = new PortSaveFileManager(dir + "\\lolport-saves");
+	}
+#else
 		_savefileManager = new PortSaveFileManager(Common::String("/tmp/lolport-saves"));
+#endif
 	if (!_mixerManager)
 		_mixerManager = _portMixer;
 	_mixerManager->init();
@@ -159,10 +204,16 @@ uint32 PortOSystem::getMillis(bool skipRecord) {
 		return _events->virtualMillis();
 	if (!_timeReady)
 		initTime();
+#ifdef _WIN32
+	const uint64 now = portQueryPerfCounter();
+	const uint64 freq = portQueryPerfFrequency();
+	return (uint32)((now - _startTime) * 1000 / (freq ? freq : 1));
+#else
 	timespec now;
 	clock_gettime(CLOCK_MONOTONIC, &now);
 	return (uint32)((now.tv_sec - _startTime.tv_sec) * 1000 +
 		(now.tv_nsec - _startTime.tv_nsec) / 1000000);
+#endif
 }
 
 void PortOSystem::delayMillis(uint msecs) {
@@ -174,17 +225,29 @@ void PortOSystem::delayMillis(uint msecs) {
 		_events->advanceVirtualTime(msecs);
 		return;
 	}
+#ifdef _WIN32
+	Sleep(msecs);
+#else
 	timespec ts;
 	ts.tv_sec = msecs / 1000;
 	ts.tv_nsec = (msecs % 1000) * 1000000L;
 	nanosleep(&ts, nullptr);
+#endif
 }
 
 void PortOSystem::getTimeAndDate(TimeDate &td, bool skipRecord) const {
 	(void)skipRecord;
 	time_t t = time(nullptr);
-	struct tm lt;
+	struct tm lt = {};
+#ifdef _WIN32
+	// The wall clock of Windows: the C runtime localtime (the _s form is
+	// not guaranteed by the MinGW headers; -w hides the deprecation note).
+	struct tm *ltPtr = localtime(&t);
+	if (ltPtr)
+		lt = *ltPtr;
+#else
 	localtime_r(&t, &lt);
+#endif
 	td.tm_sec = lt.tm_sec;
 	td.tm_min = lt.tm_min;
 	td.tm_hour = lt.tm_hour;

@@ -13,7 +13,12 @@
 #include "common/util.h"
 
 #include <cstdio>
+#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#else
 #include <unistd.h>
+#endif
 
 namespace {
 
@@ -51,6 +56,19 @@ Common::Path portFindRoot(const Common::Path &repoRoot) {
 
 	// Fall back to the location of the running binary: <port>/build/bin/lolport
 	// -> <port>. This keeps the port usable when it is invoked from anywhere.
+#ifdef _WIN32
+	char buf[4096];
+	const DWORD len = GetModuleFileNameA(nullptr, buf, sizeof(buf) - 1);
+	if (len > 0) {
+		buf[len] = '\0';
+		Common::Path exePath(buf);
+		// build/bin/lolport.exe -> build/bin -> build -> <port>
+		for (int i = 0; i < 3; ++i)
+			exePath = exePath.getParent();
+		if (looksLikePortRoot(exePath))
+			return exePath;
+	}
+#else
 	char buf[4096];
 	ssize_t len = readlink("/proc/self/exe", buf, sizeof(buf) - 1);
 	if (len > 0) {
@@ -62,6 +80,7 @@ Common::Path portFindRoot(const Common::Path &repoRoot) {
 		if (looksLikePortRoot(exePath))
 			return exePath;
 	}
+#endif
 
 	return Common::Path();
 }

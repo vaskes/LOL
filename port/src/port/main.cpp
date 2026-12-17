@@ -59,7 +59,13 @@ int main(int argc, char *argv[]) {
 	const char *lang = "en";
 	uint32 frameLimit = 0;
 	bool virtualClock = false;
+#ifdef _WIN32
+	// The default dump of the Windows oracle lands next to the run, not in
+	// the build directory of the Linux checkout.
+	Common::Path screenshot("last_screen.bmp");
+#else
 	Common::Path screenshot("/workspace/lol/port/build/last_screen.bmp");
+#endif
 	Common::Array<uint16> keys;
 	bool checkIndex = false;
 	Common::String lookup;
