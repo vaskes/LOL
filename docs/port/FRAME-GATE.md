@@ -3,6 +3,13 @@
 The gate of the port is a frame: the standalone build must show the same
 bytes as the oracle at the same `--quit-frames=N`.
 
+Note (card C013, 2026-12-17): the oracle itself now builds for Windows x64
+too (`make -C port PLATFORM=windows CROSS=x86_64-w64-mingw32- BUILD=build-win`,
+the headless `lolport.exe` runs under `wine64`), but the frame parity of the
+two oracle builds does NOT hold yet — the Windows engine exits before the
+frame limit at every N. The gate stays on the Linux oracle until the finding
+of `docs/port/board/reports/C013-REPORT.md` is closed.
+
     timeout 300 port/build/bin/lolport --path=/workspace/lol --lang=en \
         --quit-frames=600 --virtual-clock \
         --screenshot=/workspace/lol/build/oracle600.png

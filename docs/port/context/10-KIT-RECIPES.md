@@ -206,3 +206,38 @@ the scenario above both rc=0 and both
 sources (the C009/C010 parity, reconfirmed). The wine console rewrites the
 text lines of the log to CRLF; the binary files the program writes are not
 touched (a log comparison normalises `\r` first).
+
+## 10. The ScummVM oracle on Windows (checked 2026-12-17; card C013)
+
+The oracle `port/` (the headless `lolport` of the frame gate) cross-builds to
+a static PE32+ `lolport.exe` with the kit toolchain:
+
+    cd /tmp/pl/<ID>/src/port
+    make PLATFORM=windows CROSS=x86_64-w64-mingw32- BUILD=build-win -j32
+    # -> build-win/bin/lolport.exe
+
+    cd /home/vaskes/loltest/LOL
+    WINEPREFIX=/tmp/pl/wineprefix WINEDEBUG=-all wine64 \
+      /tmp/pl/<ID>/src/port/build-win/bin/lolport.exe \
+      --path=/home/vaskes/loltest/LOL --lang=en --quit-frames=600 \
+      --virtual-clock --screenshot=/tmp/pl/<ID>/win600.bmp
+
+The Linux oracle of the same tree (`make -C port -j32`) is the reference of
+the parity run. The oracle is headless: no SDL/Win32 window, the null
+graphics backend and the port's own offline mixer; zlib is the only
+third-party library it links (the kit has `libz-mingw-w64-dev` for MinGW and
+nothing else of the Linux dependency set), and the link is fully static, so
+`x86_64-w64-mingw32-objdump -p` shows only KERNEL32.dll, msvcrt.dll and
+WINMM.dll.
+
+Measured (C013, the tree of main c85eaa26, on the kit): the cross build
+rc=0, the exe 82098805 bytes, `PE32+ executable for MS Windows 5.02
+(console), x86-64, 18 sections`, `objdump -f` = `pei-x86-64`; the Linux
+oracle reproduces the architect's baseline (N=600 `071055dd…` twice,
+N=1200 `295b821d…`); `--list-containers` (210 lines) and `--check-index`
+are equal on the two platforms (the wine CRLF normalised). **The frame
+parity does NOT hold yet**: under wine64 the exe writes the same frame
+(`295b821d…`) at every `--quit-frames` limit (100, 300, 600, 1200,
+1000000) — the Windows engine leaves `runGame()` with `kNoError` before the
+limit, while the Linux engine never exits at a huge limit. The finding and
+the ruling-out measurements are in `docs/port/board/reports/C013-REPORT.md`.

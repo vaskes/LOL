@@ -25,6 +25,14 @@ the PNG pack of the extracted CD.
       --saves=<dir> --input=<in.txt> --quit-iterations=N --screenshot-iteration=M \
       --screenshot=<file.bmp>
 
+The ScummVM oracle of the frame gate builds the same way on both platforms
+(card C013):
+
+    make -C port                                          # -> port/build/bin/lolport
+    make -C port PLATFORM=windows CROSS=x86_64-w64-mingw32- BUILD=build-win -j32
+                                                          # -> port/build-win/bin/lolport.exe
+    # the wine64 run of the oracle and its parity state: 10-KIT-RECIPES.md section 10
+
 See 10-KIT-RECIPES.md for the checked form of it and for the grammar of in.txt.
 
 ## The code (lolcore/game)
