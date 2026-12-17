@@ -15,7 +15,22 @@
 #include <cstdio>
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
+// R013: the wide module path is converted with WideCharToMultiByte; the
+// declaration (stringapiset.h) and CP_UTF8 (winnls.h) are kept out of
+// windows.h by WIN32_LEAN_AND_MEAN and by common/scummsys.h, which defines
+// NONLS under WIN32 and winnls.h wraps its content in #ifndef NONLS (the
+// _WINNLS_ guard is set even then, so NONLS must go before the first
+// windows.h). Re-allow NLS around the two includes, then restore NONLS.
+#ifdef NONLS
+#undef NONLS
+#define C020_NONLS_RESTORE
+#endif
 #include <windows.h>
+#include <stringapiset.h>
+#ifdef C020_NONLS_RESTORE
+#define NONLS
+#undef C020_NONLS_RESTORE
+#endif
 #else
 #include <unistd.h>
 #endif
