@@ -4,6 +4,10 @@ Status: delivered
 Branch: card/C015, commit 2a65db40 (the fix and the first version of the
 report; the header line is completed by the docs commit after it)
 Date: 2026-12-17
+Push: the GitHub push was refused in the sandbox ("could not read Username
+for 'https://github.com'"), the branch was pushed to gitea instead:
+`git push http://192.168.10.6:3000/vaskes/LOL.git card/C015` —
+`* [new branch] card/C015 -> card/C015`.
 
 ## What was done
 
