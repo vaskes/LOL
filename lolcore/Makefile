@@ -131,6 +131,9 @@ ifeq ($(PLATFORM),windows)
   # The Windows link is static: the exe carries the runtime, no DLL.  The
   # target is the player of the story, lolcore.exe.
   LDFLAGS += -static -static-libgcc -static-libstdc++
+  # The sound device of the host is the waveOut of winmm: a system DLL of
+  # Windows, no runtime DLL comes with it (C011).
+  LDLIBS += -lwinmm
   TARGET  := $(BINDIR)/lolcore.exe
 else
   TARGET  := $(BINDIR)/lolcore
