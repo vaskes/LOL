@@ -1,4 +1,4 @@
-# Lands of Lore: The Throne of Chaos — disassembly and a Linux port
+# Lands of Lore: The Throne of Chaos — disassembly and a port for Linux and Windows
 
 > **LEGAL STATUS**: This repository contains NO copyrighted game content.
 > It is a reverse-engineering research project for educational purposes.
@@ -34,15 +34,42 @@ file formats — PNG, WAV, JSON, Lua and so on.  It is a proof of concept that a
 
 This repository is meant for the researchers and the developers who want to
 implement an improved version of the game on a modern game engine.  The
-target platform is **Linux** (the test environment, tested on Ubuntu).  The
-port also builds and runs on **Windows x64**: the same `lolcore/Makefile`
-with `PLATFORM=windows` and the MinGW-w64 cross compiler — `tools/build_windows.sh`
-cross-builds it from Linux, or the same Makefile runs natively under
-MSYS2/MinGW — and `host/windows` is the Win32 host of it.
+engine is the same source on **two platforms**:
+
+* **Linux** — the test environment (tested on Ubuntu) and the only home of
+  the data pipeline (`build.sh`, `tools/build_from_iso.sh`, the Python tools):
+  the pack is made there once;
+* **Windows x64** — the player `lolcore.exe`, built by the MinGW-w64 cross
+  compiler from Linux (`tools/build_windows.sh`) or by the same
+  `lolcore/Makefile` with `PLATFORM=windows`; `host/windows` is the Win32 host
+  of it.  It consumes the finished data tree the Linux pipeline made.
+
+Both platforms are checked by GitHub Actions on every push
+(`.github/workflows/ci.yml`); what needs the game data stays on the kit, see
+[THE CONTINUOUS CHECKS](#the-continuous-checks-github-actions).
 
 The engine can load converted assets and run game logic, but stability is not
 a goal — this is a frozen research artifact.  So if you only want to play the
 game — take the original ScummVM engine.
+
+## THE TWO PLATFORMS
+
+| | Linux | Windows x64 |
+|---|---|---|
+| status | the test environment, tested on Ubuntu | supported, tested on the kit under `wine64` |
+| the player | `lolcore` (`host/linux`: X11 window, ALSA/PulseAudio mixer) | `lolcore.exe` (`host/windows`: Win32/GDI window, winmm waveOut mixer) |
+| the build | `make -f lolcore/Makefile BUILD=build100` (or `./build.sh`) | `tools/build_windows.sh` — the MinGW-w64 cross build from Linux; `dist-win/` is the release folder |
+| the data pipeline (steps 1–6) | yes — the only place it runs | no: it takes the finished data tree (`game/`, `port/data/`, `docs/port/scripts/`) from Linux |
+| the ScummVM oracle `port/` | `make -C port` | backlog (card C013) |
+| the run | section 7, "Linux" | section 7, "Windows x64" (`run-lol.bat`) |
+
+Two paths through this file:
+
+* **Linux** — steps 0–7: build the data tree from your CD, build the host, run
+  it, run the gates.
+* **Windows** — step 0 (the Windows toolchain), section 2 "The build for
+  Windows x64", section 7 "Windows x64": build `lolcore.exe`, put the data tree
+  next to it, run `run-lol.bat`.  The pipeline of the data is the Linux path.
 
 ## WHAT WE WERE STRIVING FOR
 
@@ -95,11 +122,16 @@ files (W27), the acceptance of the mixer (W28).
 
 Two front ends over the same engine:
 
-* `lolcore` — the headless Linux host.  It is the binary that the gates of
-  the work drive, and it is the one to read when you want to know what the
-  engine does with the game.
-* `lolport` — the port under ScummVM.  This is the one that draws a window
-  and plays the game with the mouse and the keyboard.
+* `lolcore` — the standalone player and the instrument of the gates.  It is
+  headless by default; `--interactive` opens a window (X11 on Linux, Win32 on
+  Windows) and plays the game with the mouse and the keyboard.  The same
+  sources build to `build/bin/lolcore` on Linux and to `build-win/bin/lolcore.exe`
+  on Windows; the command line and the output of the two hosts are the same.
+  This is the binary the gates of the work drive, and the one to read when
+  you want to know what the engine does with the game.
+* `lolport` — the same engine as a port under ScummVM 2026.4.0 (the shim is
+  in `port/src/port/`).  It is the oracle of the frame gate; its build is
+  Linux for now (the Windows build is the backlog card C013).
 
 ## WHY
 
@@ -124,12 +156,13 @@ content, and the pipeline reads the files of the CD only.
 
 ### 0. What you need
 
-* Linux, Python 3.8 or newer, a C++17 compiler, GNU make;
-* the libraries of the build of `lolcore`: `libz` and `libX11`;
-* for the Windows build: the MinGW-w64 cross compiler and zlib for Windows —
-  on Debian/Ubuntu the packages `g++-mingw-w64-x86-64` and
-  `libz-mingw-w64-dev`; the build is `tools/build_windows.sh` (or the same
-  Makefile natively under MSYS2/MinGW);
+The pipeline that makes the assets out of the CD runs on **Linux** (steps 1–6):
+
+* Linux, Python 3.8 or newer, bash, a C++17 compiler, GNU make;
+* the libraries of the build of `lolcore` on Linux: `libz` (`zlib1g-dev`);
+  the X11 window is optional — `libX11` with `pkg-config` (`libx11-dev`,
+  `pkg-config`), and without it the host stays headless and `--interactive`
+  says why;
 * for the port under ScummVM: the libraries of ScummVM (see
   `port/Makefile`);
 * for the sound: `fluidsynth` with the bank **FluidR3_GM**,
@@ -138,6 +171,19 @@ content, and the pipeline reads the files of the CD only.
   repository, they are yours to provide (`tools/audio/PROVENANCE.md` says
   which versions the pipeline was checked with);
 * the files of your copy of the CD.
+
+For the player on **Windows x64**:
+
+* the MinGW-w64 cross compiler and zlib for Windows — on Debian/Ubuntu the
+  packages `g++-mingw-w64-x86-64` (it brings `gcc-mingw-w64-x86-64`) and
+  `libz-mingw-w64-dev`; the build is `tools/build_windows.sh`;
+* `wine64` is optional: it only runs the smoke test of the cross-built exe on
+  a Linux machine;
+* a native build under MSYS2/MinGW with the same `lolcore/Makefile` is
+  intended but is not verified by the tests: the tested Windows path is the
+  cross build from Linux;
+* the data tree built by the Linux pipeline — the repository carries no game
+  data.
 
 ### 1. Unpack the CD
 
@@ -237,7 +283,9 @@ package `fluid-soundfont-gm` of Ubuntu.
 
 The steps below are the same steps, one by one.
 
-The headless host:
+#### The build on Linux
+
+The host of the game (the independence gate runs as part of `all`):
 
     make -f lolcore/Makefile BUILD=build100
 
@@ -246,6 +294,52 @@ The port under ScummVM:
     make -C port
 
 Both take a while, and both need the libraries of the step 0.
+
+#### The build for Windows x64
+
+The data pipeline (steps 1–6) is Linux.  The Windows build is the player
+binary `lolcore.exe`; it is built in the tree of the port and consumes the
+data tree the pipeline made.  One command:
+
+    tools/build_windows.sh
+
+The script checks the MinGW-w64 cross toolchain (without it it says what is
+missing and exits 1), runs
+
+    make -f lolcore/Makefile PLATFORM=windows CROSS=x86_64-w64-mingw32- \
+        BUILD=build-win -jN all
+
+and writes two things:
+
+* `build-win/bin/lolcore.exe` — a PE32+ x86-64 executable with the static
+  runtime: it imports only Windows system DLLs (GDI32, KERNEL32, msvcrt,
+  USER32, WINMM), no compiler or runtime DLL has to be shipped with it;
+* `dist-win/` — the release folder: `lolcore.exe`, `run-lol.bat` (the
+  launcher: it sets `LOL_PACK_MANIFEST` and opens the 1280x800 window) and
+  `README-WINDOWS.txt`.  No game data is in it by default.
+
+The options of the script:
+
+    tools/build_windows.sh --help
+    tools/build_windows.sh --jobs 8                # the parallel make jobs
+    tools/build_windows.sh --no-dist               # build only, no dist-win
+    tools/build_windows.sh --tree /path/to/LOL     # smoke the exe under wine64
+    tools/build_windows.sh --tree /path/to/LOL --with-data
+                                                   # copy the data tree into dist-win
+
+`--tree DIR` is the tree of the data (`game/`, `port/data/`,
+`docs/port/scripts/`); when it is given and `wine64` is on the machine, the
+script runs the headless smoke of the exe (600 iterations, `--virtual-clock`)
+against that tree.  `--with-data` copies the three data folders into
+`dist-win/` — the folder then holds game data and is never committed.  The
+build folders `build*/` and `dist-win/` are in `.gitignore`.
+
+The tested path is the cross build from Linux (it was checked on the kit under
+`wine64`: the screenshots, the palette dumps and the sound dumps of
+`lolcore.exe` are byte-identical to the Linux build of the same sources; see
+`docs/port/notes/W42.80-THE-WINDOWS-BUILD.md`).  On a Windows machine the
+same build can be made natively under MSYS2/MinGW with the same Makefile rule
+(`PLATFORM=windows`); that path is not verified by the tests yet.
 
 ### 3. The census of the draws (once)
 
@@ -367,10 +461,16 @@ says where they are.
 
 ### 7. The run
 
+#### Linux
+
 With the assets of the steps 3 to 6 in place, the game runs:
 
     build100/bin/lolcore --path=. --lang=en --virtual-clock \
         --input=docs/port/playthrough/level1.txt
+
+The interactive window on a desktop:
+
+    build100/bin/lolcore --path=. --lang=en --interactive
 
 The launcher of the kit does the same, and it says what it found before it
 runs anything:
@@ -384,6 +484,37 @@ runs anything:
     bash tools/kyra/run_port.sh gates     # the gates of the tree
     bash tools/kyra/run_port.sh shot      # a screenshot of the screen
     bash tools/kyra/run_port.sh clean     # the artefacts of the build
+
+#### Windows x64
+
+The exe and the data tree live in one folder: `dist-win/lolcore.exe` and
+`dist-win/run-lol.bat` next to `game/`, `port/data/` and
+`docs/port/scripts/` (the data tree of the Linux pipeline; copy it there or
+build with `tools/build_windows.sh --with-data --tree DIR`).  Double-click
+`run-lol.bat` or run it from a console; it does, from its own folder:
+
+    set LOL_PACK_MANIFEST=game/graphics/png/manifest_x4.tsv
+    lolcore.exe --path=. --lang=en --interactive --window=1280x800 --content-scale=4 --no-wide
+
+The command line of the Windows host is the same as the Linux one.  A
+headless deterministic run (for a check or a comparison with Linux):
+
+    lolcore.exe --path=. --lang=en --virtual-clock --content-scale=4 --no-wide ^
+        --saves=C:\lol\saves --input=docs\port\playthrough\level1.txt ^
+        --quit-iterations=1500 --screenshot-iteration=1200 --screenshot=C:\lol\A.bmp
+
+On a Linux machine the same exe runs under `wine64` (use a separate
+`WINEPREFIX` per interactive run, so that two runs do not share the desktop
+of the prefix):
+
+    WINEPREFIX=/tmp/wine-lol WINEDEBUG=-all wine64 dist-win/lolcore.exe \
+        --path=. --lang=en --virtual-clock --no-wide --content-scale=4 \
+        --quit-iterations=1500 --screenshot-iteration=1200 --screenshot=A.bmp
+
+The settings of the Windows host are kept in
+`%APPDATA%\lolcore\lolcore.cfg`; the saves go to `--saves=DIR` or to the
+folder of the game.  Without `--path` the exe says
+`lolcore: --path is required (the asset root)` and exits 2.
 
 ### 8. The scenes and the composites of the animations
 
@@ -475,6 +606,30 @@ The work is checked by itself, and the instruments are in the kit:
 | `docs/port/acceptance/accept_wave.sh` | the new path and the path of 1994 show the same picture, pixel by pixel, outside the fades |
 | `tools/check_no_original.sh` | the runtime of the port opens no file of the original delivery |
 | `tools/check_port_assets.sh` | every asset of the tree is the one the manifest names |
+
+## THE CONTINUOUS CHECKS (GITHUB ACTIONS)
+
+`.github/workflows/ci.yml` runs on every push, on every pull request and on
+demand.  The runner has no game content — the CD is copyrighted and never in
+the repository — so CI checks only what is data-free:
+
+| the job | what it runs |
+|---|---|
+| `linux` | `make -f lolcore/Makefile BUILD=build-ci all` on Ubuntu (the build of the host and the independence gate — no framework include and no framework symbol), the data-free instrument checks `json-reader-check` (the reader of the tables against `port/data/kyra.dat`), `progress-check`, `surface-rgba-check PNG=`, and a smoke of the binary: `lolcore` without arguments exits 2 with `--path is required` |
+| `windows` | `tools/build_windows.sh` on Ubuntu with the MinGW-w64 cross toolchain: the build, `PE32+ x86-64`, the DLL imports restricted to GDI32/KERNEL32/msvcrt/USER32/WINMM, `dist-win/` holding the three files, and — when `wine64` is available on the runner — the smoke of `lolcore.exe`: it exits 2 with `lolcore: --path is required (the asset root)` |
+
+The workflow is the guard against silent regressions of the code that builds
+without the game: a broken Linux build, a broken cross build, an
+`lolcore.exe` that pulls a runtime DLL, a table reader or a surface check that
+fails, or a change of the command line of the host turn it red.
+
+What CI does **not** check is everything that needs the assets of the CD:
+the frame parity with the oracle (`make -f lolcore/Makefile frame-gate`, the
+oracle `lolport`), the pack and level gates (`check_level_data.py`,
+`check_script_lua.py`, `pack-reader-check`), the sound dumps and the
+interactive runs with the assets.  Those stay on the kit — see
+`docs/port/acceptance/GATES-ON-THE-KIT.md` and
+`docs/port/context/10-KIT-RECIPES.md`.
 
 ## THE LEGAL NOTICE
 
