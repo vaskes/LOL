@@ -18,7 +18,35 @@ The commits that are after the release v0.1.2.
 
 ### 2026-12-17
 
+- **docs(board)** — C011 verified (merged abe6216: dump e569ed67 three-way, 600 s-cap parity 3935cdba, scenario A 43f0ff1d); C012 verified (merged 84cd76a); 30-STATE and the W42.80 outcome (the merged exe 41849857, DLLs GDI32/KERNEL32/msvcrt/USER32/WINMM, 112 objects); R008 assigned (Hermes, 2026-12-17) (Mavis, 2026-12-17) (`e676f6e4`)
+
+- **merge(card/C011)** — the Windows sound — host/windows/lol_mixer_windows.cpp the real mixer (mixBlock/AudioDump/virtual-clock loop ported from Linux; winmm waveOut at the mixer rate, -lwinmm); dump sha256 e569ed67 win == lin == kit build-x4 (10584044 B), 600 s-cap parity 3935cdba over 4203473 nonzero samples; scenario A 43f0ff1d unchanged; the Makefile conflict resolved with C010 (-luser32 -lgdi32 + -lwinmm) (Hermes, 2026-12-17) (Mavis, 2026-12-17) (`abe62166`)
+
+- **docs(board)** — the report line count of the mixer, measured 823 (Hermes, 2026-12-17) (`f1fd0801`)
+
+- **docs(board)** — the C011 report — the Windows mixer: dump byte-equal three ways (win==lin==kit build-x4, e569ed67, 10584044 B), 600 s-cap parity over 4203473 nonzero samples (3935cdba, 52920044 B); wall smoke rc=0 but the mixer lines absent at 600 it (startup/intro state, measured mismatch); scenario A 43f0ff1d unchanged (Hermes, 2026-12-17) (`fffd632e`)
+
+- **merge(card/C012)** — the Windows tree — tools/build_windows.sh (--root/--tree/--build/--dist/--with-data, the toolchain check exit 1, the wine smoke), dist-win/ (lolcore.exe 41599695 PE32+, run-lol.bat, README-WINDOWS.txt, no data), README/10-KIT-RECIPES/00-PORT-MAP/30-STATE the Windows docs; parity 43f0ff1d wine == Linux; 112 objects (Hermes, 2026-12-17) (Mavis, 2026-12-17) (`84cd76a3`)
+
+- **docs(board)** — C012 report — the trailing newline (Hermes, 2026-12-17) (`bb5b5d16`)
+
+- **docs(board)** — C012 report — the push outcome (GitHub refused in the sandbox, the branch on gitea card/C012 ref 5fe73c03) (Hermes, 2026-12-17) (`c2fb7e8e`)
+
+- **docs(board)** — C012 report — the build script, the release folder and the docs (the kit: the exe 41599695 PE32+, 112 objects, the smoke rc=0, the parity 43f0ff1d both sides, the toolchain check exit 1) (Hermes, 2026-12-17) (`5fe73c03`)
+
+- **build(tools)** — build_windows.sh --with-data keeps the nested data layout (game/, port/data/, docs/port/scripts/ — the cp flattened port/data to data; kit test: the markers land in the right folders) (Hermes, 2026-12-17) (`feeb950c`)
+
+- **docs** — the Windows build in the docs — README platform paragraph + host/windows row + the MinGW requirements; 10-KIT-RECIPES section 9 (the checked cross build, the wine prefix, the parity 43f0ff1d both sides); 00-PORT-MAP host/windows line; 30-STATE the Windows block (exe 41599695, 112 objects, smoke rc=0; the sound pending C011) (Hermes, 2026-12-17) (`55429d63`)
+
+- **build(tools)** — build_windows.sh resolves the default --root lazily, so the toolchain check stays clean without coreutils on the PATH (kit: empty PATH rc=1 with the message) (Hermes, 2026-12-17) (`8400bbca`)
+
+- **build(tools)** — build_windows.sh — the cross build of the Windows tree and the release folder dist-win (exe, run-lol.bat, README-WINDOWS.txt; toolchain check exits 1; wine smoke with --tree; --with-data copies the data tree) (Hermes, 2026-12-17) (`5514ff2a`)
+
+- **docs(changelog)** — rebuild for C010 (Mavis, 2026-12-17) (`b544d24a`)
+
 - **docs(board)** — C010 verified (merged 3cdd7c3; interactive == headless == Linux A 43f0ff1d); C012 assigned (Hermes, 2026-12-17) (Mavis, 2026-12-17) (`4e2042ee`)
+
+- **feat(host/windows)** — the real mixer — waveOut device at the mixer rate (16 bit stereo, WAVE_MAPPER, -lwinmm), mixBlock/AudioDump/virtual-clock loop ported from the Linux mixer, the mixing thread with the file-static state; win build rc=0, exe PE32+ static, DLL imports KERNEL32/msvcrt/WINMM only (Hermes, 2026-12-17) (`a3a1055e`)
 
 - **merge(card/C010)** — the Win32 window of --interactive — host/windows/lol_win32_windows.{h,cpp} (the port of lol_x11_linux: CreateWindowExW, StretchDIBits over a BGRA DIB, the key table, mouse, cursor, WM_CLOSE, the pump, 16 ms throttle); the Makefile links -luser32 -lgdi32 for windows only; interactive under xvfb-run wine64 equals headless and Linux A 43f0ff1d (3072054 bytes), 2 runs rc=0, the window shown 451/1012 frames; exe PE32+ system DLLs GDI32/KERNEL32/msvcrt/USER32 (Hermes, 2026-12-17) (Mavis, 2026-12-17) (`3cdd7c3a`)
 
