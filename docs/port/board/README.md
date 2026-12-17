@@ -106,6 +106,23 @@ A `hermes chat --query-file` run creates `source=oneshot`: such a session is NOT
 listed in the UI (INTERNAL_LISTING_SOURCES) and dies with the next restart — never
 use it for a worker.
 
+## Review policy (who checks a delivery; who accepts)
+
+- The worker never accepts its own work.
+- A CODE card (the branch changes `lolcore/`, `host/`, `tools/`): the review is done
+  by the OTHER Qwen worker — the other host (a `Qwen4@llmhost1` reviewer checks a
+  `Qwen4@workstation` delivery and vice versa) — in a read card `R<ID>`: the reviewer
+  fetches the branch, reads the diff, runs the card's repro numbers on the kit and
+  writes the verdict and the findings with evidence into
+  `docs/port/board/reports/R<ID>-REVIEW.md`; it never fixes the code itself.
+- A verify/read card and a docs card: the architect accepts by the numbers (the
+  commands and the numbers of the report reproduced by the architect).
+- The architect's own code review is a MILESTONE gate only (the wave closes: the
+  merged result, the regressions, the gates) — never a per-commit review. The token
+  budget of the architect is the scarce resource.
+- A real finding of the reviewer becomes a fix in the same branch (the author
+  worker) or a new card; the architect decides which.
+
 ## Non-negotiables
 
 - No game assets under copyright in the repository: no screenshots of the game, no
