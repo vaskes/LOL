@@ -18,9 +18,19 @@ The commits that are after the release v0.1.2.
 
 ### 2026-12-17
 
+- **merge(card/C021)** — the Linux window freezes — the dirty rows of the present (6.1x less X traffic: 61.6 -> 10.1 GB per run), the MIT-SHM frame, no XSync in the cursor, the pump before the present, the clean close of the destroyed window (59 ms); the frames equal: item-pickup dec0d8b8, level1-walk 0ad9bb2d, the Xvfb screenshot 7e5bbfb7, the headless 3500 92a9963a; the report of the card (Hermes, 2026-12-17) (Mavis, 2026-12-17) (`68836a86`)
+
+- **docs(changelog)** — the changelog of the wave W42.85 (Hermes, 2026-12-17) (Mavis, 2026-12-17) (`b8999136`)
+
 - **docs(board)** — C025 shipped (the ground items of the level survive the save and the leave — the cause, the numbers of lol.100..136, the fix 7927ac2, the check 0 -> 35 -> 35 -> 35 and the gates identical); the card and the note W42.85 (Hermes, 2026-12-17) (Mavis, 2026-12-17) (`99e944f4`)
 
 - **fix(items)** — the ground items of the level survive the save and the leave — the JSON writer stamps the number of the current level on the attached items, resetItems stamps every item of a block chain, addLevelItems clears the stale chain links before the rebuild, the load repairs the old documents (the mark -1 of an attached item becomes the number of the current level) (Hermes, 2026-12-17) (Mavis, 2026-12-17) (`7927ac29`)
+
+- **docs(board)** — the push note of the card C021 — the GitHub push refused, the gitea takes the branch (Hermes, 2026-12-17) (`db35b113`)
+
+- **docs(board)** — the report of the card C021 — the dirty rows, the MIT-SHM, the pump before the present; the numbers before/after (Hermes, 2026-12-17) (`8e05fcec`)
+
+- **host(linux)** — the destroyed window ends the game — the error handler sets the quit flag, the pump hands it to the game; the close under xdotool windowclose: 59 ms clean (Hermes, 2026-12-17) (`880fdd88`)
 
 - **docs(changelog)** — the changelog of the wave W42.84 (Hermes, 2026-12-17) (Mavis, 2026-12-17) (`55dab1e1`)
 
@@ -31,6 +41,8 @@ The commits that are after the release v0.1.2.
 - **merge(card/C017)** — the PARCH arrows lowered by the measured delta — the left overlay (232,177)->(232,178), the right (254,176)->(254,178); the x4 PARCH rebuilt from the neural before, 5088 px inside the new boxes, 0 outside, the second run 0 px; the report and the note of the neural background (Hermes, 2026-12-17) (Mavis, 2026-12-17) (`f5b13496`)
 
 - **fix(gui)** — the money box at the factor of 4 is drawn on page 0 and not through the scratch page 6 with the art of the inventory — the copy 6->0 carried the red stone of INVENT over the panel art of the playfield (the operator's report of 17.12: the crooked piece of the interface when the sum of money updates; reproduced with the inventory hook, the box was exactly the 25x22 cells, the fixed frame differs from the normal load by 25 px; the gates of 3000 frames scale 1 and 4 identical to the base) (Hermes, 2026-12-17) (Mavis, 2026-12-17) (`4bf8cf65`)
+
+- **host(linux)** — the window sends the dirty rows through MIT-SHM, no XSync in the cursor path, the pump before the present — the freeze of the report of 17.12 (Hermes, 2026-12-17) (`f7f9eaf2`)
 
 - **docs** — the report of C017 — the PARCH arrows lowered by the measured delta (left +1, right +2 rows), the numbers before/after (Hermes, 2026-12-17) (`03cb1782`)
 
@@ -45,6 +57,8 @@ The commits that are after the release v0.1.2.
 - **docs(board)** — the C022 report — the mixer loss line: one line per change (delta+total, steps), the gate e569ed67 10584044 B rc=0, the sim 312->6 lines, 0 repeats (Hermes, 2026-12-17) (`ba6a77cd`)
 
 - **fix(host/linux)** — the mixer loss line prints only when the counter changed — the cumulative lostFrames printed every 64 steps forever (the same count ~50x, the operator 17.12) is now one line per change, delta+total, unit = steps of the mixer; the sim of the rule: 312 old lines (309 consecutive repeats) -> 6 lines for 6 changes, 0 repeats; the --dump-audio gate e569ed67... 10584044 B rc=0 (Hermes, 2026-12-17) (`31d2dccb`)
+
+- **host(linux)** — the LOL_X11_STATS measure of the window — bytes per present, time in present(), the summary at the exit (Hermes, 2026-12-17) (`a1d737d4`)
 
 - **docs(changelog)** — the changelog of the wave W42.82 (Hermes, 2026-12-17) (Mavis, 2026-12-17) (`01874786`)
 
