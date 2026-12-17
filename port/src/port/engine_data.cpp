@@ -57,16 +57,26 @@ Common::Path portFindRoot(const Common::Path &repoRoot) {
 	// Fall back to the location of the running binary: <port>/build/bin/lolport
 	// -> <port>. This keeps the port usable when it is invoked from anywhere.
 #ifdef _WIN32
-	char buf[4096];
-	const DWORD len = GetModuleFileNameA(nullptr, buf, sizeof(buf) - 1);
-	if (len > 0) {
-		buf[len] = '\0';
-		Common::Path exePath(buf);
-		// build/bin/lolport.exe -> build/bin -> build -> <port>
-		for (int i = 0; i < 3; ++i)
-			exePath = exePath.getParent();
-		if (looksLikePortRoot(exePath))
-			return exePath;
+	// R013: the wide form. The ANSI one (GetModuleFileNameA) converts a
+	// non-ASCII exe path through the active ANSI code page - unmappable
+	// characters become '?' - which would break this root fallback; the
+	// wide path is converted to UTF-8, the encoding Common::Path carries.
+	// For an ASCII path (the kit) the result is the ANSI form's one.
+	WCHAR wbuf[4096];
+	const DWORD wlen = GetModuleFileNameW(nullptr, wbuf, sizeof(wbuf) / sizeof(wbuf[0]) - 1);
+	if (wlen > 0) {
+		wbuf[wlen] = L'\0';
+		char buf[4096 * 3 + 4];
+		const int blen = WideCharToMultiByte(CP_UTF8, 0, wbuf, (int)wlen, buf, sizeof(buf) - 1, nullptr, nullptr);
+		if (blen > 0) {
+			buf[blen] = '\0';
+			Common::Path exePath(buf);
+			// build/bin/lolport.exe -> build/bin -> build -> <port>
+			for (int i = 0; i < 3; ++i)
+				exePath = exePath.getParent();
+			if (looksLikePortRoot(exePath))
+				return exePath;
+		}
 	}
 #else
 	char buf[4096];

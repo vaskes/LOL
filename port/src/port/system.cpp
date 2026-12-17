@@ -35,9 +35,15 @@ static uint64 portQueryPerfCounter() {
 }
 
 static uint64 portQueryPerfFrequency() {
-	LARGE_INTEGER li;
-	QueryPerformanceFrequency(&li);
-	return (uint64)li.QuadPart;
+	// R013: the frequency of the performance counter does not change
+	// during a run: query it once, not on every getMillis() call.
+	static uint64 freq = 0;
+	if (!freq) {
+		LARGE_INTEGER li;
+		QueryPerformanceFrequency(&li);
+		freq = (uint64)li.QuadPart;
+	}
+	return freq;
 }
 #endif
 
@@ -241,14 +247,17 @@ void PortOSystem::delayMillis(uint msecs) {
 void PortOSystem::getTimeAndDate(TimeDate &td, bool skipRecord) const {
 	(void)skipRecord;
 	time_t t = time(nullptr);
-	struct tm lt = {};
 #ifdef _WIN32
 	// The wall clock of Windows: the C runtime localtime (the _s form is
 	// not guaranteed by the MinGW headers; -w hides the deprecation note).
+	// R013: the zero-init of the struct sits inside the _WIN32 branch, so
+	// the Linux path below is the pre-C013 one byte for byte.
+	struct tm lt = {};
 	struct tm *ltPtr = localtime(&t);
 	if (ltPtr)
 		lt = *ltPtr;
 #else
+	struct tm lt;
 	localtime_r(&t, &lt);
 #endif
 	td.tm_sec = lt.tm_sec;
