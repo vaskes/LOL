@@ -58,3 +58,17 @@ preferred seat) and Qwen4@workstation (192.168.10.4:8083, the slow one).
   tree (tools/build_windows.sh, dist-win, the docs); the merged exe 41849857 bytes,
   DLL GDI32/KERNEL32/msvcrt/USER32/WINMM; R008 passed true (R1 the shared wine prefix,
   R2 stale docs fixed, R3 timing note); the Linux kit unchanged (build-x4 untouched)
+
+- W42.81 — the README of the two platforms, the GitHub metadata and the CI:
+  the README (title, THE GOAL, THE TWO PLATFORMS, the two front ends, step 0,
+  step 2 "The build on Linux" / "The build for Windows x64" with
+  tools/build_windows.sh and dist-win, step 7 "Linux" / "Windows x64" with
+  run-lol.bat and wine64, THE CONTINUOUS CHECKS) shows two paths — Linux and
+  Windows; the GitHub description and topics name both platforms (14 topics:
+  + cross-platform, mingw-w64, win32, windows); .github/workflows/ci.yml runs
+  two jobs on push/PR: linux (make all + independence 0 violations,
+  json-reader-check ALL PASSED, progress-check, surface-rgba-check PROBLEMS 0,
+  the no-argument smoke rc=2) and windows (tools/build_windows.sh, PE32+
+  pei-x86-64, DLL whitelist gdi32/kernel32/msvcrt/user32/winmm, dist-win 3
+  files, the wine64 smoke rc=2); the first run 50075074887 on main 9ce0443b
+  success, both jobs success; the gates that need the CD stay on the kit
