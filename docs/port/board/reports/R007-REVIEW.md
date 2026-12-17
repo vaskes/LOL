@@ -211,11 +211,11 @@ correction of 17.12); measured = this review on the kit
 
 ## The push
 
-The push of `card/R007` is attempted to the GitHub origin first; if it is
-refused in the sandbox (no GitHub credential, as the C006/C007 authors met),
-the branch is pushed to the gitea `http://192.168.10.6:3000/vaskes/LOL.git`;
-the outcome is written in the commit message and the architect can fetch it
-from the gitea or re-push it to the GitHub from the stand.
+The GitHub push of `card/R007` is refused in the sandbox (`could not read
+Username for 'https://github.com'` — no GitHub credential, as the C006/C007
+authors met), so the branch is pushed to the gitea
+`http://192.168.10.6:3000/vaskes/LOL.git`; the architect can fetch it from
+the gitea or re-push it to the GitHub from the stand.
 
 ## The verdict
 
