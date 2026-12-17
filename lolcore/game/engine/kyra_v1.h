@@ -283,7 +283,7 @@ protected:
 	 * such a panel does nothing.
 	 */
 	virtual bool interceptMouseDown(int x, int y, bool rightButton) { (void)x; (void)y; (void)rightButton; return false; }
-	int checkInput(Button *buttonList, bool mainLoop = false, int eventFlag = 0x8000);
+	int checkInput(Button *buttonList, bool mainLoop = false, int eventFlag = 0x8000, bool updateEvents = true);
 	void removeInputTop();
 
 	int _mouseX, _mouseY;

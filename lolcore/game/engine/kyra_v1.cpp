@@ -224,9 +224,10 @@ void KyraEngine_v1::setMousePos(int x, int y) {
 	updateInput();
 }
 
-int KyraEngine_v1::checkInput(Button *buttonList, bool mainLoop, int eventFlag) {
+int KyraEngine_v1::checkInput(Button *buttonList, bool mainLoop, int eventFlag, bool updateEvents) {
 	_isSaveAllowed = mainLoop;
-	updateInput();
+	if (updateEvents)
+		updateInput();
 	_isSaveAllowed = false;
 
 	int keys = 0;

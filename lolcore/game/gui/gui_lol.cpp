@@ -2671,16 +2671,39 @@ int GUI_LoL::getInput() {
 	_vm->_mouseX = p.x;
 	_vm->_mouseY = p.y;
 
+std::list<lol::Event> pendingKeys;
 	if (_currentMenu == &_savenameMenu) {
 		_vm->updateInput();
 
-		for (lol::List<LoLEngine::Event>::const_iterator evt = _vm->_eventList.begin(); evt != _vm->_eventList.end(); ++evt) {
-			if (evt->event.type == lol::kEventKeyDown)
-				_keyPressed = evt->event.kbd;
+		// The typed keys are taken out of the list here: checkInput must
+		// never see them (an unknown key is erased by it, a mapped key
+		// breaks its loop and removeInputTop erases it -- the typed letter
+		// was lost, the operator's report of 17.12). Return and Escape
+		// stay: they are the keys of the Save and Cancel buttons. The
+		// first key is typed in this call; the rest of the batch returns
+		// to the front of the list for the next calls.
+		for (lol::List<LoLEngine::Event>::iterator evt = _vm->_eventList.begin(); evt != _vm->_eventList.end();) {
+			if (evt->event.type == lol::kEventKeyDown &&
+			    evt->event.kbd.keycode != lol::kKeyReturn &&
+			    evt->event.kbd.keycode != lol::kKeyEscape) {
+				pendingKeys.push_back(evt->event);
+				evt = _vm->_eventList.erase(evt);
+			} else {
+				++evt;
+			}
+		}
+		if (!pendingKeys.empty()) {
+			_keyPressed = pendingKeys.front().kbd;
+			pendingKeys.pop_front();
 		}
 	}
 
-	int inputFlag = _vm->checkInput(_menuButtonList);
+	// checkInput must not drain the window again when the keys were
+	// already drained above: an event that arrives during its own
+	// updateInput would be processed before _keyPressed sees it.
+	int inputFlag = (_currentMenu == &_savenameMenu)
+		? _vm->checkInput(_menuButtonList, false, 0x8000, false)
+		: _vm->checkInput(_menuButtonList);
 
 	if (_currentMenu == &_savenameMenu && _keyPressed.ascii) {
 		char inputKey = _keyPressed.ascii;
@@ -2697,6 +2720,10 @@ int GUI_LoL::getInput() {
 	}
 
 	_vm->removeInputTop();
+	// The rest of the typed keys of the batch wait for the next calls:
+	// the overlay is redrawn per typed character.
+	for (lol::List<lol::Event>::reverse_iterator evt = pendingKeys.rbegin(); evt != pendingKeys.rend(); ++evt)
+		_vm->_eventList.push_front(LoLEngine::Event(*evt));
 	_keyPressed.reset();
 
 	if (_vm->shouldQuit())
