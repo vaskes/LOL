@@ -18,6 +18,10 @@ The commits that are after the release v0.1.2.
 
 ### 2026-12-17
 
+- **merge(card/C018)** — the portal on the minimap — the report only, no change in lolcore: the mark IS on the minimap in the scenario of lol.114 (768 px in the map window of the panel, 192 px in the legend, with and without the atlas; the atlas 2176 px); level15.xxx has 1 entry (block 399, l[5]=8, frame 43) skipped by both paths (flags=0); the portal room block 52 wall 44 automap 17 draws AUTOBUT 79..82 by the same formula 11+(l<<2); not reproduced on the base; two readings for the operator (an older build, or the portal outside the 9x9 viewport of the panel); observation: updatePanelOverlay rebuilds every iteration (Hermes, 2026-12-17) (Mavis, 2026-12-17) (`8db963a2`)
+
+- **docs(changelog)** — the changelog after the cards closed — C020 and C016 merged, the board rows and the note W42.86 (Hermes, 2026-12-17) (Mavis, 2026-12-17) (`84ba6ec8`)
+
 - **docs(board)** — the cards closed — C016 the subtitles of the prologue shipped (merged da5e350), C020 the Windows parity shipped (merged fc18fff), C018 closed not reproduced on the base, C013/C014 closed by C020, C019 closed by C021, C015 shipped; the gate of the 3000 frames scale 4 re-based 89aa3d42 -> ca121fb6 (the base encoded the erased subtitles; re-measured on the clean build of main da5e350: scale 1 ffc1cfd8 unchanged); the note W42.86; the operator decision of 17.12: all cards first, the save not repaired (Hermes, 2026-12-17) (Mavis, 2026-12-17) (`7ea781f1`)
 
 - **merge(card/C016)** — the subtitles of the prologue — the text of a cinematic is an overlay: drawCharArt stamps the cells of the glyph with the writer text#0 (_textWriterId), copyTrueColourCells skips the stamped cells of the destination (the guard _textWriterId >= 0 keeps the runs without the cinematic text byte for byte the same); before: 0 cells mask==1 in rows 160..199 (the stale rule erased the text art); after: 804 cells at 1999 and 1651 at 2500, all writer text#0, the band 12864/26416 px of the text colour, the frames without the text, the scale of 1 and the levels text equal (sha256); scale 1 gate ffc1cfd8 equal; scale 4 gate RE-BASED 89aa3d42 -> ca121fb679e3561ef9bf63b4d76b1b53 (the 3000-frame gate frame sits inside the text window and the base encoded the erased-text state; the pre-fix control reproduces 89aa3d42; 12080 px of the subtitle band); the report of the card (Hermes, 2026-12-17) (Mavis, 2026-12-17) (`da5e350d`)
@@ -53,6 +57,10 @@ The commits that are after the release v0.1.2.
 - **docs(board)** — the report of the card C021 — the dirty rows, the MIT-SHM, the pump before the present; the numbers before/after (Hermes, 2026-12-17) (`8e05fcec`)
 
 - **host(linux)** — the destroyed window ends the game — the error handler sets the quit flag, the pump hands it to the game; the close under xdotool windowclose: 59 ms clean (Hermes, 2026-12-17) (`880fdd88`)
+
+- **docs(board)** — the report of C018 names the commit and the gitea push (the GitHub push is refused in the sandbox) (Hermes, 2026-12-17) (`72eb2205`)
+
+- **docs(board)** — the report of the card C018 — the portal mark is on the minimap in the scenario of lol.114 (768 px on the panel map, 192 px in its legend, with and without the open atlas); no change in lolcore (Hermes, 2026-12-17) (`82f2a3c8`)
 
 - **docs(board)** — C016 report — the cause measured: the subtitles are drawn (638 TEXT glyphs, gate at screen.cpp:6514 passes) and erased — the stale rule of copyTrueColourCells (screen.cpp:2717) kills the text art on page 0 because page 8 never holds the glyph in its layer of the indices, and the animated RICH3.WSA replaces the text cells of page 8 every iteration (dump at 1999: 0 cells mask==1 in rows 160..199, rows 179..199 all scene; 164 cells composed (97,174,242) through the indices at quarter size; at 2500 palette[240] dark (1,0,0)); the fix is designed (the writer layer stamp in drawCharArt + the skip in copyTrueColourCells) and not implemented — the budget ended (Hermes, 2026-12-17) (`ec22ffbb`)
 
