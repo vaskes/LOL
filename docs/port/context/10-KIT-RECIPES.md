@@ -235,9 +235,18 @@ rc=0, the exe 82098805 bytes, `PE32+ executable for MS Windows 5.02
 (console), x86-64, 18 sections`, `objdump -f` = `pei-x86-64`; the Linux
 oracle reproduces the architect's baseline (N=600 `071055dd…` twice,
 N=1200 `295b821d…`); `--list-containers` (210 lines) and `--check-index`
-are equal on the two platforms (the wine CRLF normalised). **The frame
-parity does NOT hold yet**: under wine64 the exe writes the same frame
-(`295b821d…`) at every `--quit-frames` limit (100, 300, 600, 1200,
-1000000) — the Windows engine leaves `runGame()` with `kNoError` before the
-limit, while the Linux engine never exits at a huge limit. The finding and
-the ruling-out measurements are in `docs/port/board/reports/C013-REPORT.md`.
+are equal on the two platforms (the wine CRLF normalised). The frame parity
+did NOT hold on that tree (the exe wrote `295b821d…` at every limit) — C014
+disproved the "the engine leaves runGame() early" reading (the report of
+C013) and localised it: the Windows framebuffer was never painted, the intro
+loop was entered with `shouldQuit()` already true. **C020 closed it**
+(`docs/port/board/reports/C020-REPORT.md`): the winmm MIDI device — the only
+MT_GM device of the Windows plugin set — was selected by
+`MidiDriver::detectDevice(…MDT_PREFER_GM)`, the engine took the SoundMidiPC
+path and spent the whole `--quit-frames` budget waiting for the title track
+in `SoundMidiPC::init()` before the prologue; the shim now names the AdLib
+emulator as the music device on every platform (`music_driver=adlib`,
+`port/src/port/main.cpp`). With it, on the kit: wine N=600 `071055dd…`
+(= the Linux frame, two runs equal, the framebuffer census equal: 22 copies,
+1 329 114 bytes), N=1200/3000 `295b821d…`, N=1000000 under `timeout 20`
+rc=124.

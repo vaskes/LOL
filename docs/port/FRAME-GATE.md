@@ -5,10 +5,21 @@ bytes as the oracle at the same `--quit-frames=N`.
 
 Note (card C013, 2026-12-17): the oracle itself now builds for Windows x64
 too (`make -C port PLATFORM=windows CROSS=x86_64-w64-mingw32- BUILD=build-win`,
-the headless `lolport.exe` runs under `wine64`), but the frame parity of the
-two oracle builds does NOT hold yet — the Windows engine exits before the
-frame limit at every N. The gate stays on the Linux oracle until the finding
-of `docs/port/board/reports/C013-REPORT.md` is closed.
+the headless `lolport.exe` runs under `wine64`).
+
+Note (card C020, 2026-12-17): the frame parity of the two oracle builds HOLDS
+under wine64. C014 localised the failure (the Windows framebuffer was never
+painted: the intro loop was entered with `shouldQuit()` already true) and C020
+found the cause and fixed it: the Windows build selected the winmm MIDI device
+(the only MT_GM device of its plugin set), the engine took the SoundMidiPC path
+and spent the whole `--quit-frames` budget waiting for the title track in
+`SoundMidiPC::init()` (`engines/kyra/sound/sound_pc_midi.cpp`, the
+`while (isPlaying() && !shouldQuit())` loop presents a frame per iteration)
+before the prologue; the shim now names the AdLib emulator as the music device
+on every platform (`port/src/port/main.cpp`, `music_driver=adlib`). Measured:
+wine N=600 `071055dd…` (= the Linux frame, census equal: 22 copies,
+1 329 114 bytes), N=1200/3000 `295b821d…`, N=1000000 `timeout 20` rc=124.
+The report: `docs/port/board/reports/C020-REPORT.md`.
 
     timeout 300 port/build/bin/lolport --path=/workspace/lol --lang=en \
         --quit-frames=600 --virtual-clock \
