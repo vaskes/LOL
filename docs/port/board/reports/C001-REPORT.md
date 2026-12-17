@@ -1,7 +1,8 @@
 # C001 — the cast of the Fireball: run the W42.76 fix and measure it
 
 Status: delivered
-Branch: card/C001, commit: the delivery commit of this report (sha in `git log card/C001`)
+Branch: card/C001, commit b194ed02 (pushed to the gitea remote vaskes/LOL; the GitHub
+origin is unreachable from the worker sandbox — see "Delivery" at the end)
 Date: 2026-12-17
 Base: origin/main ca2f0cdc; kit binary build-x4/bin/lolcore (built 12:27 of 17.12, after W42.77)
 
@@ -170,3 +171,29 @@ is irrelevant to it.
 - The explosion (plot 4) passes `knownPlot` but 2 of its 4 draws hit `the size of the
   figure is not the size of the shape`; whether the explosion ever becomes visible is
   not established by these captures (the explosion moment was not screenshotted).
+
+## Delivery (where the branch was pushed)
+
+The card asks to push `card/C001` to `origin` (GitHub, https://github.com/vaskes/LOL.git).
+That push is **blocked from the worker sandbox**, and the branch was pushed to the
+gitea remote instead:
+
+- `git push origin card/C001` fails: `/root/.git-credentials` holds **no github.com
+  entry** (its single line is `http://mavis-agent:***@192.168.10.6:3000`, the gitea on
+  the kit), so the https push has no credential and falls back to a username prompt that
+  a non-interactive shell cannot answer. The ssh route is also dead: the ssh config for
+  `github.com` names `IdentityFile /root/.ssh/github_comfyui`, which does not exist
+  (`ssh -T git@github.com` → Permission denied (publickey)). `git fetch origin` works
+  (the repo is public, read-only), so the base `ca2f0cdc` is current; only the write is
+  missing.
+- The reachable, credentialed remote is the gitea: `card/C001` was pushed to
+  `http://192.168.10.6:3000/vaskes/LOL.git` and read back — `refs/heads/card/C001 =
+  b194ed02f32bd2dbd0a4a5c58b6a39bcc8de170f`, equal to the local HEAD.
+- Note the bases differ: the gitea `main` is `5c958aeb` (behind), while `card/C001` is
+  based on the GitHub `origin/main` `ca2f0cdc`. The branch on the gitea therefore carries
+  `ca2f0cdc` + `b194ed02`.
+
+To land the branch on GitHub, push it from a host that holds the GitHub key — the stand
+(bundle → scp → `/opt/lol` → push), or the architect/operator — or mirror the gitea
+branch. This is a delivery-logistics step, not part of the measurement; the report and
+the board row are complete in commit `b194ed02`.
