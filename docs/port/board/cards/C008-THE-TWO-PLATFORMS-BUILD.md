@@ -85,8 +85,10 @@ Keep the tree' s `host/linux` in the private copy (tar includes `host`); `host` 
 ## Acceptance (numbers)
 
 - `make -f lolcore/Makefile BUILD=build-win PLATFORM=windows CROSS=x86_64-w64-mingw32- -j8 core`
-  ends rc=0: 77 .o core + 26 .o lua = **103** objects under `build-win/obj`, 0 errors;
-  the last lines of the log;
+  ends rc=0: 79 .o core + 26 .o lua = **105** objects under `build-win/obj`, 0 errors;
+  the last lines of the log (the first text of this card said 103: the probe counted
+  only platform 5 + data 23 + game 49 and missed the two platform-neutral `CORE_SRCS`
+  `lolcore/host/lol_debugger.cpp`, `lol_surface.cpp` — C008 report finding 1);
 - the object file format: `pe-x86-64` (objdump -f, the first lines);
 - a second `core` run: 0 compiled files (up to date);
 - Linux regression: `make -f lolcore/Makefile BUILD=build-lin -j8 all` rc=0; the fresh
