@@ -48,6 +48,7 @@ from pak_indexer import build_index, merge_layer, ordered_paks  # noqa: E402
 from tim_blocks import load_blocks  # noqa: E402
 from shp_renderer import parse_shp, strip_cps_container  # noqa: E402
 from wsa_all_frames_extract import parse_wsa_header  # noqa: E402
+from wsa_composite import is_page_member  # noqa: E402
 
 
 def shapes_of(raw):
@@ -74,15 +75,27 @@ def shapes_of(raw):
     return table
 
 
-def animation_of(raw):
+def animation_of(raw, page_member=False):
     """The table of the frames of an animation: the number of the frames, the
     size of the frame, the offset of the origin of the frame and the flags
-    of the member."""
+    of the member.
+
+    The bit 8 of the flags says that the member is a movie that the scripts
+    draw into the page of the indices (the page bit of the draw) and that
+    the member carries the first frame of its own: the pack of the PNGs
+    holds the whole frames of such a member (the picture of every frame over
+    nothing), not the deltas over the page, and the runtime draws the frame
+    of the pack as a picture (the report of the operator of the 17th of
+    December: the palette of PUMP1.WSA was broken in the pump room of the
+    level 12: the whole frames of the pack were XORed over the page as the
+    deltas)."""
     header = parse_wsa_header(raw)
     if header is None:
         return None
 
     flags = int(header["flags"])
+    if page_member and header.get("has_first_frame"):
+        flags |= 0x08
     # the member that carries no last frame: the table of its frames
     # ends with a zero, and the runtime does not loop the animation
     # over it (the port, WSAMovie_v2::open).  The bit 4 of the flags of
@@ -155,6 +168,21 @@ def main(argv=None):
                         help="the table of the scenes: the animations that "
                              "the scripts of the game play over a background")
     args = parser.parse_args(argv)
+
+    # The members that the scripts draw into the page of the indices (the
+    # page bit of the draw) and the history menu, the rule of wsa_composite.
+    page_of = {}
+    if args.scenes and os.path.exists(args.scenes):
+        with open(args.scenes) as handle:
+            header = handle.readline().rstrip("\n").split("\t")
+            column = dict((name, number) for number, name in enumerate(header))
+            if "member" in column and "page" in column:
+                for line in handle:
+                    row = line.rstrip("\n").split("\t")
+                    if len(row) < len(header):
+                        continue
+                    if row[column["page"]] == "True":
+                        page_of[row[column["member"]].upper()] = True
 
     index = build_index(args.pak_dir)
     layer_prefixes = []
@@ -262,7 +290,7 @@ def main(argv=None):
                             "sequences": info["sequences"],
                         }
             else:
-                table = animation_of(raw)
+                table = animation_of(raw, is_page_member(name, page_of))
                 if table is None:
                     errors.append(name)
                     continue

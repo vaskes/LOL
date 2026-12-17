@@ -625,6 +625,10 @@ void LoLEngine::loadLevelGraphics(const char *file, int specialColor, int weight
 		v += 384;
 	}
 
+	// The ice blue of the freeze of the swamp belongs to the level 11 only
+	// (the wave W42.77): a level that is not the swamp never carries it.
+	_screen->setFreezeTint(0);
+
 	if (_currentLevel == 11) {
 		if (_flags.use16ColorMode) {
 			_screen->loadPalette("LOLICE.NOL", _screen->getPalette(2));
@@ -639,6 +643,9 @@ void LoLEngine::loadLevelGraphics(const char *file, int specialColor, int weight
 			uint8 *pal2 = _screen->getPalette(2).getData();
 			for (int i = 1; i < _screen->getPalette(0).getNumColors() * 3; i++)
 				SWAP(pal0[i], pal2[i]);
+			// The save holds the freeze of the swamp: the frame of the true
+			// colour path goes blue the way the palette of 1994 does.
+			_screen->setFreezeTint(256);
 		}
 	}
 
