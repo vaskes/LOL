@@ -2,9 +2,10 @@
  * lolcore — the Windows host.
  *
  * A working implementation of the host interface on Win32, so the core can
- * be run and verified outside the engine: the mirror of the Linux host
- * without X11 and without the audio device. The window is C010, the sound
- * device and --dump-audio are C011.
+ * be run and verified outside the engine: the mirror of the Linux host —
+ * the Win32 window of --interactive (lol_win32_windows.cpp, the port of
+ * the X11 window) and the headless framebuffer of the scripted runs. The
+ * sound device and --dump-audio are C011.
  *
  * This file is part of lolcore, our own project on the LoL-specific code.
  * It contains no ScummVM code.
@@ -33,6 +34,7 @@ class WindowsHost;
 class WindowsEventManager;
 class InputScript;
 class ProgressTracker;
+class Win32Window;
 
 // ---------------------------------------------------------------------------
 // The paths of the files
@@ -281,8 +283,45 @@ public:
 	void replaceCursor(const uint8_t *image, uint width, uint height, int hotX, int hotY, uint8_t keyColor) override;
 	void getMousePos(int &x, int &y) override { x = _mouseX; y = _mouseY; }
 	void warpMouse(int x, int y) override { _mouseX = x; _mouseY = y; }
-	void showMouse(bool visible) override { _mouseVisible = visible; }
+	void showMouse(bool visible) override;
 	bool writeScreenshot(const std::string &path) override;
+
+	// -- window ------------------------------------------------------------
+
+	/**
+	 * Open the window of the game on Win32.
+	 *
+	 * The headless host has no window at all; this is the one the player
+	 * sees (--interactive). The frame of the game is copied into it as
+	 * it is presented, the way the X11 host of Linux does it.
+	 *
+	 * @param width   the width of the client area of the window in pixels
+	 * @param height  the height of the client area of the window in pixels
+	 * @param title   the title of the window
+	 * @param error   the reason when the window cannot be opened
+	 */
+	bool openWindow(int width, int height, const std::string &title, std::string &error);
+
+	/** True when the window of the game is open. */
+	bool windowOpen() const;
+
+	/**
+	 * Show the frame of the game in the window again.
+	 *
+	 * The window is shown once in kPresentIntervalMs at most: the game
+	 * copies many rectangles into one frame, and every copy of them
+	 * would cost the whole window (the scaled picture and the blit of
+	 * the DIB).
+	 *
+	 * @param force show the window at once (it was uncovered or resized)
+	 */
+	void presentToWindow(bool force = false);
+
+	/**
+	 * True when the colours of the game changed since the window was
+	 * shown (the X11 host of Linux has the same answer).
+	 */
+	bool paletteChanged() const;
 
 	// -- input script -------------------------------------------------------
 
@@ -548,6 +587,16 @@ private:
 	uint32_t _nextSoundHandle = 1;
 
 	uint32_t _startMillis = 0;
+
+	/** The window of the game (--interactive), or null when headless. */
+	Win32Window *_window = nullptr;
+	/** The palette as it was when the window was shown last. */
+	uint8_t _presentedPalette[256 * 3] = {};
+	bool _palettePresented = false;
+	/** The wall clock of the last present (the throttle of the window). */
+	uint32_t _lastPresentMs = 0;
+	bool _presentedOnce = false;
+	uint32_t _presents = 0;
 };
 
 /**

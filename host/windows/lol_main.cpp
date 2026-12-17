@@ -21,10 +21,11 @@
  * of the game instead of on the wall clock, and the frame of a run does
  * not depend on how fast the machine is.
  *
- * With --interactive the game would get a window (C010): in this card the
- * flag says so, the window is not built yet, and the run ends with the
- * code of a bad usage. Without the flag there is no window at all and the
- * frame of the run is the same as it always was.
+ * With --interactive the game gets a window on Win32 (320x200 by default,
+ * --window gives another size) and the mouse and the keyboard of that
+ * window become the input of the game, the way the X11 host of Linux
+ * does it. Without the flag there is no window at all and the frame of
+ * the run is the same as it always was.
  *
  * With --saves=DIR the save files of the game live in DIR instead of the
  * "saves" directory of the path of the game.  The gates of the port need
@@ -217,14 +218,15 @@ int main(int argc, char *argv[]) {
 	if (!progressDump.empty())
 		host.setProgressDumpPath(progressDump);
 
-	// The window of the game. The window on Windows is C010: in this card
-	// the flag is answered, and the run ends with the code of a bad usage.
+	// The window of the game. Without --interactive there is none, and
+	// the host stays exactly the headless host it was.
 	if (interactive) {
-		fprintf(stderr, "lolcore: --interactive: the window on Windows is not built yet (C010)\n");
-		return 2;
+		std::string error;
+		if (!host.openWindow(windowWidth, windowHeight, "Lands of Lore", error)) {
+			printf("lolcore: cannot open the window: %s\n", error.c_str());
+			return 2;
+		}
 	}
-	(void)windowWidth;
-	(void)windowHeight;
 
 	// The key events are queued before the game starts, the same way the
 	// previous wave's port did it.

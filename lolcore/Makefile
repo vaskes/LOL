@@ -131,6 +131,11 @@ ifeq ($(PLATFORM),windows)
   # The Windows link is static: the exe carries the runtime, no DLL.  The
   # target is the player of the story, lolcore.exe.
   LDFLAGS += -static -static-libgcc -static-libstdc++
+  # The window of the game (C010): user32 is in the default libs of the
+  # MinGW spec (-ladvapi32 -lshell32 -luser32 -lkernel32), gdi32 is not
+  # (it comes in with -mwindows only): StretchDIBits and CreateDIBSection
+  # need it, so it is added here, for the windows platform only.
+  LDLIBS += -luser32 -lgdi32
   TARGET  := $(BINDIR)/lolcore.exe
 else
   TARGET  := $(BINDIR)/lolcore

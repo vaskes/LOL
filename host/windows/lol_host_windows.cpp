@@ -11,6 +11,7 @@
 #include "lol_host_windows.h"
 #include "lol_script_windows.h"
 #include "lol_progress_windows.h"
+#include "lol_win32_windows.h"
 
 #include "platform/lol_util.h"
 
@@ -171,6 +172,11 @@ WindowsHost::~WindowsHost() {
 
 	setLogSink(nullptr);
 	s_progressHost = nullptr;
+	if (_window)
+		fprintf(stderr, "lolcore: the window was shown %u times for %u frames\n",
+		        _presents, _frames);
+	delete _window;
+	_window = nullptr;
 	delete _eventManager;
 }
 
@@ -190,11 +196,21 @@ void WindowsHost::copyRectToScreen(const void *src, int pitch, int x, int y, int
 	// index, or four bytes of true colour with the alpha.
 	copyPixelsToSurface(_screen, src, pitch, x, y, w, h);
 
-	// The window of the game is C010: the frame is copied into the
-	// surface here, and the window shows it when it exists.
+	// The window is not shown here.  The game copies many rectangles into
+	// one frame (every sprite, every letter), and to show the window for
+	// every one of them costs the whole window: the scaled picture and
+	// the blit of the DIB.  That was several blits in one frame (four in
+	// the intro, more in the scenes with many sprites), and it took the
+	// machine from the answer to the mouse.  The window is shown once in
+	// a frame now, at the end of it (see updateScreen).
 }
 
 void WindowsHost::updateScreen() {
+	// The window of the game shows the frame as it is presented.  The
+	// window is shown once in 16 ms at most (see presentToWindow), so the
+	// frame of the game is not shown twice in the same moment.
+	if (_window)
+		presentToWindow();
 	if (_traceInput)
 		fprintf(stderr, "present: t=%ums frames=%u\n", monotonicMillis(), _frames);
 
@@ -306,8 +322,16 @@ bool WindowsHost::pollEvent(Event &out) {
 	// into the queue of the game before it asks for them.
 	if (_script)
 		_script->advance(_iterations, *this);
-	// The window of the game pumps the keyboard and the mouse in C010:
-	// until then the queue holds the events of the script and of the CLI.
+	// The colours of the game can change without a new picture (a fade
+	// of the palette), and the window has to show them: the window is
+	// shown again every time the game asks for its events.
+	if (_window)
+		presentToWindow();
+	if (_eventPos >= _events.size() && _window) {
+		// The window has the events of the keyboard and of the mouse:
+		// they go into the queue of the game.
+		_window->pump(*this);
+	}
 	if (_eventPos < _events.size()) {
 		out = _events[_eventPos++];
 		if (_traceInput)
@@ -523,14 +547,17 @@ void WindowsHost::delayMillis(uint32_t millis) {
 		return;
 	}
 
-	// The game waits: the wait is a wait of the wall clock. The window of
-	// the game (C010) will pump the events of the keyboard and of the
-	// mouse during the wait, the way the Linux host does it.
+	// The game waits: the wait is a wait of the wall clock. The events
+	// of the keyboard and of the mouse are read during the wait, the way
+	// the Linux host does it: a click that arrives during a wait of the
+	// game must not be lost.
 	const uint32_t deadline = monotonicMillis() + millis;
 	for (;;) {
 		const uint32_t now = monotonicMillis();
 		if (now >= deadline)
 			break;
+		if (_window)
+			_window->pump(*this);
 		const uint32_t left = deadline - now;
 		Sleep(left > 4 ? 4 : left);
 	}
@@ -567,17 +594,72 @@ void WindowsHost::initGraphics(int width, int height, const PixelFormat *format)
 	_screen.release();
 	_screen.create(width, height, wanted);
 	_screenFormat = wanted;
+
+	// The window of the game shows the frame as it is presented.
+	if (_window)
+		presentToWindow();
+}
+
+void WindowsHost::showMouse(bool visible) {
+	// The mouse of the player: the flag is the answer of the host, and
+	// the window shows or hides the pointer when it is open.
+	_mouseVisible = visible;
+	if (_window && _window->isOpen())
+		ShowCursor(visible ? TRUE : FALSE);
 }
 
 void WindowsHost::replaceCursor(const uint8_t *image, uint width, uint height, int hotX, int hotY, uint8_t keyColor) {
-	// The cursor of the game: the window shows it as the cursor of the
-	// mouse. The window is C010: until then the shape is not shown.
-	(void)image;
-	(void)width;
-	(void)height;
-	(void)hotX;
-	(void)hotY;
-	(void)keyColor;
+	// The cursor of the game: the shape it hands over, with one
+	// transparent colour. The window shows it as the cursor of the mouse.
+	if (_window)
+		_window->setCursor(image, (int)width, (int)height, hotX, hotY, keyColor, _palette);
+}
+
+// ---------------------------------------------------------------------------
+// The window of the game (the port of the X11 window of the Linux host)
+// ---------------------------------------------------------------------------
+
+/** The window of the game is shown once in this many milliseconds at most. */
+static const uint32_t kPresentIntervalMs = 16;
+
+bool WindowsHost::openWindow(int width, int height, const std::string &title, std::string &error) {
+	if (_window)
+		return true;
+	_window = new Win32Window();
+	if (!_window->open(width, height, title, error)) {
+		delete _window;
+		_window = nullptr;
+		return false;
+	}
+	return true;
+}
+
+bool WindowsHost::windowOpen() const {
+	return _window && _window->isOpen();
+}
+
+void WindowsHost::presentToWindow(bool force) {
+	if (!_window)
+		return;
+	// The window is shown once in 16 ms at most.  The game copies many
+	// rectangles into one frame, and every copy of them would cost the
+	// whole window: the scaled picture and the blit of the DIB.  A window
+	// that has to be shown at once (it was uncovered or resized) is shown
+	// with the force.
+	const uint32_t now = monotonicMillis();
+	if (!force && _presentedOnce && now - _lastPresentMs < kPresentIntervalMs)
+		return;
+	_lastPresentMs = now;
+	_presentedOnce = true;
+	++_presents;
+	_window->present(_screen, _palette);
+	memcpy(_presentedPalette, _palette.rgb, sizeof(_presentedPalette));
+	_palettePresented = true;
+}
+
+bool WindowsHost::paletteChanged() const {
+	return !_palettePresented ||
+	       memcmp(_presentedPalette, _palette.rgb, sizeof(_presentedPalette)) != 0;
 }
 
 SaveFileManager *WindowsHost::saveFileManager() {
