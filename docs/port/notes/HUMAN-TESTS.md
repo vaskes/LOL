@@ -139,3 +139,47 @@ operator and the build `build-asan`):
 | the item on the ground | the pixels of the item on the ground are 0 (they were 227 before the fix) |
 | the load of the autosave of the slot 5 | exit 0, the md5 of the frame is the same (`801a66f4d3076270f76e53c1db6226c4`), the census of the pack keeps its 2 refusals |
 | the address sanitizer | 0 reports (was 1) |
+
+The next report of the tester (18.12.2026, 00:34), as it came:
+
+    URBISH пройдены. все найденные баги тобой выходит закрыты.
+
+The mines of Urbish are completed by the tester (the level 13 of the mine,
+MINE LVL 1, and the level 14 below it; the saves of the pass are 137 and 144).
+The last report of the pass is the pit of the panel map (18.12 00:06, the save
+lol.167 SWAMPMISSINGHOLE); before it the operator confirmed the ground items
+after an in-game load: «Я пару раз оставил предметы вернулся были на месте,
+возможно починено».  The operator marks the bugs found in the pass as closed.
+
+The bugs of the pass and the waves that closed them:
+
+- the log of the game flooded the terminal after the restart and the game
+  lagged (17.12, 19:05 MSK) -- the progress journal was printed whole on every
+  flag and every debug line of the script; the wave W42.83 (C023);
+- the piece of the crooked UI came out of the money box after the update of
+  the sum of the money and after the load of the game (17.12) -- the scratch
+  page of the inventory went over the panel art at the factor of 4; the wave
+  W42.84 (C024);
+- the ground items of the level vanished after the leave of the level and the
+  return, the Mine key 2 was missing in the niche of the Urbish mine (17.12) --
+  resetItems stamped only the first item of the chain of a block and the
+  deeper items kept the mark -1; the wave W42.85 (C025);
+- the black window of the new binary after the roll-out (17.12, 21:37 MSK) --
+  the segment info of the MIT-SHM lived on the stack; the wave W42.87;
+- the keys of the name of the save were lost every other time in the save name
+  menu (17.12, 19:12 UTC) -- a KeyDown was eaten between the scan and the
+  second drain of the input; the wave W42.89;
+- the ground items of the level vanished after an in-game load, the key in the
+  niche was missing (17.12, 19:41 UTC) -- resetItems of loadLevel stamped the
+  items of the savegame with the level and the blocks of the level that is
+  being left; the wave W42.90;
+- the pit of the swamp (a permanent one) was on the atlas and not on the panel
+  map (18.12, 00:06) -- the opaque floor of the block erased the mark of the
+  pit drawn by the neighbour block; the wave W42.91.
+
+The item of the minimap (the portal of the save lol.114 is on the map; the
+window of the panel is the 9x9 blocks around the party and the atlas is the
+whole seen map) is closed by the decision of the operator of 18.12: nothing
+to change (C018, the waves W42.86 and W42.88).  By the decision of the
+operator of 17.12 the save of the pass is not repaired; the mines are played
+from the start.
