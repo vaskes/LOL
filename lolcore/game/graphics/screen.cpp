@@ -2672,6 +2672,7 @@ void Screen::copyTrueColourCells(int srcPage, int dstPage, int srcCell, int dstC
 	std::vector<uint8> &dstPixels = _tcPixels[dstBuffer];
 	std::vector<uint8> &dstMask = _tcMask[dstBuffer];
 	std::vector<uint8> &dstIndexes = _tcIndex[dstBuffer];
+	std::vector<int> &dstWriters = _tcWriter[dstBuffer];
 	std::vector<uint8> &srcArt = _tcArt[srcBuffer];
 	std::vector<uint8> &dstArt = _tcArt[dstBuffer];
 	std::vector<uint8> &srcArtPixels = _tcArtPixels[srcBuffer];
@@ -2687,6 +2688,8 @@ void Screen::copyTrueColourCells(int srcPage, int dstPage, int srcCell, int dstC
 		dstMask.assign(trueColourCells(), 0);
 		dstIndexes.assign(trueColourCells(), 0);
 	}
+	if (dstWriters.size() < trueColourCells())
+		dstWriters.assign(trueColourCells(), -1);
 	if (dstArt.size() < trueColourCells())
 		dstArt.assign(trueColourCells(), 0);
 	if (dstArtPixels.size() < trueColourCells() * tcCellBytes())
@@ -2699,6 +2702,20 @@ void Screen::copyTrueColourCells(int srcPage, int dstPage, int srcCell, int dstC
 		const int s = srcCell + i;
 		const int d = dstCell + i;
 		if (s < 0 || s >= (int)srcMask.size() || d < 0 || d >= (int)dstMask.size())
+			continue;
+
+		// The text of a cinematic is an overlay over the scene (the card
+		// C016): the cells that the glyph of drawCharArt stamped with the
+		// writer of the text are the text of the visible page, and the
+		// copy of the page of the cinematics carries the scene around it
+		// and leaves them alone.  The restore of the next displayText
+		// takes the text away (clearTrueColourRect and the copy of the
+		// page of the background overwrite the writers), so the stamp is
+		// the life of a line of the subtitles.  Without the text of the
+		// cinematics drawn (_textWriterId == -1) no cell is ever stamped
+		// and the copy stays the same.
+		if (_textWriterId >= 0 && dstMask[d] != 0 &&
+		    d < (int)dstWriters.size() && dstWriters[d] == _textWriterId)
 			continue;
 
 		if (srcPixels.size() >= (size_t)(s + 1) * blockBytes &&
@@ -6538,6 +6555,13 @@ void Screen::drawCharArt(uint16 c, int x, int y, int charWidth, int charHeight) 
 	if (charWidth <= 0 || cellHeight <= 0 || charHeight <= 0)
 		return;
 
+	// The writer of the text of the cinematics (the card C016): the layer
+	// of the writers names the author of every cell, and the copy of the
+	// cells of the true colour frame leaves the stamped cells alone.  The
+	// id is asked of the registrar once, when the first glyph is drawn.
+	if (_textWriterId < 0)
+		_textWriterId = tcWriterId("text", 0);
+
 	// The bitmap of the glyph: the colour of the cell that the glyph writes,
 	// and zero in the cells that it does not write.  The glyph of the font of
 	// the port is a bitmap of the cell of the font.
@@ -6560,6 +6584,13 @@ void Screen::drawCharArt(uint16 c, int x, int y, int charWidth, int charHeight) 
 		if (mask.empty() || indexes.empty())
 			continue;
 
+		// The layer of the writers of the page (the card C016): the cell
+		// that the glyph writes carries the id of the text, so that the
+		// copy of the cells of the true colour frame leaves it alone.
+		std::vector<int> &writers = _tcWriter[buffer];
+		if (writers.size() < trueColourCells())
+			writers.assign(trueColourCells(), -1);
+
 		const int rows = charHeight < cellHeight ? charHeight : cellHeight;
 		for (int row = 0; row < rows; row++) {
 			for (int col = 0; col < charWidth; col++) {
@@ -6573,6 +6604,7 @@ void Screen::drawCharArt(uint16 c, int x, int y, int charWidth, int charHeight) 
 				const size_t cell = (size_t)cy * SCREEN_W + cx;
 				mask[cell] = 1;
 				indexes[cell] = color;
+				writers[cell] = _textWriterId;
 			}
 		}
 	}

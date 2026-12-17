@@ -1973,6 +1973,15 @@ protected:
 	std::vector<uint8> _tcArtPixels[SCREEN_PAGE_NUM];
 	std::vector<int> _tcWriter[SCREEN_PAGE_NUM];
 	std::vector<std::string> _tcWriterNames;
+	// The writer of the text of the cinematics (the card C016): every cell
+	// that the glyph of drawCharArt writes carries this id in the layer of
+	// the writers, and the copy of the cells of the true colour frame
+	// (copyTrueColourCells) leaves the stamped cells alone -- the text of a
+	// cinematic is an overlay over the scene, and the copy of the page of
+	// the cinematics carries the scene around it.  -1 until the first glyph
+	// of the text of a cinematic is drawn: a run without the text of the
+	// cinematics never stamps a cell, and the copy stays the same.
+	int _textWriterId = -1;
 	std::vector<uint8> _tcSurface;
 
 	// The wide field (wave W42.55): the field of the game in the frame of
