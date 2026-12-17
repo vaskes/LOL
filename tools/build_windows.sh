@@ -38,8 +38,7 @@ fail() {
     exit 1
 }
 
-SCRIPT_DIR=$(cd "$(dirname "$0")" && pwd)
-ROOT=$(cd "$SCRIPT_DIR/.." && pwd)
+ROOT=
 TREE=
 BUILD=build-win
 DIST=dist-win
@@ -60,6 +59,13 @@ while [ $# -gt 0 ]; do
         *)           usage >&2; fail "unknown option: $1" ;;
     esac
 done
+
+# The default tree is the one of this script; it is resolved only when the
+# option did not give one (the resolution runs dirname and cd).
+if [ -z "$ROOT" ]; then
+    SCRIPT_DIR=$(cd "$(dirname "$0")" && pwd)
+    ROOT=$(cd "$SCRIPT_DIR/.." && pwd)
+fi
 
 case "$JOBS" in
     ''|*[!0-9]*) fail "--jobs needs a number, got '$JOBS'" ;;
