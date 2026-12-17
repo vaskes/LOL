@@ -31,8 +31,9 @@ renderer (pack, plot, WSA), **D** GUI / host, **E** data / pipelines, **F** acce
 | C017 | PARCH.CPS: the arrows are a couple of pixels too high | work (worktree /workspace/wt-C017) | C | assigned (2026-12-17) | [cards/C017-THE-PARCH-ARROWS-A-COUPLE-OF-PIXELS-DOWN.md](cards/C017-THE-PARCH-ARROWS-A-COUPLE-OF-PIXELS-DOWN.md) | card/C017 | | W42.82 |
 | C018 | The dynamic portal is on the atlas page and not on the minimap | work (worktree /workspace/wt-C018) | A/C | assigned (2026-12-17) | [cards/C018-THE-PORTAL-ON-THE-MINIMAP.md](cards/C018-THE-PORTAL-ON-THE-MINIMAP.md) | card/C018 | | W42.82 |
 | C019 | The lag in the game field: the regression of 17.12 (Linux build-x4 on the kit; the field, the map, the inventory) | work | A/D | handover (merged 6bf2578: the headless A/B main vs ee9cea6 shows no code regression — median 184.62 vs 180.43 s user+sys, factor 1.02; the cause is in the host: X11Window::present sends the whole 1280x800 window (4.096 MB) with XPutImage every frame and the main thread blocks in writev on Xwayland, composeTrueColour 15.1 %; the fix is card C021) | [cards/C019-THE-LAG-IN-THE-FIELD.md](cards/C019-THE-LAG-IN-THE-FIELD.md) | card/C019 | [reports/C019-REPORT.md](reports/C019-REPORT.md) | W42.82 |
-| C021 | The Linux window freezes: the picked-up item and the main thread in the X11 socket (the follow-up of C019) | work | D/F | backlog (the operator's report of 17.12; the freeze) | [cards/C021-THE-LINUX-WINDOW-FREEZES.md](cards/C021-THE-LINUX-WINDOW-FREEZES.md) | | | |
-| C022 | The mixer log spam: the cumulative lostFrames counter printed every 64 steps forever | work | D | backlog (the operator's report of 17.12) | [cards/C022-THE-MIXER-LOG-SPAM.md](cards/C022-THE-MIXER-LOG-SPAM.md) | | | |
+| C021 | The Linux window freezes: the picked-up item and the main thread in the X11 socket (the follow-up of C019) | work (worktree /workspace/wt-C021) | D/F | in work (2026-12-17; the worker committed a1d737d4 the LOL_X11_STATS measure of the window, the A/B runs on the kit) | [cards/C021-THE-LINUX-WINDOW-FREEZES.md](cards/C021-THE-LINUX-WINDOW-FREEZES.md) | card/C021 | | W42.82 |
+| C022 | The mixer log spam: the cumulative lostFrames counter printed every 64 steps forever | work (worktree /workspace/wt-C022) | D | in work (2026-12-17; the worker committed 31d2dccb the fix — one line per change, delta+total, steps — and ba6a77cd the report; not merged) | [cards/C022-THE-MIXER-LOG-SPAM.md](cards/C022-THE-MIXER-LOG-SPAM.md) | card/C022 | | W42.82 |
+| C023 | The log firehose: the whole journal printed on every flag set and the debug lines of the scripts | work (the architect's fix, merged directly) | D/A | shipped (merged d6edd32: onGameLog printed the journal of ProgressTracker whole on every olol_setGameFlag — O(n^2), 20.3 MB of stderr on the hot save in 22 000 iterations, 833 prints; debugC/debug printed every script opcode to stdout with fflush — 7.2 MB in the scenario of C019; now onGameLog traces the last line only with --trace-input and never builds the journal, debugC/debug print only under LOL_DEBUG; A/B: stderr 20 318 280 -> 443 942 B, stdout 569 062 -> 5 340 B, olol 9 892 -> 0, journal of --dump-progress byte-identical 7d6ee9c6 (834 lines), frame 0fa9bca3, CPU median 56.12 -> 54.44 s, LOL_DEBUG=1 reproduces the base stdout, progress-check rc=0 identical) | [cards/C023-THE-LOG-FIREHOSE.md](cards/C023-THE-LOG-FIREHOSE.md) | main | | W42.83 |
 
 Lane rule: one work card owns `/workspace/lol`; a parallel work card runs in its own
 git worktree (the card names it); read cards may run in parallel. The BOARD.md rows are
@@ -105,3 +106,35 @@ preferred seat) and Qwen4@workstation (192.168.10.4:8083, the slow one).
   present and the freeze, host/linux/) and C022 (the mixer log spam: the cumulative
   lostFrames printed every 64 steps forever); C016, C017, C018, C020, C021, C022
   dispatched
+
+- W42.83 — the log firehose (C023, the architect's fix, merged d6edd32): the
+  operator's 19:05 MSK report after the restart — the terminal flooded with
+  `iteration 1166824 frame 58228: flag 293 = 1 (5244 flags set)` / `flag 293 = 0`
+  every 6-12 iterations, his hypothesis about the lags. Two sources on main
+  0187478: LinuxHost::onGameLog (host/linux/lol_host_linux.cpp:172-176)
+  printed the WHOLE journal of ProgressTracker (lol_progress_linux.cpp:153) to
+  stderr on every olol_setGameFlag (O(n^2) in the flags set; ~310 KB a print at
+  5244 flags); logTo (lolcore/platform/lol_util.cpp:19-28) printed every
+  debugC/debug to stdout with fflush on every script opcode/function. That is
+  why the restart helped: the journal is empty after it. Reproduced on the kit:
+  saves lol.122/123/124/128/129/130 loaded through the menu toggle flag 293 at
+  once in MINE1; on lol.124 at 22 000 iterations the base prints 833 journals
+  (348 194 lines, 20 318 280 B) to stderr. The fix: onGameLog prints progress:
+  with lastLine() only under --trace-input and never journal(); debugC/debug
+  print to stdout only when LOL_DEBUG is set (not 0), the sink still gets every
+  line; logTo untouched. A/B (3 runs each interleaved, patched build
+  /tmp/pl/C023/build/bin/lolcore): stderr 20 318 280/20 318 279/20 318 280 ->
+  443 942/443 944/443 942 B, stdout 569 062 -> 5 340 B, LoLEngine::olol lines
+  9 892 -> 0, progress: lines 833 -> 0, user CPU median 56.12 -> 54.44 s;
+  --dump-progress journal byte-identical 7d6ee9c6 (834 lines, last `flag 293 = 0
+  (833 flags set)`), screenshot 21 000 byte-identical 0fa9bca3, --trace-input
+  833 single lines `progress: iteration ... frame ...: flag 293 = ...`,
+  LOL_DEBUG=1 reproduces the base stdout (569 062 B, 9 892 lines, same after
+  the pointers); scenario C019 43 000 iterations: stdout 7 214 264 -> 5 340 B,
+  112 900 -> 0 olol lines, stderr 2 212 589 -> 2 211 443 B; progress-check rc=0
+  identical; check_script_scenario.py stops at the pre-existing SCRIPTCENSUS
+  difference (EMC 0, 4 vs Lua 4, 0) the same as base 669e1bfe. The kit tree and
+  build-x4 are untouched (the patched build is /tmp/pl/C023/build/bin/lolcore);
+  the hang watcher keeps running without a trigger; the workers C016, C017,
+  C018, C020, C021 are in work, C022 has the fix and the report committed in
+  its worktree (31d2dccb, ba6a77cd)
