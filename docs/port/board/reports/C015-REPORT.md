@@ -1,7 +1,8 @@
 # C015 — the report: HIST27.CPS, the sepia is broken again
 
 Status: delivered
-Branch: card/C015, commit (this branch; the fix commit is named below)
+Branch: card/C015, commit 2a65db40 (the fix and the first version of the
+report; the header line is completed by the docs commit after it)
 Date: 2026-12-17
 
 ## What was done
