@@ -32,7 +32,7 @@ Container LOLFS2, all integers little-endian (a big-endian host is refused
 loudly at startup).  The legacy LOLFS1 — a 62-byte header, no payload sha256 —
 is still read; new artifacts are LOLFS2:
 
-  magic   8s   b"LOLFS2\\0\\0"
+  magic   8s   b"LOLFS2\\x00\\x00"  (the ASCII "LOLFS2" then two NUL bytes)
   form    H    1 = offset table (pi-fs), the form of the module.  The
                SHAKE256 full-copy stream form was rejected by the operator
                ruling of 16.12.2026 (lol-fs/README.md, "Encoding"): it looks
@@ -106,7 +106,7 @@ import traceback
 import zlib
 from array import array
 
-LOLFS_VERSION = "1.1.1"
+LOLFS_VERSION = "1.1.2"
 
 MAGIC = b"LOLFS2\x00\x00"          # the format `encode` writes: the header
                                    # carries the payload sha256 (stronger
@@ -1643,6 +1643,7 @@ def read_artifact_header(path):
     return {"path": path, "form": FORM_OFFSETS, "copy_sha256": keysha,
             "copy_size": keysize, "payload_size": paylen,
             "payload_crc32": "%08x" % crc,
+            "payload_sha256": paysha.hex() if paysha is not None else None,
             "file_size": os.path.getsize(path)}
 
 
@@ -1845,6 +1846,15 @@ def manifest_verify(args):
             bad.append("payload size %d != %d" % (cur["payload_size"], e["payload_size"]))
         if cur["payload_crc32"] != e["payload_crc32"]:
             bad.append("payload crc32 %s != %s" % (cur["payload_crc32"], e["payload_crc32"]))
+        # N1: the manifest pins the header payload sha256 (LOLFS2), so verify
+        # cross-checks the header field independently — file_sha256 already
+        # covers the whole file, this is the explicit header cross-check (a
+        # LOLFS1 artifact, or a manifest built before this field, has it None
+        # and the check is skipped)
+        if e.get("payload_sha256") is not None and \
+                cur.get("payload_sha256") != e.get("payload_sha256"):
+            bad.append("payload sha256 %s != %s"
+                       % (cur.get("payload_sha256"), e.get("payload_sha256")))
         if fsha != e.get("file_sha256"):
             bad.append("file sha256 %s != %s" % (fsha, e.get("file_sha256")))
         if bad:

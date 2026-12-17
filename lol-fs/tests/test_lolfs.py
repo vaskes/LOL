@@ -649,6 +649,8 @@ class ManifestTest(unittest.TestCase):
         self.assertEqual(len(m["assets"]), 2)
         self.assertEqual(len(m["artifacts"]), 1)
         self.assertEqual(m["artifacts"][0]["payload_size"], 4096)
+        # N1: the LOLFS2 header payload sha256 is recorded in the manifest
+        self.assertEqual(len(m["artifacts"][0]["payload_sha256"]), 64)
         r = self._cli("manifest", "verify", "--manifest", self.manifest,
                       "--key", self.key, "--root", self.tree, "--quiet")
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
