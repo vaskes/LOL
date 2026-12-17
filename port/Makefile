@@ -42,19 +42,33 @@ CXX      := $(CROSS)g++
 # sources (the null platform's filesystem factory choice among them) gate on
 # WIN32, the way MSVC defines it on x64 too.
 CXXFLAGS ?= -std=c++17 -O1 -g -w -DFORBIDDEN_SYMBOL_ALLOW_ALL -DWIN32 -DENABLE_KYRA=1 -DENABLE_KYRA1=1 -DENABLE_LOL=1 -DUSE_NULL_DRIVER=1 -DADVDETECTION_STATIC=1 -DUSE_ZLIB=1 -DUSE_TRANSLATION=1 -DUSE_RGB_COLOR=1 -DSCUMM_LITTLE_ENDIAN -Isrc -Isrc/engines
-LDLIBS   ?= -lz
+# -lwinmm: the Windows MIDI driver (backends/midi/windows.cpp) is in the
+# source set (see WINDOWS_EXCLUDE_FILES below) and links against winmm; the
+# static exe then imports WINMM.dll like the rest of the Windows system DLLs.
+LDLIBS   ?= -lz -lwinmm
 LDFLAGS  ?= -static -static-libgcc -static-libstdc++
 TARGET   := $(BUILD)/bin/lolport.exe
 # The Windows source set: every .cpp under src/ except the directories and
 # files listed under WINDOWS_EXCLUDE_DIRS/FILES below - the recorder save
 # manager (see the note under the Linux EXCLUDE list), the POSIX-only
-# backends (the posix filesystem factory, the linux/macosx audio-CD backends,
-# the platform MIDI drivers - alsa, seq, dmedia, sndio, timidity, camd,
-# coreaudio, coremidi, riscos, webmidi; windows.cpp itself needs the SDL
-# win32 wrapper this tree does not carry, and the headless oracle needs no
-# MIDI device: audio/null.cpp registers the AUTO/NULL music plugins on
-# every platform), the audio-CD and timer and mutex backends of the other
-# platforms, and the plugin providers of the other platforms (win32 stays).
+# backends (the posix filesystem factory, the linux/macosx audio-CD backends),
+# the audio-CD, timer and mutex backends of the other platforms, the whole
+# networking backend (its http files reference the curl implementations, and
+# the only references outside are the gui ones under USE_HTTP, which is off),
+# and the plugin providers of the other platforms (win32 stays).
+#
+# The platform MIDI drivers are excluded FILE BY FILE (alsa, camd, coreaudio,
+# coremidi, dmedia, riscos, seq, sndio, stmidi, timidity, webmidi), NOT the
+# whole backends/midi directory: windows.cpp stays. base/plugins.cpp links the
+# Windows MIDI plugin under #if defined(WIN32) (LINK_PLUGIN(WINDOWS)), which
+# needs g_WINDOWS_type / g_WINDOWS_getObject from backends/midi/windows.cpp;
+# dropping the directory would leave those undefined and the link would fail.
+# windows.cpp needs the SDL win32 wrapper, which this tree carries
+# (backends/platform/sdl/win32/win32_wrapper, under a WIN32 guard). The
+# headless oracle selects no MIDI device (detectDevice("auto") matches the
+# AUTO/null plugin, audio/null.cpp, on every platform); windows.cpp is in the
+# set only so the plugin table and the WINMM import stay whole.
+#
 # The graphics backends in the tree are null only and the mixer is the port's
 # own offline one, so the headless oracle needs no SDL/Win32 window.
 WINDOWS_EXCLUDE_DIRS := \
@@ -64,7 +78,7 @@ WINDOWS_EXCLUDE_DIRS := \
 	src/backends/audiocd/macosx \
 	src/backends/audiocd/sdl \
 	src/backends/audiocd/win32 \
-	src/backends/midi \
+	src/backends/networking \
 	src/backends/timer/psp \
 	src/backends/timer/emscripten \
 	src/backends/timer/sdl \
@@ -91,21 +105,32 @@ WINDOWS_EXCLUDE_DIRS := \
 # never selected: the MT32EMU_WITH_*_RESAMPLER macros are undefined, so
 # createDelegate returns NULL and nothing references the adapter), the MPEG2
 # video codec (mpeg2dec/mpeg2.h; the one reference, codec.cpp, is under
-# USE_MPEG2), the GIF image decoder (gif_lib.h) and the curl networking files
-# (curl/curl.h). None of them is reachable from the headless LoL oracle with
-# the USE_* switches of the Windows build off. The Bink video decoder is out
-# for the mirror-image reason: its header is under USE_BINK, its .cpp is not,
-# and nothing outside it references the decoder.
+# USE_MPEG2) and the GIF image decoder (gif_lib.h). None of them is reachable
+# from the headless LoL oracle with the USE_* switches of the Windows build
+# off. The Bink video decoder is out for the mirror-image reason: its header
+# is under USE_BINK, its .cpp is not, and nothing outside it references the
+# decoder. The curl networking files need no entry here: the whole
+# backends/networking directory is already out of WINDOWS_EXCLUDE_DIRS.
+# The platform MIDI drivers (alsa, camd, coreaudio, coremidi, dmedia, riscos,
+# seq, sndio, stmidi, timidity, webmidi) are listed here - windows.cpp is NOT,
+# see the note under WINDOWS_EXCLUDE_DIRS.
 WINDOWS_EXCLUDE_FILES := \
 	src/audio/alsa_opl.cpp \
 	src/audio/softsynth/mt32/srchelper/SamplerateAdapter.cpp \
+	src/backends/midi/alsa.cpp \
+	src/backends/midi/camd.cpp \
+	src/backends/midi/coreaudio.cpp \
+	src/backends/midi/coremidi.cpp \
+	src/backends/midi/dmedia.cpp \
+	src/backends/midi/riscos.cpp \
+	src/backends/midi/seq.cpp \
+	src/backends/midi/sndio.cpp \
+	src/backends/midi/stmidi.cpp \
+	src/backends/midi/timidity.cpp \
+	src/backends/midi/webmidi.cpp \
 	src/image/codecs/mpeg.cpp \
 	src/image/gif.cpp \
-	src/video/bink_decoder.cpp \
-	src/backends/networking/basic/curl/url.cpp \
-	src/backends/networking/basic/curl/socket.cpp \
-	src/backends/networking/http/curl/connectionmanager-curl.cpp \
-	src/backends/networking/http/curl/networkreadstream-curl.cpp
+	src/video/bink_decoder.cpp
 else
 CXX      ?= g++
 CXXFLAGS ?= -std=c++17 -O1 -g -w -DFORBIDDEN_SYMBOL_ALLOW_ALL -DPOSIX -DUNIX -DENABLE_KYRA=1 -DENABLE_KYRA1=1 -DENABLE_LOL=1 -DUSE_NULL_DRIVER=1 -DADVDETECTION_STATIC=1 -DUSE_MAD=1 -DUSE_VORBIS=1 -DUSE_FLAC=1 -DUSE_ALSA=1 -DUSE_GIF=1 -DUSE_PNG=1 -DUSE_JPEG=1 -DUSE_ZLIB=1 -DUSE_BINK=1 -DUSE_INDEO3=1 -DUSE_FREETYPE2=1 -DUSE_CURL=1 -DUSE_TRANSLATION=1 -DUSE_RGB_COLOR=1 -DSCUMM_LITTLE_ENDIAN -Isrc -Isrc/engines -I/usr/include/freetype2
