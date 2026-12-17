@@ -3,16 +3,19 @@
 Lane: work (code: a new tool `tools/graphics/edit_ui_cps.py` + the hook in `x4_pipeline.py` + the run on the kit)
 Area: C the pack of the factor 4 / D the interface art
 Status: backlog (depends on C006: the GAMESHP frames must be nearest first)
-Card date: 2026-12-17, base commit: the head of the wave of C006 (origin/main after the merge of card/C006)
+Card date: 2026-12-17, base commit: d7b46c71a37b9162e3172179755fe0d53693c2ec (the merge of card/C006)
 
 ## Goal
 
 The operator's ruling of the 17th of December 2026: `PLAYFLD.CPS` and `PARCH.CPS`
 carry the UI controls baked in the picture, and at the factor 4 those controls are the
 upscale of the model (soft, a little different from the buttons drawn from the pack).
-Redraw the baked controls of the factor 4 pictures of the two CPS with the buttons of
-`GAMESHP.SHP` (sprites frames 74..77, 79..84 in PLAYFLD; 74 and 75 in PARCH), in the
-nearest x4 blocks: the same pixels as the buttons the game draws over the playfield.
+Take the factor 4 pictures of the two CPS and draw INTO them the controls from the
+nearest x4 sprites of `GAMESHP.SHP` (frames 74..77, 79..84 in PLAYFLD; 74 and 75 in
+PARCH): **the background of the pictures stays the neural upscale** (the operator's
+clarification of 17.12) — only the rectangles of the controls are replaced, so the GUI
+controls come to one standard of the upscale. No `AUTOBUT.SHP` frame is baked in either
+CPS (the map marks are drawn by the engine from the pack; the exact search found none).
 
 ## Read first (only this)
 
@@ -116,6 +119,8 @@ nearest x4 blocks: the same pixels as the buttons the game draws over the playfi
 
 - `game/graphics/png` (the factor 1) and the factor 1 CPS: the edit is of the factor 4
   tree only; the 8-bit path and the runtime source are not touched;
+- the background of the two CPS outside the 12 rects (the neural upscale of the model):
+  it stays as it is — only the 12 rects change;
 - the other members of the pack, the other CPS, the WSA;
 - the plate `(276..313, 177..195)` of PARCH; the frame 78 of GAMESHP is not baked in
   PLAYFLD (nothing to draw there);
