@@ -131,6 +131,9 @@ ifeq ($(PLATFORM),windows)
   # The Windows link is static: the exe carries the runtime, no DLL.  The
   # target is the player of the story, lolcore.exe.
   LDFLAGS += -static -static-libgcc -static-libstdc++
+  # The sound device of the host is the waveOut of winmm: a system DLL of
+  # Windows, no runtime DLL comes with it (C011).
+  LDLIBS += -lwinmm
   # The window of the game (C010): user32 is in the default libs of the
   # MinGW spec (-ladvapi32 -lshell32 -luser32 -lkernel32), gdi32 is not
   # (it comes in with -mwindows only): StretchDIBits and CreateDIBSection
