@@ -18,6 +18,14 @@ The commits that are after the release v0.1.2.
 
 ### 2026-12-17
 
+- **docs(board)** — R008 done passed true; the W42.80 wave shipped; R2 fixed (README host/windows row: winmm waveOut; 30-STATE exe size cross-ref 41599695 at C012 vs 41849857 merged) (Hermes, 2026-12-17) (Mavis, 2026-12-17) (`32800a7e`)
+
+- **merge(card/R008)** — the review of the Windows story — passed true: every acceptance number of C008-C012 reproduced on the kit from the merged tree (A 43f0ff1d win==lin==build-x4, B dce95158, palette ef115a0e, dumps e569ed67 three-way + 3935cdba 600 s-cap, interactive ×2 rc=0, script rc=0 + dist-win 3 files, toolchain check rc=1, exe 41849857 PE32+ with DLL GDI32/KERNEL32/msvcrt/USER32/WINMM, 112 objects); findings: R1 shared wine prefix for interactive runs, R2 two stale docs lines, R3 the window-show count is timing (Hermes, 2026-12-17) (Mavis, 2026-12-17) (`d2c7e583`)
+
+- **docs(board)** — R008 review — passed true; every acceptance number of C008-C012 reproduced on the kit (A 43f0ff1d win==lin==build-x4, B dce95158, dumps e569ed67 three-way + 3935cdba 600 s-cap, interactive rc=0 x2, script rc=0 + dist-win 3 files, toolchain check rc=1); findings R1 shared wine prefix can fail window creation, R2 two stale doc statements, R3 the window-show count is timing-dependent (Hermes, 2026-12-17) (`5ef08503`)
+
+- **docs(changelog)** — rebuild for C011/C012 and the W42.80 outcome (Mavis, 2026-12-17) (`ebc9ac95`)
+
 - **docs(board)** — C011 verified (merged abe6216: dump e569ed67 three-way, 600 s-cap parity 3935cdba, scenario A 43f0ff1d); C012 verified (merged 84cd76a); 30-STATE and the W42.80 outcome (the merged exe 41849857, DLLs GDI32/KERNEL32/msvcrt/USER32/WINMM, 112 objects); R008 assigned (Hermes, 2026-12-17) (Mavis, 2026-12-17) (`e676f6e4`)
 
 - **merge(card/C011)** — the Windows sound — host/windows/lol_mixer_windows.cpp the real mixer (mixBlock/AudioDump/virtual-clock loop ported from Linux; winmm waveOut at the mixer rate, -lwinmm); dump sha256 e569ed67 win == lin == kit build-x4 (10584044 B), 600 s-cap parity 3935cdba over 4203473 nonzero samples; scenario A 43f0ff1d unchanged; the Makefile conflict resolved with C010 (-luser32 -lgdi32 + -lwinmm) (Hermes, 2026-12-17) (Mavis, 2026-12-17) (`abe62166`)
