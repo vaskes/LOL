@@ -353,7 +353,7 @@ by every wave.  The driver `x4_pipeline.py` does the whole pass:
 
 | the block | what it holds | the server | the workflow | the nearest neighbour |
 |---|---|---|---|---|
-| CPS | the screens of the game (145 pictures) | 8188 | `seedvr2_upscale.json` | the missed pictures only with `--nearest-missing` (the default: a missed picture is a failure) |
+| CPS | the screens of the game (145 pictures) | 8188 | `seedvr2_upscale.json` | the missed pictures only with `--nearest-missing` (the default: a missed picture is a failure); the baked controls of PLAYFLD.CPS and PARCH.CPS are post-edited after the block (below) |
 | WSA | the movies of the scenes and the cinematics (7 179 pictures) | **8188 only** | `seedvr2_upscale.json`, the picture by picture | the same as the CPS |
 | SHP | the shapes (11 768 pictures) | **both**, 8188 and 8189 | `seedvr2_upscale.json` | the tiny marks (the short side times 4 less than 16) and **every** picture that is missed after the pass of the model |
 
@@ -385,6 +385,18 @@ The rules of the blocks are the lessons of the waves W42.51..W42.69:
   each.  The rule has the single source `NEAREST_MEMBERS` in the driver;
   the state row of the two members is up to date only with the method
   `nearest`, so a `seedvr2` row is stale and is remade.
+* **The baked controls of the two CPS — post-edited after the block.**
+  `PLAYFLD.CPS` and `PARCH.CPS` carry the UI controls baked in the picture
+  (10 rects of PLAYFLD, the 2 arrow rects of PARCH — the typed table
+  `UI_RECTS` of `tools/graphics/edit_ui_cps.py`).  After the CPS block
+  (never in the dry run) the driver calls `apply_ui_cps_edits`: the 12
+  rects are redrawn by the nearest neighbour x4 of the factor 1 sprites of
+  `GAMESHP.SHP`, and the rest of the two pictures keeps the neural
+  background.  The argument of the operator of the 17th of December 2026:
+  the neural upscale blurs the buttons, the UI must be alike.  The hook
+  makes a re-bake of the two CPS by the model unable to undo the edit; the
+  tool is idempotent (a second run leaves the files byte-identical) and
+  writes atomically.
 
 ### The state of the tree of the factor 4
 

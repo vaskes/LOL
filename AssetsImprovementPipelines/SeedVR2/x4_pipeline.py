@@ -12,7 +12,12 @@ The three blocks of the pipeline and their rules (the measures of the waves
 W42.51..W42.68):
 
   * CPS  -- the screens of the game, the workflow of the CPS; the server of
-    the first GPU (8188).  The pictures of the full screen (320x200);
+    the first GPU (8188).  The pictures of the full screen (320x200);  the
+    two CPS that carry the baked UI controls (PLAYFLD.CPS, PARCH.CPS) are
+    post-edited after the block: the 12 rects of the controls are redrawn by
+    the nearest neighbour x4 of the factor 1 sprites of GAMESHP.SHP
+    (tools/graphics/edit_ui_cps.py), the neural background stays
+    (the ruling of the operator of the 17.12.2026);
   * WSA  -- the movies of the scenes and the cinematics, the workflow of the
     CPS picture by picture (the sequence workflow mixes the neighbouring
     frames of the movie in the picture: the title of the game was blurred).
@@ -520,6 +525,29 @@ def run_kind(kind, plan_args, args, log, state):
 KIND_DIR = {"CPS": "CPS", "WSA": "WSA", "SHP": "SHP"}
 
 
+def apply_ui_cps_edits(root, log):
+    """The hook of the card C007, after the CPS block.
+
+    The two CPS carry the UI controls baked in the picture (the 10 rects of
+    PLAYFLD.CPS and the 2 arrow rects of PARCH.CPS, the table UI_RECTS of the
+    tool): the pictures of the factor 4 keep the neural background and ONLY
+    those rects are redrawn by the nearest neighbour x4 of the factor 1
+    sprites of GAMESHP.SHP (the operator's ruling of the 17.12.2026: the
+    neural upscale blurs the buttons, the UI must be alike).  The hook runs
+    after the CPS block (never in the dry run), so a re-bake of the two CPS
+    by the model cannot undo the edit; the tool is idempotent.
+    """
+    tool = os.path.join(root, "tools/graphics/edit_ui_cps.py")
+    if not os.path.isfile(tool):
+        log("the tool of the UI CPS edit is not there: %s" % tool)
+        return 1
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("edit_ui_cps", tool)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module.edit_all(root, log)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--root", default="/home/vaskes/loltest/LOL",
@@ -590,6 +618,15 @@ def main():
         result = run_kind(kind, plan_args, args, log, state)
         summary[kind] = result
         failed_total += result["failed"]
+    # The hook of the card C007: after the CPS block the baked controls of
+    # PLAYFLD.CPS and PARCH.CPS are redrawn from the nearest GAMESHP sprites,
+    # so a re-bake of the two CPS by the model cannot undo the edit (the
+    # tool is idempotent; the dry run does not write).
+    if "CPS" in kinds and not args.dry_run:
+        code = apply_ui_cps_edits(root, log)
+        if code != 0:
+            log("the UI CPS edit failed: rc=%d" % code)
+            return 1
     if not args.dry_run:
         save_state(args.state, state)
 
