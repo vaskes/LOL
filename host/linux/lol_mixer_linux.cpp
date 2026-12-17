@@ -302,7 +302,9 @@ private:
 	void *_pcm = nullptr;
 
 public:
-	/** The frames the device did not take: they are heard as a break. */
+	/** The steps of the mixer the device did not take (one write() per
+	 *  step, ~46 ms): they are heard as a break.  Cumulative, never
+	 *  reset; the log reports it only when it changes. */
 	uint32_t lostFrames = 0;
 	/** The time of the run of the mixer, in milliseconds: the time of the
 	 *  events of the device is written into the log with it. */
@@ -898,6 +900,13 @@ void LinuxMixer::mixLoop() {
 	// tried again and again, but a game that runs without a sound must
 	// not fill the console with the same line.
 	bool soundErrorShown = false;
+	// The lost steps at the time of the last report: a loss is printed
+	// only when the counter has changed since then.  The old code printed
+	// the CUMULATIVE counter every 64 steps forever once it was above 0
+	// (the operator's report of 17.12: the same "46" ~50 times); the unit
+	// of the counter is the step of the mixer (one write() per step,
+	// ~46 ms), not a frame.
+	uint32_t reportedLostSteps = 0;
 
 	// The length of one step of the mixer: the time of the sound it plays.
 	const long stepNanos = (long)((1000000000.0 * (double)frames) / (double)rate);
@@ -1024,9 +1033,17 @@ void LinuxMixer::mixLoop() {
 				deviceLost = true;
 				downSteps = 1;
 				downCount = 0;
-			} else if (alsa.lostFrames > 0 && (steps % 64) == 0)
-				fprintf(stderr, "lolcore: the device did not take %u frames of the sound\n",
-				        alsa.lostFrames);
+			} else if (alsa.lostFrames != reportedLostSteps) {
+				// A loss is reported only when the counter has changed
+				// since the last report: the new steps (delta) and the
+				// total, in the unit of the counter — the steps of the
+				// mixer (one write() per step), not frames.  When
+				// nothing new is lost nothing is printed.
+				const uint32_t lostNew = alsa.lostFrames - reportedLostSteps;
+				reportedLostSteps = alsa.lostFrames;
+				fprintf(stderr, "lolcore: the device did not take %u more steps of the sound (%u in total) at %u ms\n",
+				        lostNew, alsa.lostFrames, alsa.clockMs);
+			}
 		} else if (pulseOpen) {
 			if (!pulse.write(_mixed.data(), frames)) {
 				pulseOpen = false;
