@@ -12,8 +12,10 @@ renderer (pack, plot, WSA), **D** GUI / host, **E** data / pipelines, **F** acce
 | C004 | The plot 3 draws in the census of the portal run | read | C | backlog | [cards/C004-THE-PLOT-3-CENSUS.md](cards/C004-THE-PLOT-3-CENSUS.md) | | | |
 | C005 | The flying Fireball: the plot 20 in knownPlot and the blend | work | C/A | delivered (2026-12-17; review R005 pending) | [cards/C005-THE-FLYING-FIREBALL-PLOT-20.md](cards/C005-THE-FLYING-FIREBALL-PLOT-20.md) | card/C005 | [reports/C005-REPORT.md](reports/C005-REPORT.md) | |
 | R005 | The review of C005 (the other Qwen, the other host; read only) | read (review) | F | backlog (after C005 is delivered) | [cards/R005-THE-REVIEW-OF-C005.md](cards/R005-THE-REVIEW-OF-C005.md) | | | |
-| C006 | The UI integrity: the nearest x4 of AUTOBUT.SHP and GAMESHP.SHP | work (worktree /workspace/wt-C006) | E/C | verified (merged d7b46c7; review R006 pending) | [cards/C006-THE-NEAREST-X4-OF-AUTOBUT-AND-GAMESHP.md](cards/C006-THE-NEAREST-X4-OF-AUTOBUT-AND-GAMESHP.md) | | | |
-| C007 | The UI integrity: the baked controls of PLAYFLD.CPS and PARCH.CPS redrawn from the nearest GAMESHP frames | work | C/D | assigned (worktree /workspace/wt-C007, QwenFlash@llmhost1) | [cards/C007-THE-BAKED-CONTROLS-OF-PLAYFLD-AND-PARCH.md](cards/C007-THE-BAKED-CONTROLS-OF-PLAYFLD-AND-PARCH.md) | | | |
+| C006 | The UI integrity: the nearest x4 of AUTOBUT.SHP and GAMESHP.SHP | work (worktree /workspace/wt-C006) | E/C | verified (merged d7b46c7; review R006 pending) | [cards/C006-THE-NEAREST-X4-OF-AUTOBUT-AND-GAMESHP.md](cards/C006-THE-NEAREST-X4-OF-AUTOBUT-AND-GAMESHP.md) | card/C006 | [reports/C006-REPORT.md](reports/C006-REPORT.md) | W42.79 |
+| R006 | The review of C006 (the other Qwen, the other host; read only) | read (review) | F | backlog (after C006 is merged) | [cards/R006-THE-REVIEW-OF-C006.md](cards/R006-THE-REVIEW-OF-C006.md) | | | |
+| C007 | The UI integrity: the baked controls of PLAYFLD.CPS and PARCH.CPS redrawn from the nearest GAMESHP frames | work (worktree /workspace/wt-C007) | C/D | verified (merged 796f5c6; review R007 pending) | [cards/C007-THE-BAKED-CONTROLS-OF-PLAYFLD-AND-PARCH.md](cards/C007-THE-BAKED-CONTROLS-OF-PLAYFLD-AND-PARCH.md) | card/C007 | [reports/C007-REPORT.md](reports/C007-REPORT.md) | W42.79 |
+| R007 | The review of C007 (the other Qwen, the other host; read only) | read (review) | F | backlog (after C007 is merged) | [cards/R007-THE-REVIEW-OF-C007.md](cards/R007-THE-REVIEW-OF-C007.md) | | | |
 
 Lane rule: one work card owns `/workspace/lol`; a parallel work card runs in its own
 git worktree (the card names it); read cards may run in parallel. The BOARD.md rows are
@@ -33,3 +35,10 @@ preferred seat) and Qwen4@workstation (192.168.10.4:8083, the slow one).
 - W42.78 — the first two deliveries of the board: C001 (the Fireball is spell id 3 and
   draws with the plot 20, the W42.76 plot-16 fix does not apply) and C002 (both gates
   green on a clean clone of the kit); the review policy and the triage
+- W42.79 — the UI integrity of the factor 4: C006 (AUTOBUT.SHP and GAMESHP.SHP are
+  always the nearest neighbour x4; the rule NEAREST_MEMBERS of x4_pipeline.py, the state
+  of the two members stale under seedvr2; 333 of 333 exact) and C007 (the two CPS
+  PLAYFLD.CPS and PARCH.CPS keep the neural background; the 12 baked controls — 10 of
+  PLAYFLD, 2 arrows of PARCH — are redrawn from the nearest x4 of the GAMESHP 74..84
+  sprites by tools/graphics/edit_ui_cps.py, 71040 px, the hook apply_ui_cps_edits after
+  the CPS block so a re-bake cannot undo it; the game shows the crisp buttons)
