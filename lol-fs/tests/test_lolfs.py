@@ -1204,6 +1204,51 @@ class IndependentReviewTest(unittest.TestCase):
         self.assertFalse(os.path.exists(os.path.join(out, "LINKDIR")))
         self.assertIn("directory symlink", r.stderr)  # the note counts it
 
+    def test_failed_decode_leaves_no_partial_file(self):
+        # F1 (the Gemini review): a decode that fails mid-body (an out-of-bounds
+        # offset) used to leave a partial file at --out (decode opened out_path
+        # directly).  It now writes to a temp and os.replace only on a full
+        # success, so a failed decode leaves --out absent and no temp litter.
+        pay = os.path.join(self.tmp, "p.bin")
+        with open(pay, "wb") as f:
+            f.write(synth(4096, 5))
+        art = os.path.join(self.tmp, "art.lolfs")
+        r = self._cli("encode", "--key", self.key, "--in", pay, "--out", art,
+                      "--quiet")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        # corrupt the body: every offset becomes 0xFFFFFFFF >= keysize (out of
+        # bounds), so the decode fails mid-body, after the temp was opened
+        with open(art, "r+b") as f:
+            f.seek(lolfs.HEADER_SIZE)
+            f.write(b"\xff" * (4096 * 4))
+        out = os.path.join(self.tmp, "should_not_exist.bin")
+        r = self._cli("decode", "--key", self.key, "--in", art, "--out", out,
+                      "--quiet")
+        self.assertEqual(r.returncode, 3)
+        self.assertIn("outside the dictionary", r.stderr)
+        self.assertFalse(os.path.exists(out))  # F1: no partial file at --out
+        self.assertEqual([n for n in os.listdir(self.tmp) if ".tmp" in n], [])
+
+    def test_crc32_zero_is_a_string_in_json(self):
+        # F5.3 (the Gemini review): a payload whose crc32 is 0x00000000 (the
+        # empty payload) made the single-file decode --json emit the integer 0
+        # instead of the string "00000000" — `crc and "%08x" % crc` short-circuits
+        # on the falsy 0.  The crc32 is now always formatted as a string.
+        pay = os.path.join(self.tmp, "empty.bin")
+        with open(pay, "wb") as f:
+            f.write(b"")  # the crc32 of the empty payload is 0
+        art = os.path.join(self.tmp, "empty.lolfs")
+        r = self._cli("encode", "--key", self.key, "--in", pay, "--out", art,
+                      "--quiet")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        out = os.path.join(self.tmp, "empty.out")
+        r = self._cli("decode", "--key", self.key, "--in", art, "--out", out,
+                      "--json", "--quiet")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        doc = json.loads(r.stdout)
+        self.assertEqual(doc["crc32"], "00000000")  # a string, not the integer 0
+        self.assertIsInstance(doc["crc32"], str)
+
 
 @unittest.skipIf(lolfs._np is None,
                  "numpy not available — the pure-Python path is the reference "

@@ -104,7 +104,7 @@ import traceback
 import zlib
 from array import array
 
-LOLFS_VERSION = "1.0.5"
+LOLFS_VERSION = "1.0.6"
 
 MAGIC = b"LOLFS1\x00\x00"
 FORM_OFFSETS = 1
@@ -728,74 +728,93 @@ def decode_stream(key_path, keysha, keysize, paylen, crc_expected, art_path,
     use_np = _np is not None
     rd = NUMPY_CHUNK if use_np else CHUNK
     t0 = time.time()
-    with open(art_path, "rb") as fa:
-        # the numpy path gathers with a fancy index into the whole copy held as
-        # a uint8 array (the gather touches most of it anyway, so this is no
-        # worse than the mmap and avoids the per-byte Python loop); the pure
-        # path keeps the mmap
-        key_np = _np.fromfile(key_path, dtype=_np.uint8) if use_np else None
-        kf = None if use_np else open(key_path, "rb")
-        mm = None if use_np else mmap.mmap(kf.fileno(), 0, access=mmap.ACCESS_READ)
-        try:
-            fa.seek(HEADER_SIZE)
-            fo = open(out_path, "wb") if out_path else None
+    # F1: write to a temp file and os.replace only after the CRC matches — a
+    # failed decode (a truncated body, an out-of-bounds offset, a CRC mismatch)
+    # never leaves a partial or wrong file at out_path.  The encode path is
+    # atomic; the decode path now is too.  A failed batch decode leaves the
+    # failed artifact simply absent, not half-written beside the valid ones.
+    tmp_out = (out_path + ".tmp%d" % os.getpid()) if out_path else None
+    replaced = False
+    try:
+        with open(art_path, "rb") as fa:
+            # the numpy path gathers with a fancy index into the whole copy held as
+            # a uint8 array (the gather touches most of it anyway, so this is no
+            # worse than the mmap and avoids the per-byte Python loop); the pure
+            # path keeps the mmap
+            key_np = _np.fromfile(key_path, dtype=_np.uint8) if use_np else None
+            kf = None if use_np else open(key_path, "rb")
+            mm = None if use_np else mmap.mmap(kf.fileno(), 0, access=mmap.ACCESS_READ)
             try:
-                p = None if quiet else Progress(paylen, "decode: copy[offset] per byte", quiet)
-                while written < paylen:
-                    want = min(rd, paylen - written)
-                    body = fa.read(want * 4)
-                    if len(body) != want * 4:
-                        raise LolFsError(
-                            "the artifact is truncated: the body ended at "
-                            "payload byte %d of %d" % (written, paylen), 3)
-                    if use_np:
-                        offs = _np.frombuffer(body, dtype=_np.uint32)
-                        # F2: compare in uint64 — `_np.uint32(keysize)` would
-                        # wrap on numpy 1.x for a keysize >= 2^32 (silent wrong
-                        # bounds); the uint64 comparison is version-independent
-                        bad = offs.astype(_np.uint64) >= _np.uint64(keysize)
-                        if bool(bad.any()):
-                            k = int(bad.argmax())
+                fa.seek(HEADER_SIZE)
+                fo = open(tmp_out, "wb") if tmp_out else None
+                try:
+                    p = None if quiet else Progress(paylen, "decode: copy[offset] per byte", quiet)
+                    while written < paylen:
+                        want = min(rd, paylen - written)
+                        body = fa.read(want * 4)
+                        if len(body) != want * 4:
                             raise LolFsError(
-                                "offset %d of payload byte %d is outside the "
-                                "dictionary (size %d)" % (int(offs[k]), written + k,
-                                                          keysize), 3)
-                        ob = key_np[offs].tobytes()
-                    else:
-                        offs = memoryview(body).cast("I")
-                        out = bytearray(want)
-                        for j in range(want):
-                            o = offs[j]
-                            if o >= keysize:
+                                "the artifact is truncated: the body ended at "
+                                "payload byte %d of %d" % (written, paylen), 3)
+                        if use_np:
+                            offs = _np.frombuffer(body, dtype=_np.uint32)
+                            # F2: compare in uint64 — `_np.uint32(keysize)` would
+                            # wrap on numpy 1.x for a keysize >= 2^32 (silent wrong
+                            # bounds); the uint64 comparison is version-independent
+                            bad = offs.astype(_np.uint64) >= _np.uint64(keysize)
+                            if bool(bad.any()):
+                                k = int(bad.argmax())
                                 raise LolFsError(
                                     "offset %d of payload byte %d is outside the "
-                                    "dictionary (size %d)" % (o, written + j, keysize), 3)
-                            out[j] = mm[o]
-                        ob = bytes(out)
-                    crc = zlib.crc32(ob, crc)
-                    h.update(ob)
-                    if fo:
-                        fo.write(ob)
-                    written += want
+                                    "dictionary (size %d)" % (int(offs[k]), written + k,
+                                                              keysize), 3)
+                            ob = key_np[offs].tobytes()
+                        else:
+                            offs = memoryview(body).cast("I")
+                            out = bytearray(want)
+                            for j in range(want):
+                                o = offs[j]
+                                if o >= keysize:
+                                    raise LolFsError(
+                                        "offset %d of payload byte %d is outside the "
+                                        "dictionary (size %d)" % (o, written + j, keysize), 3)
+                                out[j] = mm[o]
+                            ob = bytes(out)
+                        crc = zlib.crc32(ob, crc)
+                        h.update(ob)
+                        if fo:
+                            fo.write(ob)
+                        written += want
+                        if p:
+                            p.update(written)
                     if p:
-                        p.update(written)
-                if p:
-                    p.finish()
+                        p.finish()
+                finally:
+                    if fo:
+                        fo.close()
             finally:
-                if fo:
-                    fo.close()
-        finally:
-            if mm is not None:
-                mm.close()
-            if kf is not None:
-                kf.close()
-    t["gather_s"] = time.time() - t0
-    if crc != crc_expected:
-        raise LolFsError(
-            "CRC mismatch: the payload read is %08x, the artifact pins %08x — "
-            "the dictionary is not the copy the encoder used, or the artifact "
-            "is corrupt" % (crc, crc_expected), 3)
-    return h.hexdigest(), crc
+                if mm is not None:
+                    mm.close()
+                if kf is not None:
+                    kf.close()
+        t["gather_s"] = time.time() - t0
+        if crc != crc_expected:
+            raise LolFsError(
+                "CRC mismatch: the payload read is %08x, the artifact pins %08x — "
+                "the dictionary is not the copy the encoder used, or the artifact "
+                "is corrupt" % (crc, crc_expected), 3)
+        if tmp_out is not None:
+            os.replace(tmp_out, out_path)  # atomic publish, only on full success
+            replaced = True
+        return h.hexdigest(), crc
+    finally:
+        # if the replace was not reached (any failure), remove the temp file —
+        # out_path is left untouched (absent, or the previous good copy stands)
+        if tmp_out is not None and not replaced and os.path.exists(tmp_out):
+            try:
+                os.unlink(tmp_out)
+            except OSError:
+                pass
 
 
 def offset_stats(offsets, keysize, full):
@@ -1431,7 +1450,7 @@ def cmd_decode(args):
                 "command": "decode",
                 "payload": {"path": d, "size": n, "sha256": p},
                 "pin": {"size": keysize, "sha256": keysha},
-                "crc32": heads[0][3] and "%08x" % heads[0][3],
+                "crc32": "%08x" % heads[0][3],
                 "timings_s": timings, "total_s": round(total, 2)}))
         return 0
     if is_dir:
@@ -1615,10 +1634,15 @@ def _dual_hash_file(path, progress=None, done=0):
 
 
 def _walk_files(root):
+    # symlinks are skipped — the same policy as extract_dir (F3): a link is
+    # never followed into an external file, so a censused or encoded set never
+    # depends on a target outside the tree
     out = []
     for dirpath, _dirs, names in os.walk(root):
         for n in names:
             p = os.path.join(dirpath, n)
+            if os.path.islink(p):
+                continue
             out.append((p, os.path.relpath(p, root).replace(os.sep, "/")))
     out.sort(key=lambda t: t[1])
     return out
@@ -1872,6 +1896,28 @@ def cmd_rebuild(args):
     result = {"command": "rebuild", "old_copy_sha256": old_sha,
               "new_copy_sha256": new_sha, "changed": changed,
               "forced": bool(args.force)}
+    # 0. fail fast on the payload set BEFORE the expensive extract and the
+    #    750 MB index build: an empty or missing --payloads must not cost a
+    #    300 MB extraction and a full dictionary load first (F2).  A soft
+    #    cross-check against the old manifest warns (never errors — a rebuild
+    #    may legitimately change the payload set) if an old artifact is not
+    #    covered by the new set, so a lost payload does not vanish from the
+    #    new manifest silently.
+    payloads = _walk_files(args.payloads)
+    if not payloads:
+        raise LolFsError("%s: no payload files to encode" % args.payloads, 1)
+    old_names = set(a["name"] for a in old.get("artifacts", []) if a.get("name"))
+    new_names = set(os.path.basename(rel) + ".lolfs" for _s, rel in payloads)
+    uncovered = sorted(old_names - new_names)
+    if uncovered:
+        result["uncovered_old_artifacts"] = uncovered
+        if not quiet:
+            sys.stderr.write(
+                "rebuild:    WARNING — %d old artifact(s) are not covered by "
+                "the new payload set (%s); the new manifest will not carry "
+                "them\n" % (len(uncovered),
+                            ", ".join(uncovered[:5])
+                            + (" ..." if len(uncovered) > 5 else "")))
     # 1. the fresh asset tree
     if args.no_extract:
         if not args.tree:
@@ -1899,9 +1945,6 @@ def cmd_rebuild(args):
     os.makedirs(args.out, exist_ok=True)
     rt = {}
     dic, keysize, keysha = load_dictionary(args.key, quiet=quiet, timings=rt)
-    payloads = _walk_files(args.payloads)
-    if not payloads:
-        raise LolFsError("%s: no payload files to encode" % args.payloads, 1)
     artifact_paths = []
     encoded = []
     for src, rel in payloads:
@@ -2025,8 +2068,6 @@ def main(argv=None):
     p.add_argument("--key", required=True)
     p.add_argument("--in", dest="input", required=True)
     p.add_argument("--out", required=True)
-    p.add_argument("--stats-full", action="store_true",
-                   help="the whole-body histogram (default above 16 MiB: a 2-MiB sample)")
     p.set_defaults(fn=cmd_encode)
 
     p = sub.add_parser("decode", parents=[common],

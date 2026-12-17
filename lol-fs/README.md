@@ -1,6 +1,6 @@
 # LOL-FS
 
-> **STATUS: SHIPPED (1.0.5)** — the tool is `lol-fs/lolfs.py` (stdlib-only
+> **STATUS: SHIPPED (1.0.6)** — the tool is `lol-fs/lolfs.py` (stdlib-only
 > Python, CPU-only): the assembler of the pi-fs offset table (W43.1), the
 > extractor (GOG installer / ISO 9660 / directory), the manifest, the
 > freshness gate and the rebuild (W43.2), with the progress bar and ETA,
@@ -31,7 +31,13 @@
 > rc 2 check pinned by a test, a numpy modulo guard that raises instead of
 > silently yielding offset 0, and `ArithmeticError` in the catch net), the decode
 > bounds compare in uint64 (version-independent, no numpy-1.x wrap), and two
-> cosmetic notes.  59 tests, incl. the regressions the external reviews found.
+> cosmetic notes.  1.0.6 closes the Gemini review's real findings: a failed
+> decode no longer leaves a partial file (atomic temp + replace), the rebuild
+> checks the payloads before the expensive extract/index and warns on old
+> artifacts the new set does not cover, `_walk_files` skips symlinks (one
+> policy), the dead `--stats-full` flag is gone, and a crc32 of 0 is the string
+> `"00000000"` in the decode JSON.  61 tests, incl. the regressions the external
+> reviews found.
 > The external hosting of the artifact is the operator's action and is pending
 > the artifact (the HD pack itself is produced by the AI pipeline outside this
 > module).
