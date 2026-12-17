@@ -307,5 +307,9 @@ Next experiments, in order (for the next card, not done here):
 
 ## Push
 
-See the commit message and the final message for the push outcome (GitHub
-origin vs gitea, per the card).
+The GitHub push from the sandbox is refused (`git push origin card/R013` ->
+"fatal: could not read Username for 'https://github.com'" — no credential,
+as with C013). Per the card, the branch is pushed to the gitea
+`http://192.168.10.6:3000/vaskes/LOL.git`: `card/R013 -> card/R013`
+(new branch, commits 06149999 + 87b6dac6 + the push-note fix-up). The
+architect integrates via GitHub/Gitea as usual.
