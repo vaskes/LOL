@@ -442,11 +442,18 @@ lol::Error LoLEngine::saveGameStateJson(int slot, const char *saveName) {
 	json.endObject();
 
 	// the items of the game: the free slots are free and are not written
+	// The items of the field of the current level hang on its blocks with
+	// the level -1 (the mark of the attached object).  The savegame holds
+	// the number of the level the item belongs to: the mark of the field
+	// of the current level is written as the number of this level, the
+	// same way as resetItems() of the original engine stamps it before its
+	// write.  The state in memory is not changed by the write.
 	json.beginArray("items");
 	for (int i = 0; i < 400; i++) {
 		const LoLItem *t = &_itemsInPlay[i];
 		if (t->shpCurFrame_flg & 0x8000)
 			continue;
+		const int itemLevel = (t->level == -1 && t->block) ? _currentLevel : (int)t->level;
 		json.beginItemObject();
 		json.field("handle", (int64_t)i);
 		json.field("next_assigned", (int64_t)t->nextAssignedObject);
@@ -455,7 +462,7 @@ lol::Error LoLEngine::saveGameStateJson(int slot, const char *saveName) {
 		json.field("block", (int64_t)t->block);
 		json.field("x", (int64_t)t->x);
 		json.field("y", (int64_t)t->y);
-		json.field("level", (int64_t)t->level);
+		json.field("level", (int64_t)itemLevel);
 		json.field("property", (int64_t)t->itemPropertyIndex);
 		json.field("shape_and_flags", (int64_t)t->shpCurFrame_flg);
 		json.endObject();
@@ -753,6 +760,21 @@ lol::Error LoLEngine::loadGameStateJson(lol::ReadStream *in) {
 		    !numberOf(item, "property", t->itemPropertyIndex, error) ||
 		    !numberOf(item, "shape_and_flags", t->shpCurFrame_flg, error))
 			return broken();
+	}
+
+	// The savegames written before the wave W42.85 hold the items of the
+	// field of the current level with the level -1 and without the number
+	// of the level: the writer did not stamp them.  addLevelItems() of the
+	// load of the level asks for the number of the current level, so such
+	// items would stay out of the blocks and vanish from the field.  The
+	// mark of the attached item is turned into the number of the current
+	// level: the load of the level below hangs the item on its block
+	// again.  The items of the other levels and the items in the inventory
+	// do not have the mark, they are left as they are.
+	for (int i = 0; i < 400; i++) {
+		LoLItem *t = &_itemsInPlay[i];
+		if (!(t->shpCurFrame_flg & 0x8000) && t->level == -1 && t->block)
+			t->level = _currentLevel;
 	}
 
 	// the levels of the game

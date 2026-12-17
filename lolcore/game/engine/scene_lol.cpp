@@ -122,6 +122,18 @@ void LoLEngine::loadLevel(int index) {
 }
 
 void LoLEngine::addLevelItems() {
+	// The links of the items of the level are rebuilt here: the savegame
+	// keeps the links of the chains of the blocks, and a link that points
+	// to an item of the same block hangs assignBlockItem() on a cycle.
+	// The chains of the blocks are empty at this point (the load of the
+	// blocks cleans them), so the old links carry nothing.
+	for (int i = 0; i < 400; i++) {
+		if (_itemsInPlay[i].level != _currentLevel)
+			continue;
+		_itemsInPlay[i].nextAssignedObject = 0;
+		_itemsInPlay[i].nextDrawObject = 0;
+	}
+
 	for (int i = 0; i < 400; i++) {
 		if (_itemsInPlay[i].level != _currentLevel)
 			continue;
@@ -759,24 +771,28 @@ void LoLEngine::loadLevelGraphics(const char *file, int specialColor, int weight
 }
 
 void LoLEngine::resetItems(int flag) {
+	// The level is left: every item of the chain of the block gets the
+	// number of this level and the number of its block.  The chain may
+	// hold a monster and several items: the monster is passed over, and
+	// every item of the block is stamped (the items of one block used to
+	// keep the mark -1 and vanished on the next visit of the level).
 	for (int i = 0; i < 1024; i++) {
 		_levelBlockProperties[i].direction = 5;
 		uint16 id = _levelBlockProperties[i].assignedObjects;
-		LoLObject *r = 0;
+		int guard = 0;
 
-		while (id & 0x8000) {
-			r = findObject(id);
-			id = r->nextAssignedObject;
+		while (id && guard++ < 64) {
+			LoLObject *o = findObject(id);
+			const uint16 next = o->nextAssignedObject;
+
+			if (!(id & 0x8000)) {
+				LoLItem *it = &_itemsInPlay[id];
+				it->level = _currentLevel;
+				it->block = i;
+			}
+
+			id = next;
 		}
-
-		if (!id)
-			continue;
-
-		LoLItem *it = &_itemsInPlay[id];
-		it->level = _currentLevel;
-		it->block = i;
-		if (r)
-			r->nextAssignedObject = 0;
 	}
 
 	if (flag)
