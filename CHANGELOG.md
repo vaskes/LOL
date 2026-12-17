@@ -18,7 +18,21 @@ The commits that are after the release v0.1.2.
 
 ### 2026-12-17
 
+- **docs(board)** — R005 done, passed false (the census verified, the field pixels 0 at the flight and the explosion, the portal 9745; the follow-up is the decision of the architect); R006 done, passed true (no finding, 244+89 nearest, 333/333 exact, dry-run 0, forced 333 nearest); C007 corrected d806448 (the PARCH map-page buttons are the AUTOBUT.SHP frames 0/1 overlays, the 10 PLAYFLD rects stay GAMESHP); R007 pending on the correction (Mavis, 2026-12-17) (`66d44c44`)
+
+- **merge(card/R006)** — the review of C006 — passed true: 244 AUTOBUT + 89 GAMESHP nearest, 333/333 exact, dry-run 0 to do (forced 333 nearest, model 0), factor 1 untouched, game rc=0 (Hermes, 2026-12-17) (Mavis, 2026-12-17) (`3d684495`)
+
+- **merge(card/R005)** — the review of C005 — passed false: the census verified (0 plot-20 refusals, PACKGEOM 30683 +19, drawn out of the pack 35579 +19, the portal 9745), the field pixels 0 at the flight and the explosion (the fix changes only the census); the open question: FIREBALL.SHP baked with ownTable 1 (Hermes, 2026-12-17) (Mavis, 2026-12-17) (`7030804b`)
+
+- **docs(changelog)** — rebuild for the C007 correction (Mavis, 2026-12-17) (`d66b696a`)
+
 - **fix(card/C007)** — the PARCH buttons are AUTOBUT.SHP overlays (frames 0, 1 at (232,177)/(254,176)), not the whole GAMESHP 74/75 tiles — the operator's correction of 17.12; UI_RECTS keeps the 10 rects of PLAYFLD (GAMESHP, diff 0 px), AUTOBUT_OVERLAYS pastes the nearest x4 sprites with transparency over the neural background; on the kit: PLAYFLD 10/10 exact, PARCH 2/2 overlays exact, 5088 px changed inside, 0 outside, idempotent; the map page of the game equals the composite 13120 of 13120 px (Hermes, 2026-12-17) (Mavis, 2026-12-17) (`d806448e`)
+
+- **docs(review)** — R005 — the delivery note: the GitHub push is blocked in the sandbox, the branch card/R005 is on the gitea (Hermes, 2026-12-17) (`f1cdc84e`)
+
+- **docs(review)** — R005 — the review of C005: passed false; census verified (0 plot-20 refusals, PACKGEOM 30683 +19, out-of-pack 35579 +19; portal 9745 no regression); field pixels 0 at 49001/49010/49020 — the fix changes only the census, not the drawn picture (Hermes, 2026-12-17) (`ef5390af`)
+
+- **docs(board)** — the review R006 of C006 — verdict passed true: the state 244 AUTOBUT + 89 GAMESHP nearest rows, 333 of 333 exact nearest x4, the manifest 23261 rows 0 empty, the dry-run 0 to do (333 nearest under --force-members, model 0), the factor 1 tree untouched, the game run rc=0; no finding (Hermes, 2026-12-17) (`1a5052a4`)
 
 - **docs(changelog)** — rebuild for W42.79 (Mavis, 2026-12-17) (`9f007e43`)
 
