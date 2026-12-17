@@ -87,7 +87,7 @@ files (W27), the acceptance of the mixer (W28).
 |---|---|
 | `lolcore/` | the engine core: the game logic, the resource layer, the runtimes of the scripts, the renderers, the sound |
 | `host/linux/` | the Linux host: the framebuffer, the mixer of the sound, the clock of the game, the command line |
-| `host/windows/` | the Windows host (Win32): the headless run, the window of `--interactive`, the files, the saves, the clock, the mixer timeline (the sound device is card C011) |
+| `host/windows/` | the Windows host (Win32): the headless run, the window of `--interactive` (GDI), the files, the saves, the clock, the mixer (winmm waveOut, C011) |
 | `port/` | the same engine under ScummVM 2026.4.0 (the shim of the port is in `port/src/port/`) |
 | `tools/` | **the pipeline**: the tools that read the files of the CD and write the assets of the port |
 | `docs/` | the diary of the work (the waves) and the instruments of the gates |

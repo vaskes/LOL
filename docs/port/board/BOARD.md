@@ -21,7 +21,7 @@ renderer (pack, plot, WSA), **D** GUI / host, **E** data / pipelines, **F** acce
 | C010 | The Windows window: --interactive on Win32 (frame, keyboard, mouse) | work (worktree /workspace/wt-C010) | D | verified (merged 3cdd7c3: 6 files, 936/29; interactive under xvfb-run wine64 == headless == Linux A 43f0ff1d, 2 runs rc=0, window shown 451/1012; exe PE32+ GDI32/KERNEL32/msvcrt/USER32; Makefile -lgdi32 windows only) | [cards/C010-THE-WINDOWS-WINDOW.md](cards/C010-THE-WINDOWS-WINDOW.md) | | | W42.80 |
 | C011 | The Windows sound: the mixer device and --dump-audio under wine | work (worktree /workspace/wt-C011) | D | verified (merged abe6216: mixer 603 lines + -lwinmm wall-clock waveOut; dump e569ed67 win==lin==kit build-x4, 600 s-cap parity 3935cdba 52920044 B 4203473 nonzero samples; scenario A 43f0ff1d unchanged; the mixer lines in the log; finding: wall smoke 600 it no mixer lines (startup/intro state) | [cards/C011-THE-WINDOWS-SOUND.md](cards/C011-THE-WINDOWS-SOUND.md) | | | W42.80 |
 | C012 | The Windows tree: tools/build_windows.sh, dist-win, the docs | work (worktree /workspace/wt-C012) | E/D | verified (merged 84cd76a: build_windows.sh rc=0, toolchain check exit 1, dist-win lolcore.exe 41599695 PE32+ + run-lol.bat + README-WINDOWS.txt no data, parity 43f0ff1d, 112 objects; docs README/10-KIT-RECIPES 9/00-PORT-MAP/30-STATE) | [cards/C012-THE-WINDOWS-TREE-AND-THE-DOCS.md](cards/C012-THE-WINDOWS-TREE-AND-THE-DOCS.md) | | | W42.80 |
-| R008 | The review of the Windows story (the other Qwen, the other host; read only) | read (review) | F | assigned (after C009–C012: C008 05e6cd2, C009 53ee72d, C010 3cdd7c3, C012 84cd76a, C011 abe6216) | [cards/R008-THE-REVIEW-OF-THE-WINDOWS-STORY.md](cards/R008-THE-REVIEW-OF-THE-WINDOWS-STORY.md) | | | W42.80 |
+| R008 | The review of the Windows story (the other Qwen, the other host; read only) | read (review) | F | done — passed true (2026-12-17; every acceptance number re-reproduced on the kit: A 43f0ff1d, B dce95158, palette ef115a0e, dumps e569ed67 three-way + 3935cdba 600 s-cap, interactive ×2 rc=0, script rc=0 + dist-win 3 files, toolchain check rc=1; findings R1 shared wine prefix, R2 two stale docs lines fixed, R3 window-show count timing) | [cards/R008-THE-REVIEW-OF-THE-WINDOWS-STORY.md](cards/R008-THE-REVIEW-OF-THE-WINDOWS-STORY.md) | | | W42.80 |
 | C013 | The ScummVM oracle (port/) on Windows — backlog, not in the story | work | D/F | backlog (on the operator's word) | [cards/C013-THE-SCUMMVM-ORACLE-ON-WINDOWS.md](cards/C013-THE-SCUMMVM-ORACLE-ON-WINDOWS.md) | | | |
 
 Lane rule: one work card owns `/workspace/lol`; a parallel work card runs in its own
@@ -49,3 +49,12 @@ preferred seat) and Qwen4@workstation (192.168.10.4:8083, the slow one).
   PLAYFLD, 2 arrows of PARCH — are redrawn from the nearest x4 of the GAMESHP 74..84
   sprites by tools/graphics/edit_ui_cps.py, 71040 px, the hook apply_ui_cps_edits after
   the CPS block so a re-bake cannot undo it; the game shows the crisp buttons)
+
+- W42.80 — the Windows story: the port builds and runs on Windows x64 (MinGW-w64
+  cross from the Linux kit): C008 PLATFORM=windows (105 core+lua objects, 112 with
+  the host, PE32+), C009 host/windows headless (wine == Linux: A 43f0ff1d, B dce95158,
+  palette ef115a0e), C010 the Win32 window (interactive == headless under xvfb),
+  C011 the winmm sound (dump e569ed67 three-way, 600 s-cap 3935cdba), C012 the release
+  tree (tools/build_windows.sh, dist-win, the docs); the merged exe 41849857 bytes,
+  DLL GDI32/KERNEL32/msvcrt/USER32/WINMM; R008 passed true (R1 the shared wine prefix,
+  R2 stale docs fixed, R3 timing note); the Linux kit unchanged (build-x4 untouched)
