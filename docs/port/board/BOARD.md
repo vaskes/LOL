@@ -353,3 +353,37 @@ preferred seat) and Qwen4@workstation (192.168.10.4:8083, the slow one).
   a748985ce4684106 (the backup .before-w4290 5ad1c6b1...); the repro on the
   installed binary equal. The saves 145+ hold the wrong levels in the file; the
   continuation is from 144 (or 137). The note W42.90.
+
+- W42.91 — the pit of the block is erased on the panel map by the floor of the
+  block (the operator 18.12 00:06: «ямы нет на мини карте (яма постоянная)
+  на атласе есть. swampmissinghole - save»). The save lol.167
+  «SWAMPMISSINGHOLE»: level 11, block 611 (col 3, row 19), play 26475, 263 seen
+  blocks (cols 1..31, rows 2..22), the window of the panel 9x9 cols 1..9 rows
+  14..22. LEVEL11.WLL wall 61 = automap 11 (the default legend entry «Pit»,
+  AUTOBUT.SHP frame 11 + (11<<2) + dir = 55..58); 17 blocks of the level have
+  the wall 61 on all four sides, two of them in the window: 452 (col 4, row 14)
+  and 612 (col 4, row 19, the east neighbour of the party block 611). Headless
+  runs of the installed build with lol.167: the panel (the play field) has the
+  full pit mark at the block 452 (10 black pixels, cells 359..363, 38..41) and
+  none at the block 612; the atlas (the click 305,42 = the button 0x5C) has 17
+  pit marks, the block 612 full (10 black pixels, cells 34..38, 143..146) — and
+  the panel map inside the atlas screenshot has the same mark. The cause: the
+  atlas darkens the paper of the floor (copyBlockAndApplyOverlay, the gray
+  overlay 52) and the dark pixels of a mark survive it; the panel fills the
+  floor with the opaque mapFill(kFloor) in the same loop as the marks, and a
+  block draws the marks of the walls of its neighbours (the block 611 draws the
+  wall 61 = walls[3] of the block 612 at the cells of the block 612), then the
+  block 612 itself fills its floor over the mark; the other neighbours of 612
+  (580 north, 613 east, 644 south) are not seen (block_flags 0x00). The fix
+  (lol.cpp, updatePanelOverlay): two passes over the window — the floors of
+  the visible blocks first, the walls and the marks in the same row-major order
+  after them. Verification: the panel screenshot of lol.167 on the fix build
+  differs from the installed build (30c95671) in exactly 10 pixels — the pit
+  mark at the block 612 (cells 359..363, 68..71), equal to the atlas mark;
+  nothing else; the atlas page unchanged, the panel map inside it gets the same
+  10 pixels; gates 3000 frames scale 1 ffc1cfd8, scale 4 ca121fb6 equal; the
+  installed build-x4/bin/lolcore rolled to clean6 d96883e3e9684d7bde6f4b78aa43
+  914c1270b29dc530908bf0a02ab10edd9a28 (the backup .before-w4291 30c95671...);
+  the run of the installed binary gives the same panel f93be5c2f66c834435f511
+  fcdf147656 and the atlas d8ad025f412534f7c33b42d41e11d7c5. The window of 9x9
+  blocks stays (C018). The note W42.91.
