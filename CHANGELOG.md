@@ -18,6 +18,12 @@ The commits that are after the release v0.1.2.
 
 ### 2026-12-17
 
+- **docs(board)** — C025 shipped (the ground items of the level survive the save and the leave — the cause, the numbers of lol.100..136, the fix 7927ac2, the check 0 -> 35 -> 35 -> 35 and the gates identical); the card and the note W42.85 (Hermes, 2026-12-17) (Mavis, 2026-12-17) (`99e944f4`)
+
+- **fix(items)** — the ground items of the level survive the save and the leave — the JSON writer stamps the number of the current level on the attached items, resetItems stamps every item of a block chain, addLevelItems clears the stale chain links before the rebuild, the load repairs the old documents (the mark -1 of an attached item becomes the number of the current level) (Hermes, 2026-12-17) (Mavis, 2026-12-17) (`7927ac29`)
+
+- **docs(changelog)** — the changelog of the wave W42.84 (Hermes, 2026-12-17) (Mavis, 2026-12-17) (`55dab1e1`)
+
 - **docs(board)** — C024 shipped (the money box of the factor 4: the red stone of the inventory — the cause, the reproduction with the hooks, the fix 4bf8cf65, the numbers); C017 merged (f5b1349, the PARCH arrows lowered); C022 merged (66b3f07, the mixer loss line); the cards and the note W42.84 (Hermes, 2026-12-17) (Mavis, 2026-12-17) (`58d963a0`)
 
 - **merge(card/C022)** — the mixer loss line prints only when the counter changed — one line per change with delta+total, the unit is the step of the mixer; the sim 312 -> 6 lines, 0 repeats; the --dump-audio gate e569ed67 10 584 044 B rc=0 (Hermes, 2026-12-17) (Mavis, 2026-12-17) (`66b3f073`)
