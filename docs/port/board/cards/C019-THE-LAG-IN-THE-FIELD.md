@@ -126,3 +126,11 @@ prints in the kit copy only (`clock_gettime(CLOCK_MONOTONIC)`, the sum per
 name over 100 frames and the max per call), then bisect what the marker
 names.
 
+
+## The operator's build on the kit (measured 17.12 15:20 UTC)
+
+The kit's working tree `/home/vaskes/loltest/LOL` (the source of `build-x4/bin/lolcore`, built 14:10 UTC) holds
+main's runtime plus two things: the plot-20 blend of `card/C005` (now merged into main, b19fbb6 — the operator's
+run: the fireballs fly as they should) and the diagnostic trace stubs (`LOL_TRACE_*`/`LOL_FB_DIR`/`LOL_ANIM_DIR`
+under `getenv`, inactive at the operator's run). All the other 187 files of `lolcore/` and `host/linux/` are
+byte-identical to main. So the regression is in main's runtime; the plot-20 blend is not the cause.
