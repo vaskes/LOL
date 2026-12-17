@@ -1,7 +1,8 @@
 # C018 — the report
 
 Status: delivered (the finding: the symptom does not reproduce on main in the scenario of the card)
-Branch: card/C018, commit see below
+Branch: card/C018, commit 82f2a3c8; the push to GitHub was refused in the sandbox (no
+credentials), the branch is pushed to the gitea http://192.168.10.6:3000/vaskes/LOL.git
 Date: 2026-12-17
 
 ## What was done
