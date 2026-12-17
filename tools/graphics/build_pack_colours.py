@@ -805,6 +805,28 @@ def scene_name(scene):
                             scene["x"], scene["y"])
 
 
+def write_if_changed(path, data):
+    """Write the bytes of a file of the bake; True when the write happened.
+
+    The bake is idempotent (the card C015): a file that the pack already
+    holds with the same bytes is not written again.  The old bake rewrote
+    every picture on every run, so a re-bake left the pictures of the tree
+    of the factor 4 older than the pictures of the pack they were made of
+    (the proof of the order of the two trees that the adoption of the x4
+    pipeline reads -- the card C015) and a second bake was not a no-op.
+    """
+    if os.path.isfile(path):
+        with open(path, "rb") as handle:
+            if handle.read() == data:
+                return False
+    directory = os.path.dirname(path)
+    if directory:
+        os.makedirs(directory, exist_ok=True)
+    with open(path, "wb") as handle:
+        handle.write(data)
+    return True
+
+
 def wipe_old_frames(directory, keep):
     """The pictures of a previous build of the member that this build does
     not write again.  The pack holds one picture per frame of the member in
@@ -1115,9 +1137,7 @@ def bake_scenes(args, scenes, copies_of, palettes_out, members_out, rows, tool_c
             data = png_bytes(cw, ch, bytes(rgba))
             rel = os.path.join(directory, "frame_%03d.png" % number)
             path = os.path.join(args.out, rel)
-            os.makedirs(os.path.dirname(path), exist_ok=True)
-            with open(path, "wb") as handle:
-                handle.write(data)
+            write_if_changed(path, data)
             rows.append([
                 pak, name, str(number), rel, str(cw), str(ch),
                 sha256_bytes(data), "0", "0", TOOL_NAME, tool_commit,
@@ -1316,6 +1336,8 @@ def main(argv=None):
     png_count = 0
     bytes_total = 0
     frames_total = 0
+    pictures_written = 0
+    pictures_identical = 0
     key_of = {}
     palettes_out = {}
     members_out = {}
@@ -1592,9 +1614,10 @@ def main(argv=None):
 
                 rel = os.path.join(directory, "frame_%03d.png" % frame_no)
                 path = os.path.join(args.out, rel)
-                os.makedirs(os.path.dirname(path), exist_ok=True)
-                with open(path, "wb") as handle:
-                    handle.write(data)
+                if write_if_changed(path, data):
+                    pictures_written += 1
+                else:
+                    pictures_identical += 1
 
                 opaque = sum(1 for i in range(width * height) if rgba[i * 4 + 3] == 255)
                 for pak in group["paks"]:
@@ -1625,10 +1648,9 @@ def main(argv=None):
     header = ["pak", "member", "frame", "png", "width", "height",
               "sha256_png", "x_add", "y_add", "tool", "tool_commit"]
     manifest = os.path.join(args.out, "manifest.tsv")
-    with open(manifest, "w") as handle:
-        handle.write("\t".join(header) + "\n")
-        for row in rows:
-            handle.write("\t".join(row) + "\n")
+    manifest_text = "\t".join(header) + "\n" + "".join(
+        "\t".join(row) + "\n" for row in rows)
+    write_if_changed(manifest, manifest_text.encode("utf-8"))
 
     summary = {
         "tool": TOOL_NAME,
@@ -1642,8 +1664,9 @@ def main(argv=None):
         "the_palette_keys": sorted(set(key_of.values())),
         "the_composites": scene_pngs,
     }
-    with open(os.path.join(args.out, "summary.json"), "w") as handle:
-        json.dump(summary, handle, indent=1, sort_keys=True)
+    summary_text = json.dumps(summary, indent=1, sort_keys=True)
+    write_if_changed(os.path.join(args.out, "summary.json"),
+                     summary_text.encode("utf-8"))
 
     # The table of the palettes the pack was baked with: the runtime
     # turns the colour of a pixel back into the index of the palette of the
@@ -1660,11 +1683,14 @@ def main(argv=None):
     directory = os.path.dirname(args.palettes_out)
     if directory:
         os.makedirs(directory, exist_ok=True)
-    with open(args.palettes_out, "w") as handle:
-        json.dump(table, handle, indent=1, sort_keys=True)
+    table_text = json.dumps(table, indent=1, sort_keys=True)
+    write_if_changed(args.palettes_out, table_text.encode("utf-8"))
 
     print("the palettes of the pack: %d palettes, %d members, %s" %
           (len(palettes_out), len(members_out), args.palettes_out))
+
+    print("the pictures: %d written, %d already there with the same bytes "
+          "(the bake is idempotent)" % (pictures_written, pictures_identical))
 
     print("the pack: %d members, %d PNGs, %d bytes, %d rows of the manifest, %d errors" %
           (summary["members"], png_count, bytes_total, len(rows), errors))

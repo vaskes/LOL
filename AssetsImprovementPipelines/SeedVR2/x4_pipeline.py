@@ -49,6 +49,20 @@ bake of a wave rewrites the pack) is stale in the state and is made again;
 the tree that was made before the state file is adopted as the state of the
 pictures whose size is right (--no-adopt turns the adoption off).
 
+The adoption takes a picture of a tree that was made before the state file
+only while the picture of the factor 4 is not older than the picture of
+the factor 1 it would be taken for (the card C015): a picture of the
+factor 4 that is older than its picture of the factor 1 was made of an
+older picture of the pack (the bake of a wave rewrote the picture after
+the tree of the factor 4 was made), and the adoption would stamp the sha
+of the new picture over the old picture and the old picture would stay up
+to date for ever -- the broken palette of the page of the history came
+back through that hole on the 16th of December (the bake of the wave of
+the sepia re-baked the picture of the pack, the adoption of the next run
+of this pipeline took the old picture of the tree of the factor 4 for the
+picture of the new pack, and the page of the history kept the old colours
+in the pack the game runs).  Such a picture is stale and is made again.
+
     python3 AssetsImprovementPipelines/SeedVR2/x4_pipeline.py \
         --root /home/vaskes/loltest/LOL --kind SHP --dry-run
     python3 AssetsImprovementPipelines/SeedVR2/x4_pipeline.py \
@@ -286,6 +300,17 @@ def plan_kind(kind, pictures, state, source_root, target_root, adopt, force,
         # the state row is up to date with the method nearest only.
         always_nearest = member in NEAREST_MEMBERS
         up_methods = ("nearest",) if always_nearest else ("seedvr2", "nearest")
+        # The picture of the factor 4 is older than the picture of the
+        # factor 1: it was made of an older picture of the pack (the card
+        # C015: the bake of a wave rewrote the picture of the factor 1
+        # after the tree of the factor 4 was made).  The adoption (below)
+        # must not take it for the picture of the current factor 1: the
+        # row of the state would carry the sha of the new picture over the
+        # old picture and the old picture would stay up to date for ever
+        # (the broken palette of HIST27.CPS came back through that hole on
+        # the 16th of December).  The picture is stale and is made again.
+        predates_source = size_x4 is not None and \
+            os.path.getmtime(target) < os.path.getmtime(source)
 
         if forced:
             counters["forced"] += 1
@@ -294,7 +319,8 @@ def plan_kind(kind, pictures, state, source_root, target_root, adopt, force,
                 up_methods and size_ok:
             counters["up_to_date"] += 1
             continue
-        elif entry is None and size_ok and adopt and not always_nearest:
+        elif entry is None and size_ok and adopt and not always_nearest \
+                and not predates_source:
             # The tree of the factor 4 that was made before the state file:
             # the picture is taken as the picture of the current factor 1.
             state[png] = {"sha256_x1": sha, "method": "seedvr2",
@@ -302,6 +328,12 @@ def plan_kind(kind, pictures, state, source_root, target_root, adopt, force,
                           "time": now_text()}
             counters["adopted"] += 1
             continue
+        elif entry is None and size_ok and predates_source:
+            # The adoption is refused: the picture of the tree of the
+            # factor 4 is older than the picture of the pack it would be
+            # taken for (the card C015).
+            counters["stale"] += 1
+            action = "work"
         elif entry is not None and (entry["sha256_x1"] != sha or not size_ok):
             counters["stale"] += 1
             action = "work"
