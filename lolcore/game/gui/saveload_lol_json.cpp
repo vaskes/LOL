@@ -904,6 +904,25 @@ lol::Error LoLEngine::loadGameStateJson(lol::ReadStream *in) {
 		}
 	}
 
+	// The chains of the blocks belong to the state that is being left: the
+	// items of the savegame have taken the places of the old ones, and the
+	// level of the savegame is already in _currentLevel.  The load of the
+	// level below starts with resetItems(), which stamps every item of the
+	// chains with the number of the current level and the number of the
+	// block of the chain: left as they are, the chains of the level that
+	// was left would stamp the items of the savegame with the number of
+	// another level and the block of another level, and the items would
+	// vanish from their own level (wave W42.90).  The savegame holds the
+	// numbers of the levels and of the blocks of its items itself, and
+	// addLevelItems() hangs the items of the current level on the blocks
+	// again.  The reader of the binary savegame drops the chains the same
+	// way.
+	for (int i = 0; i < 1024; i++) {
+		LevelBlockProperty *l = &_levelBlockProperties[i];
+		l->assignedObjects = l->drawObjects = 0;
+		l->direction = 5;
+	}
+
 	// the state of the game is in place: the rest of the load is the same
 	// as the load of the binary savegame
 	calcCharPortraitXpos();
