@@ -2395,15 +2395,18 @@ bool Screen::drawPackFigureGeometry(int pageNum, const std::string &member, uint
 			    idx == 0)
 				continue;
 
-	// The plot 16 (the flying fireball, the teleporters): the tables of
-	// the transparency blend the colour of the shape with the colour of
-	// the page under it, and the table of the blend gives the entry of
-	// the palette of the screen.  The figure of the pack carries the
-	// colours of the shape, and the cell of the blend is the colour of
-	// that entry (the report of the operator of the 17th of December: the
-	// flying fireballs of the spell were not drawn).
+	// The plot 16 (the teleporters), the plot 20 (the flying fireball) and the
+	// plot 48 (the portal): the tables of the transparency blend the colour of
+	// the shape with the colour of the page under it, and the table of the
+	// blend gives the entry of the palette of the screen.  The figure of the
+	// pack carries the colours of the shape, and the cell of the blend is the
+	// colour of that entry (the report of the operator of the 17th of December:
+	// the flying fireballs of the spell were not drawn).  The plot 20 also
+	// maps through _dsColorTable in the 1994 path (screen.cpp:7515), but the
+	// pack picture is already baked with that table (see the comment at
+	// pixelIndex above), so the blend is the only step here.
 	bool transparencyBlend = false;
-	if ((geo.plotType == 16 || geo.plotType == 48) && _dsTransparencyTable1 && _dsTransparencyTable2) {
+	if ((geo.plotType == 16 || geo.plotType == 20 || geo.plotType == 48) && _dsTransparencyTable1 && _dsTransparencyTable2) {
 		const uint8 tOffs = _dsTransparencyTable1[idx];
 		if (!(tOffs & 0x80)) {
 			const uint8 under = page ? page[at] : 0;
@@ -7088,7 +7091,7 @@ void Screen::drawShape(uint8 pageNum, const uint8 *shapeData, int x, int y, int 
 					                                    shapeOrigin.frame, geo, &why, value);
 			} else {
 				const bool ownColorPlot = ((ppc == 5 || ppc == 37) && (flags & kDRAWSHP_COLOR));
-				const bool knownPlot = (((ppc == 0 || ppc == 1 || ppc == 4 || ppc == 5 || ppc == 16 || ppc == 33 || ppc == 37 || ppc == 48) &&
+				const bool knownPlot = (((ppc == 0 || ppc == 1 || ppc == 4 || ppc == 5 || ppc == 16 || ppc == 20 || ppc == 33 || ppc == 37 || ppc == 48) &&
 				                        !(flags & kDRAWSHP_COLOR)) || ownColorPlot);
 				if (!knownPlot) {
 					snprintf(whyBuffer, sizeof(whyBuffer),
