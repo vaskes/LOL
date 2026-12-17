@@ -98,6 +98,13 @@ found in the time left).
     ssh llmhost1 'perf record -p <PID> -F 99 -g -o /tmp/pl/C019/perf-live.data -- sleep 12 && \
       perf report -i /tmp/pl/C019/perf-live.data --stdio --no-children --percent-limit 1'
 
+## The push
+
+The GitHub push of the branch was refused in the sandbox (`could not read
+Username for 'https://github.com'`); as the card says, the branch `card/C019`
+(commit `2f86162d` + this note) is pushed to the gitea
+`http://192.168.10.6:3000/vaskes/LOL.git` (new branch card/C019, 2026-12-17).
+
 ## The files changed
 
 None. The branch holds this report only. The cause is in `host/linux/`
