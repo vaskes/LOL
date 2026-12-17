@@ -1,0 +1,98 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux:
+    name: Linux build and data-free gates
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install the build dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq g++ make pkg-config zlib1g-dev libx11-dev
+
+      - name: Build lolcore on Linux (all includes the independence gate)
+        run: make -f lolcore/Makefile BUILD=build-ci -j"$(nproc)" all
+
+      - name: The data-free instrument checks
+        run: |
+          make -f lolcore/Makefile BUILD=build-ci json-reader-check
+          make -f lolcore/Makefile BUILD=build-ci progress-check
+          make -f lolcore/Makefile BUILD=build-ci surface-rgba-check PNG=
+
+      - name: The smoke of lolcore without game data
+        run: |
+          set +e
+          out=$(build-ci/bin/lolcore 2>&1)
+          rc=$?
+          set -e
+          echo "$out"
+          echo "rc=$rc"
+          echo "$out" | grep -q -- "--path is required (the asset root)"
+          test "$rc" -eq 2
+
+      - name: Show the binary
+        run: |
+          ls -la build-ci/bin/lolcore
+          file build-ci/bin/lolcore
+
+  windows:
+    name: Windows x64 cross build and wine smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install the MinGW-w64 cross toolchain (wine64 is optional)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq gcc-mingw-w64-x86-64 g++-mingw-w64-x86-64 libz-mingw-w64-dev
+          sudo apt-get install -y -qq wine64 || echo "wine64 is not installable on this runner: the wine smoke will be skipped"
+
+      - name: Build the Windows tree and the release folder
+        run: bash tools/build_windows.sh --jobs "$(nproc)"
+
+      - name: Check the exe (PE32+, the DLL whitelist, dist-win)
+        run: |
+          file build-win/bin/lolcore.exe
+          x86_64-w64-mingw32-objdump -f build-win/bin/lolcore.exe > /tmp/objdump-f.txt
+          grep -q 'pei-x86-64' /tmp/objdump-f.txt
+          dlls=$(x86_64-w64-mingw32-objdump -p build-win/bin/lolcore.exe | awk '/DLL Name:/ {print tolower($3)}' | sort -u | tr '\n' ' ')
+          echo "the imported DLLs: $dlls"
+          test "$dlls" = "gdi32.dll kernel32.dll msvcrt.dll user32.dll winmm.dll "
+          ls -la dist-win
+          test -f dist-win/lolcore.exe
+          test -f dist-win/run-lol.bat
+          test -f dist-win/README-WINDOWS.txt
+          test "$(ls -A dist-win | wc -l)" -eq 3
+          cmp build-win/bin/lolcore.exe dist-win/lolcore.exe
+
+      - name: The wine smoke of lolcore.exe without game data
+        run: |
+          if ! command -v wine64 >/dev/null 2>&1; then
+            echo "wine64 is not on this runner: the wine smoke is skipped"
+            exit 0
+          fi
+          export WINEPREFIX="$RUNNER_TEMP/wineprefix" WINEDEBUG=-all
+          set +e
+          out=$(timeout 180 wine64 build-win/bin/lolcore.exe 2>&1)
+          rc=$?
+          set -e
+          echo "$out"
+          echo "rc=$rc"
+          echo "$out" | grep -q -- "lolcore: --path is required (the asset root)"
+          test "$rc" -eq 2

@@ -33,3 +33,6 @@ build.env
 
 # the dumps of the fades (the instrument of the wave W9)
 *.ppm
+
+# the release folder of the Windows build
+/dist-win/
