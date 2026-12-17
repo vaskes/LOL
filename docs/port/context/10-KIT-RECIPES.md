@@ -163,3 +163,46 @@ The two `--scenes` flags are BOTH required (without the extra 9 scenes are lost)
 The worker identity is configured (`hermes-bot`, mavis-agent@llmhost2.local); the
 credentials to push GitHub are in `/root/.git-credentials`. Never push `main`, never
 merge, never force-push.
+
+## 9. The cross build of the Windows host (checked 2026-12-17; card C012)
+
+The Windows tree is built by `tools/build_windows.sh`: it checks the cross
+toolchain (without it the script says what is missing and exits 1), builds,
+assembles the release folder `dist-win/` (the exe, `run-lol.bat`,
+`README-WINDOWS.txt`; no game data in it by default) and runs the wine smoke
+when a data tree is given. The toolchain on the kit: `x86_64-w64-mingw32-g++`
+(GCC) 13-win32, `libz-mingw-w64-dev` 1.3.1, `wine64` 10.0. The build is a
+private copy of the tree in `/tmp/pl/<ID>/src`; the kit tree's `lolcore/`,
+`host/` and `build-x4/` are never touched.
+
+    cd /workspace/lol                                    # or your worktree of the card
+    tar czf - tools lolcore host README.md docs | ssh llmhost1 'rm -rf /tmp/pl/<ID>/src && mkdir -p /tmp/pl/<ID>/src && tar xzf - -C /tmp/pl/<ID>/src'
+    ssh llmhost1 'cd /tmp/pl/<ID>/src && WINEPREFIX=/tmp/pl/wineprefix bash tools/build_windows.sh \
+      --root /tmp/pl/<ID>/src --tree /home/vaskes/loltest/LOL \
+      --build /tmp/pl/<ID>/build-win --dist /tmp/pl/<ID>/dist-win'
+
+The make line behind the script (the two-platform rules of C008):
+
+    make -f lolcore/Makefile PLATFORM=windows CROSS=x86_64-w64-mingw32- BUILD=build-win -j32 all
+
+The wine runs take the data of the kit tree as cwd (`--path=.`) with the
+prefix `/tmp/pl/wineprefix`:
+
+    ssh llmhost1 'cd /home/vaskes/loltest/LOL && LOL_PACK_MANIFEST=game/graphics/png/manifest_x4.tsv \
+      WINEPREFIX=/tmp/pl/wineprefix WINEDEBUG=-all wine64 /tmp/pl/<ID>/build-win/bin/lolcore.exe \
+      --path=. --lang=en --virtual-clock --no-wide --content-scale=4 \
+      --quit-iterations=1500 --screenshot-iteration=1200 --screenshot=/tmp/pl/<ID>/A_win.bmp'
+
+The sha256 compare: the same scenario with the Linux build of the kit
+(`./build-x4/bin/lolcore`, the same flags, `A_lin.bmp`), then
+`sha256sum /tmp/pl/<ID>/A_win.bmp /tmp/pl/<ID>/A_lin.bmp`.
+
+Measured (C012, the tree of main b544d24a): the script rc=0; the exe
+41599695 bytes, `PE32+ executable for MS Windows 5.02 (console), x86-64`,
+112 objects, the independence gate 213 files / 0 violations; the two runs of
+the scenario above both rc=0 and both
+`43f0ff1d6de7ed5cae0e9fd7c1c19ff440166b3cf742163fa3308b9bf4a760dc`
+(3072054 bytes, 1280x800) — the wine run equals the Linux run of the same
+sources (the C009/C010 parity, reconfirmed). The wine console rewrites the
+text lines of the log to CRLF; the binary files the program writes are not
+touched (a log comparison normalises `\r` first).

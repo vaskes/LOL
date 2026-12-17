@@ -34,7 +34,11 @@ file formats — PNG, WAV, JSON, Lua and so on.  It is a proof of concept that a
 
 This repository is meant for the researchers and the developers who want to
 implement an improved version of the game on a modern game engine.  The
-target platform is **Linux** (tested on Ubuntu).
+target platform is **Linux** (the test environment, tested on Ubuntu).  The
+port also builds and runs on **Windows x64**: the same `lolcore/Makefile`
+with `PLATFORM=windows` and the MinGW-w64 cross compiler — `tools/build_windows.sh`
+cross-builds it from Linux, or the same Makefile runs natively under
+MSYS2/MinGW — and `host/windows` is the Win32 host of it.
 
 The engine can load converted assets and run game logic, but stability is not
 a goal — this is a frozen research artifact.  So if you only want to play the
@@ -83,6 +87,7 @@ files (W27), the acceptance of the mixer (W28).
 |---|---|
 | `lolcore/` | the engine core: the game logic, the resource layer, the runtimes of the scripts, the renderers, the sound |
 | `host/linux/` | the Linux host: the framebuffer, the mixer of the sound, the clock of the game, the command line |
+| `host/windows/` | the Windows host (Win32): the headless run, the window of `--interactive`, the files, the saves, the clock, the mixer timeline (the sound device is card C011) |
 | `port/` | the same engine under ScummVM 2026.4.0 (the shim of the port is in `port/src/port/`) |
 | `tools/` | **the pipeline**: the tools that read the files of the CD and write the assets of the port |
 | `docs/` | the diary of the work (the waves) and the instruments of the gates |
@@ -121,6 +126,10 @@ content, and the pipeline reads the files of the CD only.
 
 * Linux, Python 3.8 or newer, a C++17 compiler, GNU make;
 * the libraries of the build of `lolcore`: `libz` and `libX11`;
+* for the Windows build: the MinGW-w64 cross compiler and zlib for Windows —
+  on Debian/Ubuntu the packages `g++-mingw-w64-x86-64` and
+  `libz-mingw-w64-dev`; the build is `tools/build_windows.sh` (or the same
+  Makefile natively under MSYS2/MinGW);
 * for the port under ScummVM: the libraries of ScummVM (see
   `port/Makefile`);
 * for the sound: `fluidsynth` with the bank **FluidR3_GM**,

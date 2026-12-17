@@ -43,6 +43,7 @@ See 10-KIT-RECIPES.md for the checked form of it and for the grammar of in.txt.
 | gui/gui_lol.cpp | the UI of the game: the portraits 401, the scroll 149, the bars 519, the magic submenu (`gui_initMagicSubmenu`), `clickedMagicButton` 1120, `clickedMagicSubmenu` 1138 |
 | gui/saveload_lol_json.cpp | the JSON save (`selected_spell` 402/680, `spells_available` 437/698) |
 | host/linux/lol_main.cpp, lol_host_linux.cpp | the headless host: `--input`, `--screenshot`, the log `log: iteration %u frame %u`, `input: t=%ums ...` |
+| host/windows/ | the Windows host (Win32): the headless run and the window of `--interactive` (the cross build `PLATFORM=windows CROSS=x86_64-w64-mingw32-`, the script `tools/build_windows.sh`) |
 | resource/staticres_lol.cpp | the tables of the static resources (the callbacks of the buttons) |
 
 (The line numbers are of main e0392b3a, 2026-12-17; grep the name, not the number.)
