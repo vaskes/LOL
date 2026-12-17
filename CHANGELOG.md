@@ -18,6 +18,28 @@ The commits that are after the release v0.1.2.
 
 ### 2026-12-17
 
+- **docs(board)** — the cards closed — C016 the subtitles of the prologue shipped (merged da5e350), C020 the Windows parity shipped (merged fc18fff), C018 closed not reproduced on the base, C013/C014 closed by C020, C019 closed by C021, C015 shipped; the gate of the 3000 frames scale 4 re-based 89aa3d42 -> ca121fb6 (the base encoded the erased subtitles; re-measured on the clean build of main da5e350: scale 1 ffc1cfd8 unchanged); the note W42.86; the operator decision of 17.12: all cards first, the save not repaired (Hermes, 2026-12-17) (Mavis, 2026-12-17) (`7ea781f1`)
+
+- **merge(card/C016)** — the subtitles of the prologue — the text of a cinematic is an overlay: drawCharArt stamps the cells of the glyph with the writer text#0 (_textWriterId), copyTrueColourCells skips the stamped cells of the destination (the guard _textWriterId >= 0 keeps the runs without the cinematic text byte for byte the same); before: 0 cells mask==1 in rows 160..199 (the stale rule erased the text art); after: 804 cells at 1999 and 1651 at 2500, all writer text#0, the band 12864/26416 px of the text colour, the frames without the text, the scale of 1 and the levels text equal (sha256); scale 1 gate ffc1cfd8 equal; scale 4 gate RE-BASED 89aa3d42 -> ca121fb679e3561ef9bf63b4d76b1b53 (the 3000-frame gate frame sits inside the text window and the base encoded the erased-text state; the pre-fix control reproduces 89aa3d42; 12080 px of the subtitle band); the report of the card (Hermes, 2026-12-17) (Mavis, 2026-12-17) (`da5e350d`)
+
+- **docs(board)** — C016 report — the push of the branch: gitea ec22ffbb..cbcc21fa, the GitHub push from the sandbox refused (no credentials) (Hermes, 2026-12-17) (`d63ede89`)
+
+- **docs(board)** — C016 report — the fix implemented (5bc9a383) and the subtitles verified: 804 text cells at 1999 and 1651 at 2500 (mask=1, writer text#0, every glyph of the last call covered), the text colour 12864/26416 px in the band, the frames without the text, the scale of 1 and the levels text byte for byte the pre-fix frames; the gate of 3000 frames of the scale of 4 MOVED (ca121fb6 instead of 89aa3d42, the pre-fix control reproduces 89aa3d42) — the gate frame sits inside the text window and the base image encodes the erased-text state; per the criterion of the card the fix is NOT delivered as done, the decision of the architect (Hermes, 2026-12-17) (`cbcc21fa`)
+
+- **merge(card/C020)** — the Windows oracle paints nothing — the winmm MT_GM device was selected by detectDevice(MDT_PREFER_GM) and SoundMidiPC::init spent the whole frame budget waiting for the title track before the prologue; the shim names the AdLib emulator (music_driver=adlib): wine N=600 071055dd = Linux (census 22/1329114 both), N=1200/3000 295b821d, N=1000000 rc=124; the R013 shim notes folded in with the NONLS lift of the wide path includes (win rc=0); the report of the card (Hermes, 2026-12-17) (Mavis, 2026-12-17) (`fc18fffb`)
+
+- **fix(graphics)** — the subtitles of the prologue survive the copy of the page of the cinematics — drawCharArt stamps the cells of the glyph with the writer text#0 (_textWriterId), copyTrueColourCells skips the stamped cells of the destination (screen.h: one member; screen.cpp: drawCharArt, copyTrueColourCells); the gate _textWriterId >= 0 keeps the runs without the cinematic text byte for byte the same (Hermes, 2026-12-17) (`5bc9a383`)
+
+- **docs(C020)** — the report - the cause (SoundMidiPC::init waiting for the title track on the winmm MT_GM device), the fix (music_driver=adlib), the NONLS build lift; re-measured: wine N=600 071055dd = Linux, census 22/1329114, N=1200/3000 295b821d, N=1000000 rc=124, Linux unchanged; gitea push only (GitHub refused in the sandbox) (Hermes, 2026-12-17) (`3be45008`)
+
+- **docs(C020)** — FRAME-GATE, KIT-RECIPES s10 and the STATE 2026-12-17 record the closed finding - the frame parity holds under wine64 (N=600 071055dd = Linux, census 22/1329114, N=1200/3000 295b821d, N=1000000 rc=124), the cause (SoundMidiPC::init waiting for the title track on the winmm MT_GM device) and the fix (music_driver=adlib) named (Hermes, 2026-12-17) (`f52164c6`)
+
+- **port(shim)** — the win build of the R013 wide path - common/scummsys.h defines NONLS under WIN32 and winnls.h wraps its content (CP_UTF8) in #ifndef NONLS while the _WINNLS_ guard is set even then, so stringapiset.h failed on LPNLSVERSIONINFO and CP_UTF8 stayed undeclared (win rc=1); lift NONLS around the two includes and restore it after: win build rc=0, wine N=600 071055dd = Linux (Hermes, 2026-12-17) (`11ff3339`)
+
+- **docs(board)** — C021 shipped (merged 68836a8 — the X11 window: dirty rows, MIT-SHM, no XSync in the cursor, the pump before the present, the clean close) (Hermes, 2026-12-17) (Mavis, 2026-12-17) (`0c52e053`)
+
+- **docs(changelog)** — the changelog after the merge of card/C021 (Hermes, 2026-12-17) (Mavis, 2026-12-17) (`e1792484`)
+
 - **merge(card/C021)** — the Linux window freezes — the dirty rows of the present (6.1x less X traffic: 61.6 -> 10.1 GB per run), the MIT-SHM frame, no XSync in the cursor, the pump before the present, the clean close of the destroyed window (59 ms); the frames equal: item-pickup dec0d8b8, level1-walk 0ad9bb2d, the Xvfb screenshot 7e5bbfb7, the headless 3500 92a9963a; the report of the card (Hermes, 2026-12-17) (Mavis, 2026-12-17) (`68836a86`)
 
 - **docs(changelog)** — the changelog of the wave W42.85 (Hermes, 2026-12-17) (Mavis, 2026-12-17) (`b8999136`)
@@ -31,6 +53,12 @@ The commits that are after the release v0.1.2.
 - **docs(board)** — the report of the card C021 — the dirty rows, the MIT-SHM, the pump before the present; the numbers before/after (Hermes, 2026-12-17) (`8e05fcec`)
 
 - **host(linux)** — the destroyed window ends the game — the error handler sets the quit flag, the pump hands it to the game; the close under xdotool windowclose: 59 ms clean (Hermes, 2026-12-17) (`880fdd88`)
+
+- **docs(board)** — C016 report — the cause measured: the subtitles are drawn (638 TEXT glyphs, gate at screen.cpp:6514 passes) and erased — the stale rule of copyTrueColourCells (screen.cpp:2717) kills the text art on page 0 because page 8 never holds the glyph in its layer of the indices, and the animated RICH3.WSA replaces the text cells of page 8 every iteration (dump at 1999: 0 cells mask==1 in rows 160..199, rows 179..199 all scene; 164 cells composed (97,174,242) through the indices at quarter size; at 2500 palette[240] dark (1,0,0)); the fix is designed (the writer layer stamp in drawCharArt + the skip in copyTrueColourCells) and not implemented — the budget ended (Hermes, 2026-12-17) (`ec22ffbb`)
+
+- **port(shim)** — the three R013 notes - the QPC frequency cached once, GetModuleFileNameA -> GetModuleFileNameW+UTF-8 (the non-ASCII root fallback), struct tm zero-init inside #ifdef _WIN32 (the Linux path byte-for-byte pre-C013) (Hermes, 2026-12-17) (`5c2d81ab`)
+
+- **port(main)** — the Windows oracle paints nothing - the winmm MIDI device spends the frame budget in SoundMidiPC::init before the prologue; name the AdLib emulator as the music device (music_driver=adlib): wine N=600 295b821d -> 071055dd = Linux, census 22/1329114 both (Hermes, 2026-12-17) (`ffc0c069`)
 
 - **docs(changelog)** — the changelog of the wave W42.84 (Hermes, 2026-12-17) (Mavis, 2026-12-17) (`55dab1e1`)
 
@@ -88,11 +116,25 @@ The commits that are after the release v0.1.2.
 
 - **docs(board)** — C019 — the operator's clarification (the machine is free; 0.5-1 s per click/key in the field; rare lost presses; the per-interaction measurement points) (Hermes, 2026-12-17) (Mavis, 2026-12-17) (`999e02ed`)
 
+- **docs(C014)** — the report - the committed Makefile could not link the Windows oracle (fixed, rc=0); the parity fails because the Windows framebuffer is never painted (showIntro loop entered with shouldQuit=1, 0 iterations) - cause localised, fix not in (Hermes, 2026-12-17) (`c92381e8`)
+
+- **port(Makefile)** — restore the Windows source set so lolport.exe links - per-file MIDI excludes keep backends/midi/windows.cpp (g_WINDOWS_type) and link -lwinmm; committed 0614999 set failed undefined reference to g_WINDOWS_type, win build now rc=0 (Hermes, 2026-12-17) (`d6f79c51`)
+
 - **docs(board)** — C019 — the lag in the game field (the regression of 17.12; the operator's answers: the Linux build-x4 on the kit, the field/map/inventory only; the window of the commits and the per-frame leads) (Hermes, 2026-12-17) (Mavis, 2026-12-17) (`7dda1400`)
 
 - **docs(board)** — the four cards of the operator's run of 17.12 — C015 (HIST27.CPS sepia again), C016 (the prologue subtitles), C017 (PARCH.CPS arrows), C018 (the portal on the minimap) (Hermes, 2026-12-17) (Mavis, 2026-12-17) (`1bcfb7d7`)
 
 - **docs(board)** — C013 delivered with the open frame-parity finding; C014 (the parity follow-up) and R013 (the review) on the board (Hermes, 2026-12-17) (Mavis, 2026-12-17) (`7a11585d`)
+
+- **docs(C013)** — the report + the two-platforms note (README, PORT-MAP, KIT-RECIPES s10, STATE, FRAME-GATE) - the Windows oracle builds and runs, the frame parity is the open finding (`06149999`)
+
+- **port(Makefile,shim)** — the Windows build iterations - -DWIN32 (mingw64 does not define it), win32_wrapper from the kit under a WIN32 guard, the Windows file exclusions (alsa_opl, SamplerateAdapter, mpeg2, gif, bink, curl) (`b72d7604`)
+
+- **port(Makefile)** — PLATFORM/CROSS/BUILD - the Windows x64 oracle path (MinGW-w64 cross, static PE32+, the Windows source set: the POSIX-only backends out, zlib only) (`c647222d`)
+
+- **port(shim)** — _WIN32 portability - QPC clock + Sleep, localtime, GetModuleFileName exe path, %TEMP% saves dir, Win32 filesystem factory, default screenshot path; the Linux paths unchanged (`e4304c50`)
+
+- **port(fs)** — the Win32 filesystem factory of ScummVM 2026.4.0 (kit source), the Windows source set of the oracle (`0c77650e`)
 
 - **docs(board)** — C013 activated — the ScummVM oracle (port/) on Windows, the card with the kit facts and the acceptance (the Linux oracle baseline N=600 071055dd, N=1200 295b821d; the Windows parity) (Hermes, 2026-12-17) (Mavis, 2026-12-17) (`c85eaa26`)
 
