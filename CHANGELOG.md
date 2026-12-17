@@ -18,6 +18,16 @@ The commits that are after the release v0.1.2.
 
 ### 2026-12-17
 
+- **docs(board)** — the Windows story W42.80 — the decomposition C008 (PLATFORM=windows, the core cross-compiles), C009 (host/windows headless under wine), C010 (the Win32 window), C011 (the sound), C012 (the tree and the docs), R008 (the review), C013 backlog (the ScummVM oracle); R007 done passed true (C007 verified: F1 stale docstrings, F2 one gold px); the toolchain on the kit (mingw-w64 13.2.0 + libz-mingw-w64 1.3.1 + wine64 10.0) (Mavis, 2026-12-17) (`7f0b6b69`)
+
+- **merge(card/R007)** — the review of C007 — passed true: 10/10 PLAYFLD rects exact (GAMESHP nearest, factor 1 diff 0 px), 2/2 PARCH AUTOBUT overlays exact (5088 px inside, 0 outside, 0 semi-transparent), idempotent 0 px, dry-run 136/0/0, manifest 23262/0, the map page 13120/13120; findings F1 the stale docstrings of x4_pipeline.py, F2 one uncovered gold px (261,192) of the right arrow (Hermes, 2026-12-17) (Mavis, 2026-12-17) (`6d77438e`)
+
+- **docs(review)** — R007 — the push section: the GitHub push refused in the sandbox, the branch on the gitea (Hermes, 2026-12-17) (`1f5c5294`)
+
+- **docs(review)** — R007 — the review of C007: passed true; 10/10 PLAYFLD rects exact (factor 1 source diff 0 px), 2/2 PARCH AUTOBUT overlays exact, 58164/5088 px changed inside, 0 outside, idempotent 0 px, dry-run 136/0/0, manifest 23262/0, the map page 13120/13120; findings: the driver docstrings stale (F1), 1 gold px (261,192) uncovered plate-wide (F2) (Hermes, 2026-12-17) (`6ca6d370`)
+
+- **docs(changelog)** — rebuild for the W42.79 reviews (Mavis, 2026-12-17) (`9003a09f`)
+
 - **docs(board)** — R005 done, passed false (the census verified, the field pixels 0 at the flight and the explosion, the portal 9745; the follow-up is the decision of the architect); R006 done, passed true (no finding, 244+89 nearest, 333/333 exact, dry-run 0, forced 333 nearest); C007 corrected d806448 (the PARCH map-page buttons are the AUTOBUT.SHP frames 0/1 overlays, the 10 PLAYFLD rects stay GAMESHP); R007 pending on the correction (Mavis, 2026-12-17) (`66d44c44`)
 
 - **merge(card/R006)** — the review of C006 — passed true: 244 AUTOBUT + 89 GAMESHP nearest, 333/333 exact, dry-run 0 to do (forced 333 nearest, model 0), factor 1 untouched, game rc=0 (Hermes, 2026-12-17) (Mavis, 2026-12-17) (`3d684495`)
