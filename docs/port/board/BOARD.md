@@ -35,6 +35,7 @@ renderer (pack, plot, WSA), **D** GUI / host, **E** data / pipelines, **F** acce
 | C022 | The mixer log spam: the cumulative lostFrames counter printed every 64 steps forever | work | D | shipped (merged 66b3f07: the cumulative lostFrames printed every 64 steps forever is now one line per change with delta+total, the unit = the step of the mixer; the sim of the rule 312 old lines (309 consecutive repeats) -> 6 lines, 0 repeats; the --dump-audio gate e569ed67 10 584 044 B rc=0) | [cards/C022-THE-MIXER-LOG-SPAM.md](cards/C022-THE-MIXER-LOG-SPAM.md) | card/C022 | [reports/C022-REPORT.md](reports/C022-REPORT.md) | W42.82 |
 | C023 | The log firehose: the whole journal printed on every flag set and the debug lines of the scripts | work (the architect's fix, merged directly) | D/A | shipped (merged d6edd32: onGameLog printed the journal of ProgressTracker whole on every olol_setGameFlag — O(n^2), 20.3 MB of stderr on the hot save in 22 000 iterations, 833 prints; debugC/debug printed every script opcode to stdout with fflush — 7.2 MB in the scenario of C019; now onGameLog traces the last line only with --trace-input and never builds the journal, debugC/debug print only under LOL_DEBUG; A/B: stderr 20 318 280 -> 443 942 B, stdout 569 062 -> 5 340 B, olol 9 892 -> 0, journal of --dump-progress byte-identical 7d6ee9c6 (834 lines), frame 0fa9bca3, CPU median 56.12 -> 54.44 s, LOL_DEBUG=1 reproduces the base stdout, progress-check rc=0 identical) | [cards/C023-THE-LOG-FIREHOSE.md](cards/C023-THE-LOG-FIREHOSE.md) | main | | W42.83 |
 | C024 | The money box shows the red stone of the inventory at the factor of 4 (the operator 17.12: the crooked UI piece when the sum of money updates) | work (the architect's fix, merged directly) | D/C | shipped (merged 4bf8cf65: gui_drawMoneyBox drew the box on the scratch page 6 which holds the inventory (gui_displayCharInventory copy 2->6, art label 2 of INVENT at 112..319 x 0..119, the box 292..316 x 97..118 inside); at the factor of 4 fillRect/drawClippedLine keep the art (keepsGuiArt) and only the digits clear it, then copyRegion 6->0 copies the art of INVENT to page 0 and composeTrueColour shows the red stone; reproduced with the scratch hooks LOL_TEST_MONEY/LOL_TEST_INV on lol.124: the diff vs the normal frame is exactly the box (1168,388)-(1268,476) = 25x22 cells at x4; the fix: at contentScale>1 the box draws on page 0 directly, the panel art stays, the scale of 1 unchanged; acceptance: the fixed frame differs from the normal load lol.130 (5192) by 25 px in a 4x21 strip, the 3000-frame gates scale 1 ffc1cfd8 / scale 4 89aa3d42 identical to the base build) | [cards/C024-THE-MONEY-BOX-ART-OF-THE-INVENTORY.md](cards/C024-THE-MONEY-BOX-ART-OF-THE-INVENTORY.md) | main | | W42.84 |
+| C025 | The ground items of the level vanish after the leave and the save (the operator 17.12: Mine key 2 missing in the niche of Urbish mine; an item on a button) | work (the architect's fix, merged directly) | A/D | shipped (merged 7927ac2: resetItems stamped only the first item of a block chain, addLevelItems asks level == _currentLevel — the deeper items of a pile stayed level=-1 ghosts; saveGameStateJson wrote the attached items with level=-1 (the upstream calls resetItems(0) before the write and addLevelItems() after) so the ground items of the current level vanished after a load; the rebuild walked the saved nextAssignedObject links and looped (assignBlockItem scene_lol.cpp:156, item 29); the save of lol.136 has the Mine key 2 h=27 level -1 since the first leave 13->14 (lol.113; block 246, the pile of three) — never picked; the fix: the writer stamps the number of the current level, resetItems stamps every item of the chain, addLevelItems clears the links before the rebuild, the reader repairs the old documents (the mark -1 with a block becomes the number of the current level); scratch check: chain items 0 -> 35 after the load, 35 after 13->14->13, 35 after save+load, Mine key 2 on block 246; gates 3000 frames scale 1 ffc1cfd8 / scale 4 89aa3d42 identical to the base) | [cards/C025-THE-GROUND-ITEMS-OF-THE-LEVEL.md](cards/C025-THE-GROUND-ITEMS-OF-THE-LEVEL.md) | main | | W42.85 |
 
 Lane rule: one work card owns `/workspace/lol`; a parallel work card runs in its own
 git worktree (the card names it); read cards may run in parallel. The BOARD.md rows are
@@ -167,3 +168,35 @@ preferred seat) and Qwen4@workstation (192.168.10.4:8083, the slow one).
   the mixer loss line one line per change, the sim 312 -> 6 lines, 0
   repeats, --dump-audio e569ed67 10 584 044 B). The workers C016, C018,
   C020, C021 are still in work.
+
+- W42.85 — the ground items of the level (C025, the architect's fix, merged
+  7927ac2): the operator's report of 17.12 — the items on the ground vanish
+  after the leave of a level and the return, Mine key 2 missing in the niche
+  of Urbish mine. resetItems (scene_lol.cpp:761) stamped only the first item
+  of a block chain: the deeper items of a pile (block 246 of level 13: h=23
+  Humanoid bone, h=27 Mine key 2, h=29 Emerald blade) kept the mark -1 and
+  addLevelItems (scene_lol.cpp:124) never hung them back; the JSON savegame
+  wrote the attached items with level -1 (upstream calls resetItems(0) before
+  the write and addLevelItems() after, saveload_lol.cpp:420-431), so the load
+  also lost the whole ground of the current level; the rebuild walked the
+  saved links and looped (assignBlockItem scene_lol.cpp:156 on the pile
+  29->27->23). The saves lol.100..136: the key h=27 stayed level -1 and never
+  in the inventory from lol.113 (the first leave 13->14) to lol.136; h=36 (the
+  second key, alone in block 378) was stamped 13 and returned. The fix: the
+  writer stamps the number of the current level on an attached item (level
+  -1 with a block), resetItems stamps every item of the chain (guard 64, the
+  monsters passed over), addLevelItems clears nextAssignedObject/nextDrawObject
+  of the level's items before the rebuild, the reader repairs the old
+  documents (level -1 with a block -> the current level). Check on the kit
+  (scratch build /tmp/pl/items/build/bin/lolcore = C023 sources + the two
+  patched files + the hook LOL_TEST_ITEMS in update, not in the repo; lol.136
+  copied to lol.000, --content-scale=1 --no-wide, input hot/in.txt): the
+  chain items of level 13 0 (base 55dab1e) -> 35 (fixed), 35 after 13->14->13,
+  35 after saveGameStateIntern(990)+loadGameState(990); Mine key 2 h=27 on
+  block 246 again, h=36 on 378; the saved 990 holds level 13 for them; the
+  gates of 3000 frames scale 1 ffc1cfd8 / scale 4 89aa3d42 identical to the
+  base C023 build. The 35 = the 33 items of level 13 (the first visit lol.112)
+  + 2 strays lost on level 14 (h=40 Humanoid bone, h=78 Pick) hung on level 13
+  at their old blocks (411, 35): the repair cannot tell the level of a ghost
+  of an old document; the new documents stamp the level exactly. The kit tree
+  and build-x4 are untouched.
