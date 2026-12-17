@@ -387,3 +387,29 @@ preferred seat) and Qwen4@workstation (192.168.10.4:8083, the slow one).
   the run of the installed binary gives the same panel f93be5c2f66c834435f511
   fcdf147656 and the atlas d8ad025f412534f7c33b42d41e11d7c5. The window of 9x9
   blocks stays (C018). The note W42.91.
+
+- W42.92 — the spots of blood on the floor are white at the content scale of 4
+  (the operator 18.12 00:43: «все лужи крови после убийства монстра на полу
+  белые»). The spot is the effect of the block flag 0x80: the figure 3 of
+  ICE.SHP (56x8) drawn with the plot 33 (flags 0x2124), the table of the
+  background = _grayOverlay. The pack picture of the frame is a flat grey —
+  (170,170,170) at the factor 1 (the index 255 of the pack palette of ICE.SHP),
+  the upscale (169,169,169) — and the draw of 1994 does not colour the spot
+  with it: the pixel of the index 255 takes the background under the figure
+  through the table of the background. The true-colour path computed the
+  index right (bgTable[under]) but the write loop of the scale of 4 took the
+  colour of the art of the pack picture (not palette 8) — the spot was flat
+  light grey at the scale of 4 and dark red-brown at the scale of 1. The fix
+  (screen.cpp, drawPackFigureGeometry): the pixel of the background (the index
+  255 of the plot 33 and of the plot 37) is marked backgroundPlot and written
+  as the entry of the palette, the way the transparency blend is. Verification
+  on the kit: the copy of lol.178 (level 18 block 524) with the flag 0x80 on
+  the floor block 492, the screenshot at the iteration 100 — scale 4 before
+  the fix the spot pixels (169,169,169), md5 6d293443f78ccc669e60cc919f90a7d5,
+  after the fix the pixels (105,44,44) and (76,28,32), md5
+  02deac6888bcba686cf2098e11f8abd1, exactly 2768 pixels inside the band
+  (704,424)-(896,448) differ; scale 1 c5a672595102c50f5774057645a8e59d equal
+  before and after; gates 3000 frames scale 1 ffc1cfd8, scale 4 ca121fb6 equal
+  (the base b354a98 carries C016); the installed build-x4/bin/lolcore rolled
+  to clean9 b4c4281e1d71f6956288b92840c3e86420a11acf9ff3fffac513100f7807c0ba
+  (the backup .before-w4292 d96883e3...). The note W42.92.
