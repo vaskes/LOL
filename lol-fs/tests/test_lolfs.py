@@ -8,6 +8,7 @@ same way, so every test is deterministic and reproducible.
 Run:  python3 lol-fs/tests/test_lolfs.py
 """
 
+import hashlib
 import importlib.util
 import io
 import json
@@ -34,8 +35,10 @@ DICT_SIZE = 1 << 20  # 1 MiB synthetic dictionary
 # The artifact sha256 for the fixed golden input (key = synth(64 KiB, 0xC0FFEE),
 # payload = synth(4096, 0xC0FFEE)) — pins the encoding format across versions:
 # if splitmix64, the offset layout, or the header changes, this hash changes.
-GOLDEN_ARTIFACT_SHA256 = ("790358f6acb601d1c9185d522a37bd26c17e600e18b65637340"
-                          "fcb06ebf759df")
+# (LOLFS2: the 94-byte header with the payload sha256; the LOLFS1 golden was
+# 790358f6… before the format change.)
+GOLDEN_ARTIFACT_SHA256 = ("8db8b2d59bea205156911795bb4b5b8e"
+                          "97aeac51e83cf6d6d226da3ee78cbd3e")
 
 
 def synth(n, seed):
@@ -83,8 +86,9 @@ class LolfSTestCase(unittest.TestCase):
         offsets = lolfs.encode_payload(payload, dic)
         art = os.path.join(self.tmp, "art.bin")
         lolfs.write_artifact(art, dic.size, lolfs.sha256_file(dict_path),
-                             len(payload), zlib.crc32(payload), offsets)
-        keysha, keysize, paylen, crc, body = lolfs.read_artifact(art)
+                             len(payload), zlib.crc32(payload),
+                             hashlib.sha256(payload).digest(), offsets)
+        keysha, keysize, paylen, crc, _paysha, body = lolfs.read_artifact(art)
         out = lolfs.decode_payload(dict_path, keysha, keysize, paylen, crc, body)
         self.assertEqual(out, payload)
         return art, offsets
@@ -167,8 +171,9 @@ class LolfSTestCase(unittest.TestCase):
         offsets = lolfs.encode_payload(payload, self.dic)
         art = os.path.join(self.tmp, "art_wrong.bin")
         lolfs.write_artifact(art, DICT_SIZE, self.sha_a, len(payload),
-                             zlib.crc32(payload), offsets)
-        keysha, keysize, paylen, crc, body = lolfs.read_artifact(art)
+                             zlib.crc32(payload),
+                             hashlib.sha256(payload).digest(), offsets)
+        keysha, keysize, paylen, crc, _paysha, body = lolfs.read_artifact(art)
         with self.assertRaises(lolfs.LolFsError) as cm:
             lolfs.decode_payload(self.dict_b_path, keysha, keysize, paylen,
                                  crc, body)
@@ -185,8 +190,9 @@ class LolfSTestCase(unittest.TestCase):
         offsets = lolfs.encode_payload(payload, self.dic)
         art = os.path.join(self.tmp, "art_corrupt.bin")
         lolfs.write_artifact(art, DICT_SIZE, self.sha_a, len(payload),
-                             zlib.crc32(payload), offsets)
-        keysha, keysize, paylen, crc, body = lolfs.read_artifact(art)
+                             zlib.crc32(payload),
+                             hashlib.sha256(payload).digest(), offsets)
+        keysha, keysize, paylen, crc, _paysha, body = lolfs.read_artifact(art)
         with self.assertRaises(lolfs.LolFsError) as cm:
             lolfs.decode_payload(path, keysha, keysize, paylen, crc, body)
         self.assertEqual(cm.exception.code, 2)
@@ -196,7 +202,8 @@ class LolfSTestCase(unittest.TestCase):
         offsets = lolfs.encode_payload(payload, self.dic)
         art = os.path.join(self.tmp, "art_trunc.bin")
         lolfs.write_artifact(art, DICT_SIZE, self.sha_a, len(payload),
-                             zlib.crc32(payload), offsets)
+                             zlib.crc32(payload),
+                             hashlib.sha256(payload).digest(), offsets)
         with open(art, "rb") as f:
             data = f.read()
         with open(art, "wb") as f:
@@ -216,8 +223,9 @@ class LolfSTestCase(unittest.TestCase):
         bad[0] = self.dic.pos[s]
         art = os.path.join(self.tmp, "art_badoff.bin")
         lolfs.write_artifact(art, DICT_SIZE, self.sha_a, len(payload),
-                             zlib.crc32(payload), bad)
-        keysha, keysize, paylen, crc, body = lolfs.read_artifact(art)
+                             zlib.crc32(payload),
+                             hashlib.sha256(payload).digest(), bad)
+        keysha, keysize, paylen, crc, _paysha, body = lolfs.read_artifact(art)
         with self.assertRaises(lolfs.LolFsError) as cm:
             lolfs.decode_payload(self.dict_a_path, keysha, keysize, paylen,
                                  crc, body)
@@ -231,8 +239,9 @@ class LolfSTestCase(unittest.TestCase):
         bad[0] = DICT_SIZE  # one past the end of the body
         art = os.path.join(self.tmp, "art_oor.bin")
         lolfs.write_artifact(art, DICT_SIZE, self.sha_a, len(payload),
-                             zlib.crc32(payload), bad)
-        keysha, keysize, paylen, crc, body = lolfs.read_artifact(art)
+                             zlib.crc32(payload),
+                             hashlib.sha256(payload).digest(), bad)
+        keysha, keysize, paylen, crc, _paysha, body = lolfs.read_artifact(art)
         with self.assertRaises(lolfs.LolFsError) as cm:
             lolfs.decode_payload(self.dict_a_path, keysha, keysize, paylen,
                                  crc, body)
@@ -342,11 +351,35 @@ class LolfSTestCase(unittest.TestCase):
         self.assertEqual(doc["payload"]["size"], 4096)
         self.assertEqual(doc["crc32"], "%08x" % zlib.crc32(synth(4096, 22)))
 
-    def test_container_is_still_LOLFS1(self):
-        # the artifact of W43.1 must stay decodable: the header layout is fixed
-        self.assertEqual(lolfs.HEADER.size, 62)
-        self.assertEqual(lolfs.MAGIC, b"LOLFS1\x00\x00")
-        self.assertEqual(lolfs.HEADER.format, "<8sH32sQQI")
+    def test_container_is_LOLFS2_with_legacy_read(self):
+        # LOLFS2: the header carries the payload sha256; the legacy LOLFS1
+        # layout stays defined (old artifacts remain readable, CRC-only)
+        self.assertEqual(lolfs.HEADER.size, 94)
+        self.assertEqual(lolfs.MAGIC, b"LOLFS2\x00\x00")
+        self.assertEqual(lolfs.HEADER.format, "<8sH32sQQI32s")
+        self.assertEqual(lolfs.HEADER_LEGACY.size, 62)
+        self.assertEqual(lolfs.MAGIC_LEGACY, b"LOLFS1\x00\x00")
+
+    def test_legacy_lolfs1_artifact_still_decodes(self):
+        # backward compat: a LOLFS1 artifact (62-byte header, no payload
+        # sha256) still decodes — the CRC-only integrity path, so any
+        # pre-LOLFS2 artifact remains readable
+        payload = synth(1024, 21)
+        offsets = lolfs.encode_payload(payload, self.dic)
+        art = os.path.join(self.tmp, "legacy.lolfs")
+        head = lolfs.HEADER_LEGACY.pack(lolfs.MAGIC_LEGACY, lolfs.FORM_OFFSETS,
+                                        bytes.fromhex(self.sha_a), DICT_SIZE,
+                                        len(payload), zlib.crc32(payload))
+        with open(art, "wb") as f:
+            f.write(head)
+            offsets.tofile(f)
+        keysha, keysize, paylen, crc, paysha = lolfs._read_header(art)
+        self.assertIsNone(paysha)  # LOLFS1: the header carries no payload sha256
+        out = os.path.join(self.tmp, "legacy.out")
+        lolfs.decode_stream(self.dict_a_path, keysha, keysize, paylen, crc,
+                            art, out, quiet=True, gated=True)
+        with open(out, "rb") as f:
+            self.assertEqual(f.read(), payload)
 
 
 def build_synthetic_iso(path, overlap=False, dup=False, ghost_dir=False,
@@ -585,7 +618,8 @@ class ManifestTest(unittest.TestCase):
             dic = lolfs.Dictionary(f.read(), quiet=True)
         offsets = lolfs.encode_payload(payload, dic, quiet=True)
         lolfs.write_artifact(self.art, 1 << 16, self.sha, len(payload),
-                             zlib.crc32(payload), offsets)
+                             zlib.crc32(payload),
+                             hashlib.sha256(payload).digest(), offsets)
         self.manifest = os.path.join(self.tmp, "manifest.json")
 
     def tearDown(self):
@@ -713,7 +747,8 @@ class RebuildTest(unittest.TestCase):
             offsets = lolfs.encode_payload(payload, dic, quiet=True)
             art = os.path.join(self.old_arts, name + ".lolfs")
             lolfs.write_artifact(art, 1 << 20, self.sha_old, len(payload),
-                                 zlib.crc32(payload), offsets)
+                                 zlib.crc32(payload),
+                                 hashlib.sha256(payload).digest(), offsets)
             old_arts.append(art)
         r = self._cli("manifest", "build", "--key", self.key_old, "--out",
                       self.old_manifest, "--extracted", self.tree,
@@ -807,11 +842,11 @@ class ReviewRegressionTest(unittest.TestCase):
                               capture_output=True, text=True)
 
     def test_header_bomb_is_rc3_not_traceback(self):
-        # a 62-byte header claiming paylen = 2^40: the size check must fire
-        # before any body allocation (the review: MemoryError, rc 1)
+        # a 94-byte LOLFS2 header claiming paylen = 2^40: the size check must
+        # fire before any body allocation (the review: MemoryError, rc 1)
         bomb = os.path.join(self.tmp, "bomb.lolfs")
         head = lolfs.HEADER.pack(lolfs.MAGIC, lolfs.FORM_OFFSETS, bytes(32),
-                                 1 << 16, 1 << 40, 0)
+                                 1 << 16, 1 << 40, 0, bytes(32))
         with open(bomb, "wb") as f:
             f.write(head)
         r = self._cli("decode", "--key", self.key, "--in", bomb,
@@ -898,7 +933,8 @@ class ReviewRegressionTest(unittest.TestCase):
         art = os.path.join(self.tmp, "art.lolfs")
         offsets = lolfs.encode_payload(payload, dic, quiet=True)
         lolfs.write_artifact(art, 1 << 16, lolfs.sha256_file(self.key),
-                             len(payload), zlib.crc32(payload), offsets)
+                             len(payload), zlib.crc32(payload),
+                             hashlib.sha256(payload).digest(), offsets)
         manifest = os.path.join(self.tmp, "m.json")
         r = self._cli("manifest", "build", "--key", self.key, "--out", manifest,
                       "--extracted", tree, "--artifact", art, "--quiet")
@@ -1299,7 +1335,8 @@ class NumpyEquivalenceTest(unittest.TestCase):
         pure = lolfs.encode_payload(payload, dic, quiet=True)
         art = os.path.join(self.tmp, "art2.lolfs")
         lolfs.write_artifact(art, dic.size, sha, len(payload),
-                             zlib.crc32(payload), pure)
+                             zlib.crc32(payload),
+                             hashlib.sha256(payload).digest(), pure)
         out = os.path.join(self.tmp, "out.bin")
         lolfs.decode_stream(self.key, sha, dic.size, len(payload),
                             zlib.crc32(payload), art, out, quiet=True,

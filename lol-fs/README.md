@@ -1,6 +1,6 @@
 # LOL-FS
 
-> **STATUS: SHIPPED (1.0.6)** — the tool is `lol-fs/lolfs.py` (stdlib-only
+> **STATUS: SHIPPED (1.1.0)** — the tool is `lol-fs/lolfs.py` (stdlib-only
 > Python, CPU-only): the assembler of the pi-fs offset table (W43.1), the
 > extractor (GOG installer / ISO 9660 / directory), the manifest, the
 > freshness gate and the rebuild (W43.2), with the progress bar and ETA,
@@ -36,8 +36,11 @@
 > checks the payloads before the expensive extract/index and warns on old
 > artifacts the new set does not cover, `_walk_files` skips symlinks (one
 > policy), the dead `--stats-full` flag is gone, and a crc32 of 0 is the string
-> `"00000000"` in the decode JSON.  61 tests, incl. the regressions the external
-> reviews found.
+> `"00000000"` in the decode JSON.  1.1.0 is a container-format change: LOLFS2
+> — the header now carries sha256(payload), a stronger accidental-corruption
+> check than the CRC32 alone (not a tamper proof; the manifest's `file_sha256`
+> stays that), and the legacy LOLFS1 is still read.  62 tests, incl. the
+> regressions the external reviews found.
 > The external hosting of the artifact is the operator's action and is pending
 > the artifact (the HD pack itself is produced by the AI pipeline outside this
 > module).
@@ -167,10 +170,11 @@ copy is addressable, not a prefix of it), picked uniformly over the positions
 of that byte value by splitmix64(index, value).  No sequence search: the
 dictionary is a compressed installer of high entropy (measured: a random
 4-byte sequence occurs 0 times in it, expected 0.05), so every byte stands
-alone.  The artifact LOLFS1 holds pure coordinates — a 62-byte header (the
-sha256 pin of the dictionary, the CRC32 of the payload) + 4 bytes per payload
-byte; a wrong or corrupt copy fails loudly (rc 2), a truncated or corrupt
-artifact fails loudly (rc 3).  The measured numbers of the wave: the note
+alone.  The artifact LOLFS2 holds pure coordinates — a 94-byte header (the
+sha256 pin of the dictionary, the CRC32 and the sha256 of the payload) + 4
+bytes per payload byte; the legacy LOLFS1 (a 62-byte header, CRC32 only) is
+still read.  A wrong or corrupt copy fails loudly (rc 2), a truncated or
+corrupt artifact fails loudly (rc 3).  The measured numbers of the wave: the note
 `docs/port/notes/W43.1-LOLFS-PIFS-OFFSET-TABLE.md`; the tests:
 `lol-fs/tests/test_lolfs.py` (synthetic dictionaries only).
 
@@ -225,13 +229,16 @@ manifest pin contradiction);  130 interrupted.
 
 ## Known limitations
 
-- **The header carries CRC32 only, not a payload sha256.** A standalone
-  `decode` / `verify` detects random corruption (the CRC) and a wrong copy
-  (the pin), but not a deliberately substituted artifact whose CRC was
-  recomputed — for that the manifest's per-artifact `file_sha256` is the
-  check (`manifest verify`).  Putting a payload sha256 into the header is a
-  container-format change (it would break the LOLFS1 layout); it is deferred
-  (TODO), not forgotten.
+- **The header carries the payload sha256 (LOLFS2), but it is not a tamper
+  proof.**  LOLFS2 pins sha256(payload) in the header, so a standalone
+  `decode` / `verify` catches accidental corruption with a stronger check than
+  the CRC32 alone (a corruption whose CRC32 happened to collide would slip
+  past the CRC; the sha256 would not).  But the header is not secret: someone
+  who substitutes the artifact recomputes both the CRC and the sha256, so a
+  *deliberate* substitution is still caught only by the manifest's per-artifact
+  `file_sha256` — an external pin the substituter does not control — via
+  `manifest verify`.  The legacy LOLFS1 header (CRC32 only) is still read; new
+  artifacts are LOLFS2.
 - **Throughput: pure-Python is the floor, numpy is an optional ~10x accelerator.**
   The per-byte splitmix64 (encode) and gather (decode) loops are pure Python:
   on the stand, against the real 196 MB copy, ~2.9 MiB/s encode and ~9 MiB/s
@@ -321,9 +328,12 @@ unanswered.  The risk is named here, not hidden.
 - [x] Keep repo free of EA bytes and derivative art — the standing rule: the
       tests are synthetic, the artifacts live on the stand, the repo is
       code-only.
-- [ ] Header payload sha256 (standalone tamper detection without the manifest)
-      — a LOLFS2 container-format change; deferred (the manifest's per-artifact
-      `file_sha256` covers it for now).  See `## Known limitations`.
+- [x] Header payload sha256 — done (1.1.0, LOLFS2): the header now carries
+      sha256(payload), so a standalone `verify` catches accidental corruption
+      with a stronger check than the CRC32 alone.  It is not a tamper proof
+      against a deliberate substitution (the header is not secret — the
+      substituter recomputes it); the manifest's `file_sha256` remains that
+      check.  The legacy LOLFS1 is still read.  See `## Known limitations`.
 - [x] numpy fast path for the encode / gather loops — done (1.0.4): an optional
       accelerator (encode ~11x, decode ~10x on the stand), byte-identical output
       (equivalence test), the pure-Python path stays the fallback and the

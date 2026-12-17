@@ -104,12 +104,19 @@ import traceback
 import zlib
 from array import array
 
-LOLFS_VERSION = "1.0.6"
+LOLFS_VERSION = "1.1.0"
 
-MAGIC = b"LOLFS1\x00\x00"
+MAGIC = b"LOLFS2\x00\x00"          # the format `encode` writes: the header
+                                   # carries the payload sha256 (stronger
+                                   # accidental-corruption detection than the
+                                   # CRC32 alone; the manifest's file_sha256
+                                   # remains the tamper check)
+MAGIC_LEGACY = b"LOLFS1\x00\x00"   # the old format, still read (no payload sha256)
 FORM_OFFSETS = 1
-HEADER = struct.Struct("<8sH32sQQI")
-HEADER_SIZE = HEADER.size
+HEADER = struct.Struct("<8sH32sQQI32s")       # LOLFS2: + the payload sha256 (32s)
+HEADER_SIZE = HEADER.size                      # 94
+HEADER_LEGACY = struct.Struct("<8sH32sQQI")   # LOLFS1 (62 bytes, no payload sha256)
+HEADER_SIZE_LEGACY = HEADER_LEGACY.size        # 62
 MASK64 = (1 << 64) - 1
 CHUNK = 1 << 20
 FILL_CHUNK = 32 << 20
@@ -440,9 +447,9 @@ def _atomic_write(path, data):
                 pass
 
 
-def write_artifact(path, dic_size, keysha, paylen, crc, offsets):
+def write_artifact(path, dic_size, keysha, paylen, crc, paysha, offsets):
     head = HEADER.pack(MAGIC, FORM_OFFSETS, bytes.fromhex(keysha),
-                       dic_size, paylen, crc)
+                       dic_size, paylen, crc, paysha)
     d = os.path.dirname(os.path.abspath(path))
     tmp = path + ".tmp%d" % os.getpid()
     try:
@@ -461,43 +468,58 @@ def write_artifact(path, dic_size, keysha, paylen, crc, offsets):
 
 
 def _read_header(path):
-    """The LOLFS1 header and the size sanity that defeats the header bomb:
+    """The artifact header and the size sanity that defeats the header bomb:
     the file size is checked against the header's paylen BEFORE any body is
-    read, so a 62-byte file claiming paylen = 2^40 fails loudly (rc 3) with
-    no allocation and no traceback."""
+    read, so a tiny file claiming paylen = 2^40 fails loudly (rc 3) with no
+    allocation and no traceback.  Handles both LOLFS2 (the header carries the
+    payload sha256) and the legacy LOLFS1 (no payload sha256).  Returns
+    (keysha_hex, keysize, paylen, crc, paysha_bytes_or_None)."""
     with open(path, "rb") as f:
-        head = f.read(HEADER_SIZE)
-        if len(head) < HEADER_SIZE:
+        probe = f.read(8)
+        if len(probe) < 8:
+            raise LolFsError(
+                "the artifact is truncated: the header holds %d of 8 bytes"
+                % len(probe), 3)
+        if probe == MAGIC:
+            hsize, hdr = HEADER_SIZE, HEADER
+        elif probe == MAGIC_LEGACY:
+            hsize, hdr = HEADER_SIZE_LEGACY, HEADER_LEGACY
+        else:
+            raise LolFsError("not a LOL-FS artifact: magic %r" % (probe,), 3)
+        f.seek(0)
+        head = f.read(hsize)
+        if len(head) < hsize:
             raise LolFsError(
                 "the artifact is truncated: the header holds %d of %d bytes"
-                % (len(head), HEADER_SIZE), 3)
-        magic, form, keysha, keysize, paylen, crc = HEADER.unpack(head)
-        if magic != MAGIC:
-            raise LolFsError("not a LOL-FS artifact: magic %r" % (magic,), 3)
+                % (len(head), hsize), 3)
+        fields = hdr.unpack(head)
+        form, keysha, keysize, paylen, crc = fields[1:6]
+        paysha = fields[6] if hdr is HEADER else None
         if form != FORM_OFFSETS:
             raise LolFsError(
                 "unknown form %d (only form %d, the offset table, is written)"
                 % (form, FORM_OFFSETS), 3)
-        expected = HEADER_SIZE + paylen * 4
+        expected = hsize + paylen * 4
         actual = os.path.getsize(path)
         if actual != expected:
             raise LolFsError(
                 "the artifact is malformed: the header says %d payload bytes "
                 "(the body must be %d bytes, the file %d), the file is %d "
                 "bytes" % (paylen, paylen * 4, expected, actual), 3)
-    return keysha.hex(), keysize, paylen, crc
+    return keysha.hex(), keysize, paylen, crc, paysha
 
 
 def read_artifact(path):
-    keysha, keysize, paylen, crc = _read_header(path)
+    keysha, keysize, paylen, crc, paysha = _read_header(path)
+    hsize = HEADER_SIZE if paysha is not None else HEADER_SIZE_LEGACY
     with open(path, "rb") as f:
-        f.seek(HEADER_SIZE)
+        f.seek(hsize)
         body = f.read(paylen * 4)
     if len(body) != paylen * 4:
         raise LolFsError(
             "the artifact is truncated: the body holds %d of %d bytes"
             % (len(body), paylen * 4), 3)
-    return keysha, keysize, paylen, crc, body
+    return keysha, keysize, paylen, crc, paysha, body
 
 
 def decode_payload(key_path, keysha, keysize, paylen, crc, body,
@@ -602,6 +624,7 @@ def encode_stream(payload_path, dic, out_path, quiet=False, timings=None):
     st_sum = 0
     below1024 = 0
     crc = 0
+    ph = hashlib.sha256()  # the payload sha256 for the LOLFS2 header
     n = 0
     t0 = time.time()
     tmp = out_path + ".tmp%d" % os.getpid()
@@ -615,6 +638,7 @@ def encode_stream(payload_path, dic, out_path, quiet=False, timings=None):
                     if not chunk:
                         break
                     crc = zlib.crc32(chunk, crc)
+                    ph.update(chunk)
                     m = len(chunk)
                     if use_np and m:
                         # vectorised: the same splitmix64((i<<8)|v) % count(v)
@@ -665,7 +689,7 @@ def encode_stream(payload_path, dic, out_path, quiet=False, timings=None):
                     p.finish()
             fo.seek(0)
             fo.write(HEADER.pack(MAGIC, FORM_OFFSETS, bytes.fromhex(dic.sha),
-                                 keysize, n, crc))
+                                 keysize, n, crc, ph.digest()))
             fo.flush()
             os.fsync(fo.fileno())
         os.replace(tmp, out_path)
@@ -676,7 +700,8 @@ def encode_stream(payload_path, dic, out_path, quiet=False, timings=None):
             except OSError:
                 pass
     t["encode_s"] = time.time() - t0
-    st = {"count": n, "crc32": "%08x" % crc}
+    st = {"count": n, "crc32": "%08x" % crc,
+          "payload_sha256": ph.hexdigest()}
     if n:
         st["min"] = st_min
         st["max"] = st_max
@@ -717,7 +742,11 @@ def decode_stream(key_path, keysha, keysize, paylen, crc_expected, art_path,
     if sys.byteorder != "little":
         raise LolFsError(
             "big-endian host: the uint32-LE offsets cannot be read here", 3)
-    _read_header(art_path)  # magic, form, and the size sanity
+    _, _, _, _, paysha_hdr = _read_header(
+        art_path)  # magic, form, size sanity; paysha for LOLFS2, None for LOLFS1
+    # the body starts after the header — 94 bytes for LOLFS2, 62 for the
+    # legacy LOLFS1 (backward compat), so a LOLFS1 artifact is read correctly
+    hsize = HEADER_SIZE if paysha_hdr is not None else HEADER_SIZE_LEGACY
     t0 = time.time()
     if not gated:
         gate_key(key_path, keysha, keysize, quiet=quiet)
@@ -745,7 +774,7 @@ def decode_stream(key_path, keysha, keysize, paylen, crc_expected, art_path,
             kf = None if use_np else open(key_path, "rb")
             mm = None if use_np else mmap.mmap(kf.fileno(), 0, access=mmap.ACCESS_READ)
             try:
-                fa.seek(HEADER_SIZE)
+                fa.seek(hsize)
                 fo = open(tmp_out, "wb") if tmp_out else None
                 try:
                     p = None if quiet else Progress(paylen, "decode: copy[offset] per byte", quiet)
@@ -803,6 +832,15 @@ def decode_stream(key_path, keysha, keysize, paylen, crc_expected, art_path,
                 "CRC mismatch: the payload read is %08x, the artifact pins %08x — "
                 "the dictionary is not the copy the encoder used, or the artifact "
                 "is corrupt" % (crc, crc_expected), 3)
+        if paysha_hdr is not None and h.digest() != paysha_hdr:
+            # LOLFS2: the header pins the payload sha256, so a corrupt payload
+            # is caught even when its CRC32 happened to collide (the sha256 is
+            # the stronger check; the manifest's file_sha256 stays the tamper
+            # check against a deliberately substituted artifact)
+            raise LolFsError(
+                "the payload sha256 is %s, the artifact header pins %s — the "
+                "payload is corrupt (LOLFS2)" % (h.hexdigest(),
+                                                 paysha_hdr.hex()), 3)
         if tmp_out is not None:
             os.replace(tmp_out, out_path)  # atomic publish, only on full success
             replaced = True
@@ -1430,7 +1468,7 @@ def cmd_decode(args):
     keysha, keysize = heads[0][0], heads[0][1]
     gate_key(args.key, keysha, keysize, quiet=quiet)  # once for the batch
     done = []
-    for (src, dst), (ks, ksz, paylen, crc) in zip(jobs, heads):
+    for (src, dst), (ks, ksz, paylen, crc, _ps) in zip(jobs, heads):
         psha, _ = decode_stream(args.key, ks, ksz, paylen, crc, src, dst,
                                 quiet=quiet, timings=t, gated=True)
         done.append((src, dst, paylen, psha))
@@ -1485,7 +1523,7 @@ def cmd_verify(args):
     keysha, keysize = heads[0][0], heads[0][1]
     gate_key(args.key, keysha, keysize, quiet=quiet)
     done = []
-    for s, (ks, ksz, paylen, crc) in zip(srcs, heads):
+    for s, (ks, ksz, paylen, crc, _ps) in zip(srcs, heads):
         psha, _ = decode_stream(args.key, ks, ksz, paylen, crc, s, None,
                                 quiet=quiet, timings=t, gated=True)
         done.append((s, paylen, psha, crc))
@@ -1587,32 +1625,15 @@ def cmd_extract(args):
 
 
 def read_artifact_header(path):
-    """The LOLFS1 header only (the body stays unread — a multi-GB artifact
-    must not be pulled into memory for the manifest).  The file size is checked
-    against the header's paylen, so a truncated or header-bombed artifact fails
-    loudly here too (the operator's review)."""
-    with open(path, "rb") as f:
-        head = f.read(HEADER_SIZE)
-        if len(head) < HEADER_SIZE:
-            raise LolFsError(
-                "%s: the artifact is truncated: the header holds %d of %d bytes"
-                % (path, len(head), HEADER_SIZE), 3)
-        magic, form, keysha, keysize, paylen, crc = HEADER.unpack(head)
-        if magic != MAGIC:
-            raise LolFsError("%s: not a LOL-FS artifact: magic %r"
-                             % (path, magic), 3)
-        if form != FORM_OFFSETS:
-            raise LolFsError("%s: unknown form %d" % (path, form), 3)
-        expected = HEADER_SIZE + paylen * 4
-        actual = os.path.getsize(path)
-        if actual != expected:
-            raise LolFsError(
-                "%s: the artifact is malformed: the header says %d payload "
-                "bytes (the file must be %d), it is %d bytes"
-                % (path, paylen, expected, actual), 3)
-    return {"path": path, "form": form, "copy_sha256": keysha.hex(),
+    """The artifact header only (the body stays unread — a multi-GB artifact
+    must not be pulled into memory for the manifest).  Delegates to
+    _read_header, so the dual format (LOLFS2 with the payload sha256, or the
+    legacy LOLFS1) and the header-bomb size check live in one place."""
+    keysha, keysize, paylen, crc, paysha = _read_header(path)
+    return {"path": path, "form": FORM_OFFSETS, "copy_sha256": keysha,
             "copy_size": keysize, "payload_size": paylen,
-            "payload_crc32": "%08x" % crc, "file_size": actual}
+            "payload_crc32": "%08x" % crc,
+            "file_size": os.path.getsize(path)}
 
 
 def _dual_hash_file(path, progress=None, done=0):
