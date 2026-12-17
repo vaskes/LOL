@@ -287,3 +287,33 @@ preferred seat) and Qwen4@workstation (192.168.10.4:8083, the slow one).
   tied to the same decision. The note W42.88. The merge is a cherry-pick of
   the report on ghmain: the branch base gitea main 70ad99e8 carries 40540
   files of game/, extracted/, audio not in the GitHub history.
+
+- W42.89 — the keys of the save name were lost every other time (the fix
+  14f22a3): the operator's report of 17.12 19:12 UTC — «Игра тормозить
+  перестала, но все равно наблюдается задержка клавиатуры. проверка - открыть
+  save game menu и попробовать ввести буквы, клавиши срабатывают через раз».
+  Reproduced on the kit under Xvfb :79 (the 320x200 window): the menu Load a
+  game -> PORTAL (lol.114 as lol.000) -> Escape -> Save the game -> Empty Slot
+  -> the name dialog; xdotool keydown, 100 ms, keyup, 130 ms gap: typed q w e
+  r t y, the field got QWERT (the Y lost); the host trace shows all 6 KeyDowns
+  arrived (81, 87, 69, 82, 84, 89). The cause (GUI_LoL::getInput for
+  _savenameMenu): getInput called _vm->updateInput() and scanned _eventList for
+  a KeyDown into _keyPressed, then checkInput() called updateInput() AGAIN; a
+  KeyDown arriving between the scan and that second drain was processed by
+  checkInput before _keyPressed saw it (a mapped key breaks its loop and stays
+  in the list; an unmapped key is erased by it), and the unconditional
+  removeInputTop() erased the leftover event — the letter was never typed. A
+  batch of fast keys was also mishandled (the scan took the last KeyDown, the
+  removeInputTop erased the event that broke checkInput: uiop at 25 ms gave
+  UOP). The fix: checkInput takes a new last parameter updateEvents (default
+  true; GUI_LoL::getInput passes false for the savename menu — the keys were
+  already drained); the typed KeyDown events are taken out of the list at once
+  in getInput: the first is typed in the call, the rest returns to the front of
+  _eventList for the next calls; kKeyReturn and kKeyEscape stay for the buttons
+  Save/Cancel (staticres_lol.cpp:908-909, keyCode 43/110). Verification on the
+  kit: qwerty QWERT -> QWERTY (6/6); uiop 25 ms UOP -> UIOP (4/4); Backspace x2
+  QWERTYUIOP -> QWERTYUI; Return saves (the final build wrote lol.001 with
+  "description": "QWERTYUIOP" — 10 typed, 10 saved); Escape cancels (the slot
+  list back, no file). The gates of the 3000 frames on the fix build: scale 1
+  ffc1cfd8, scale 4 ca121fb6 equal. The note W42.89.
+
