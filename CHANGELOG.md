@@ -18,6 +18,42 @@ The commits that are after the release v0.1.2.
 
 ### 2026-12-17
 
+- **docs(board)** — C019 handover merged (the lag measured live: X11 present 4.096 MB/frame, writev); C015 merged (the sepia of HIST27 stays: predates_source, x4 96eb0e28); the operator's freeze after the pickup of the dropped item — the live samples (no game spin, the main thread in X11 present/writev), the hang watcher on the kit, the cards C021 (the Linux window freezes) and C022 (the mixer log spam); C016/C017/C018/C021/C022 assigned; the note W42.82 (Hermes, 2026-12-17) (Mavis, 2026-12-17) (`1785d2ba`)
+
+- **merge(card/C015)** — the sepia of HIST27.CPS stays in both packs — the x4 adoption refused a picture of the factor 4 older than its picture of the factor 1; the fix in x4_pipeline.py (predates_source) and build_pack_colours.py (write_if_changed); the x4 picture remade 96eb0e28, 0 cyan, check_pack_manifest 18197/0, check_pack_palettes 6343/0, the bake idempotent (Hermes, 2026-12-17) (Mavis, 2026-12-17) (`485a4e2b`)
+
+- **merge(card/C019)** — the lag measured live — the field frame presents the whole window (1280x800x4 = 4.096 MB) with XPutImage over the X11 socket every frame, the game thread blocks in writev; the headless A/B shows no code regression (main vs ee9cea6: median 184.62 s vs 180.43 s user+sys, factor 1.02); the cause is host/linux/lol_x11_linux.cpp present() (Hermes, 2026-12-17) (Mavis, 2026-12-17) (`6bf25780`)
+
+- **docs(board)** — C015 — the report names the push: GitHub refused in the sandbox, the branch is on gitea (Hermes, 2026-12-17) (`652edac6`)
+
+- **docs(board)** — C015 — the report names the commit of the fix (Hermes, 2026-12-17) (`f0303128`)
+
+- **fix(graphics)** — the sepia of HIST27.CPS stays in both packs — the x4 adoption refused a picture of the factor 4 older than its picture of the factor 1 (the kit row: the state said up to date over the broken picture of 13.12, 4440 cyan-ish px; remade: 96eb0e28, 0 cyan; the bake is idempotent: the second bake writes 0 pictures) (C015) (Hermes, 2026-12-17) (`2a65db40`)
+
+- **docs(board)** — C019 (`4a7552c9`)
+  the push note (the GitHub push refused in the sandbox, the branch is on the gitea card/C019) (Hermes, 2026-12-17)
+
+- **docs(board)** — C019 handover (`2f86162d`)
+  the lag measured live: the field frame presents the whole window (1280x800x4 = 4.096 MB) with XPutImage over the X11 socket every frame (host/linux/lol_x11_linux.cpp present(), Xwayland display), the game thread blocks in writev; the headless A/B of the window shows no code regression (main 669e1bfe vs ee9cea6: median 184.62 s vs 180.43 s user+sys, 3 runs each, the same scripted field scenario, factor 1.02); the kit tree verified byte for byte (main + C005 + inactive getenv stubs), the packs C006/C007 are content-only rebakes (AUTOBUT 244 / GAMESHP 89 pictures, the same counts), the level scripts are essentially unchanged; no lolcore/ change can fix the measured cause (Hermes, 2026-12-17)
+
+- **docs(board)** — R013 passed false (C013 did not link; fixed in C014 d6f79c51); C014 delivered handover (the cause of the parity: the Windows framebuffer is never painted, the 600 frames spent before the intro loop); C020 — the parity fix (the follow-up of C014) (Hermes, 2026-12-17) (Mavis, 2026-12-17) (`669e1bfe`)
+
+- **docs(board)** — C005 verified and merged (the plot 20; the operator's run: the fireballs fly); C019 — the operator's build on the kit is main + the plot-20 blend + the getenv trace stubs (the regression is in main's runtime) (Hermes, 2026-12-17) (Mavis, 2026-12-17) (`6039524e`)
+
+- **merge(card/C005)** — the flying Fireball — the plot 20 in knownPlot and the transparency blend of the pack geometry (19 draws were refused); the operator's run of 17.12 on the kit build-x4 (the tree carries the plot-20 fix): the three fireballs of the spell fly as they should (Hermes, 2026-12-17) (Mavis, 2026-12-17) (`b19fbb62`)
+
+- **docs(board)** — C019 — the operator's clarification (the machine is free; 0.5-1 s per click/key in the field; rare lost presses; the per-interaction measurement points) (Hermes, 2026-12-17) (Mavis, 2026-12-17) (`999e02ed`)
+
+- **docs(board)** — C019 — the lag in the game field (the regression of 17.12; the operator's answers: the Linux build-x4 on the kit, the field/map/inventory only; the window of the commits and the per-frame leads) (Hermes, 2026-12-17) (Mavis, 2026-12-17) (`7dda1400`)
+
+- **docs(board)** — the four cards of the operator's run of 17.12 — C015 (HIST27.CPS sepia again), C016 (the prologue subtitles), C017 (PARCH.CPS arrows), C018 (the portal on the minimap) (Hermes, 2026-12-17) (Mavis, 2026-12-17) (`1bcfb7d7`)
+
+- **docs(board)** — C013 delivered with the open frame-parity finding; C014 (the parity follow-up) and R013 (the review) on the board (Hermes, 2026-12-17) (Mavis, 2026-12-17) (`7a11585d`)
+
+- **docs(board)** — C013 activated — the ScummVM oracle (port/) on Windows, the card with the kit facts and the acceptance (the Linux oracle baseline N=600 071055dd, N=1200 295b821d; the Windows parity) (Hermes, 2026-12-17) (Mavis, 2026-12-17) (`c85eaa26`)
+
+- **docs(changelog)** — rebuild for W42.81 and the CI (Mavis, 2026-12-17) (`c41a9102`)
+
 - **docs(board)** — W42.81 — the README of the two platforms, the GitHub metadata and the CI; the first CI run 50075074887 green (Hermes, 2026-12-17) (Mavis, 2026-12-17) (`682b6941`)
 
 - **docs(readme)** — the two platforms — Linux and Windows x64 paths, the run and the CI section (Hermes, 2026-12-17) (Mavis, 2026-12-17) (`9ce0443b`)
@@ -149,6 +185,10 @@ The commits that are after the release v0.1.2.
 - **feat(pipelines)** — the rule NEAREST_MEMBERS in x4_pipeline.py — the pixel-art UI (AUTOBUT.SHP 244 + GAMESHP.SHP 89 rows) always takes the nearest x4, a seedvr2 state row of them is stale; the dry-run of the SHP plans 329 to the nearest, the model 0 (Hermes, 2026-12-17) (`96ca529c`)
 
 - **docs(board)** — the UI integrity cards C006 and C007 — the nearest x4 of AUTOBUT.SHP (244 pictures: 122 GENERAL.PAK + 122 ENG/GENERAL.PAK) and GAMESHP.SHP (89 frames in STARTUP.PAK) instead of the model (the operator's ruling of 17.12: the neural upscale spoils the integrity of the UI, the buttons come out a little different each), the pipeline rule NEAREST_MEMBERS in x4_pipeline.py and the run on the kit (329 pictures to the nearest: 240 AUTOBUT + 89 GAMESHP, the other 179? no: 4 tiny nearest + 11435 SHP untouched); and the dependent C007 — the baked controls of PLAYFLD.CPS (10 buttons: byte-identical copies of GAMESHP frames 74..77, 79..84 at the table positions (86,180),(296,180),(12,180),(33,180),(12,132),(33,132),(54,132),(12,150),(33,150),(54,150); the frame 78 at (290,32) is not baked) and of PARCH.CPS (2 arrow buttons 20x20 at (231,176),(252,176): the same shape as GAMESHP 74/75 in another palette) redrawn in the factor 4 tree with the nearest x4 sprites by tools/graphics/edit_ui_cps.py and the post-step of the CPS block (71040 px) (Mavis, 2026-12-17) (`2400a001`)
+
+- **docs(report)** — C005 report — plot 20 in knownPlot and the blend; 0 refusals, PACKGEOM 30683 (+19), drawn out of pack 35579 (+19); field pixels 0 (finding: blend or page visibility, follow-up card) (Hermes, 2026-12-17) (`89b11e56`)
+
+- **fix(graphics)** — add plot 20 to knownPlot and the transparency blend (the flying fireball, 19 draws refused; evidence: drawShapePlotType20 screen.cpp:7514 = _dsColorTable + _dsTransparencyTable1/2 blend, same family as plots 16/48) (Hermes, 2026-12-17) (`6fd1d1be`)
 
 - **docs(changelog)** — rebuild for W42.78 (Mavis, 2026-12-17) (`3a2d2c8d`)
 
