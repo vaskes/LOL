@@ -377,6 +377,14 @@ The rules of the blocks are the lessons of the waves W42.51..W42.69:
 * **The missed frames of the SHP — the nearest neighbour.**  Whatever the
   model left behind in the SHP (an error of the server, a timeout, the tiny
   mark) is filled by the nearest neighbour x4 after the pass of the model.
+* **The pixel-art UI — always the nearest.**  The members `AUTOBUT.SHP`
+  and `GAMESHP.SHP` (the buttons of the interface and the marks of the
+  map) take the nearest neighbour x4 always, never the model: the
+  operator's ruling of the 17th of December 2026 — the neural upscale
+  spoils the integrity of the UI, the buttons come out a little different
+  each.  The rule has the single source `NEAREST_MEMBERS` in the driver;
+  the state row of the two members is up to date only with the method
+  `nearest`, so a `seedvr2` row is stale and is remade.
 
 ### The state of the tree of the factor 4
 
