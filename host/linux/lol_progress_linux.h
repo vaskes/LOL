@@ -40,6 +40,9 @@ public:
 	/** The journal as text. */
 	std::string journal() const;
 
+	/** The last line of the journal with where the game stood ("" if none). */
+	std::string lastLine() const;
+
 	/** The number of the scenes the game drew. */
 	uint32_t scenes() const { return _scenes; }
 

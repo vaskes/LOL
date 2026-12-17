@@ -150,6 +150,15 @@ void ProgressTracker::addLine(const std::string &line, uint32_t iteration, uint3
 	_lines.push_back(entry);
 }
 
+std::string ProgressTracker::lastLine() const {
+	if (_lines.empty())
+		return std::string();
+	const Line &e = _lines.back();
+	std::ostringstream out;
+	out << "iteration " << e.iteration << " frame " << e.frame << ": " << e.text;
+	return out.str();
+}
+
 std::string ProgressTracker::journal() const {
 	std::ostringstream out;
 	out << "the journal of the playthrough\n";

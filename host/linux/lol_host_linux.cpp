@@ -172,8 +172,15 @@ LinuxHost::~LinuxHost() {
 void LinuxHost::onGameLog(const char *line) {
 	const uint32_t before = _progress.flags();
 	_progress.onGameLine(line, _iterations, _frames);
-	if (_progress.flags() != before)
-		fprintf(stderr, "progress: %s\n", _progress.journal().c_str());
+	// The journal grows with the run, and the scripts of the game set the
+	// flags many times: the whole journal on the stderr at every flag
+	// grew with the square of the run and took the terminal and the game
+	// down (the operator's run of 17.12: the field lagged and then the
+	// game stopped answering, the music went on).  The journal is written
+	// by --dump-progress; the line of the change is traced only when the
+	// trace of the input is asked for.
+	if (_traceInput && _progress.flags() != before)
+		fprintf(stderr, "progress: %s\n", _progress.lastLine().c_str());
 	// The trace of the log of the game: the iteration and the frame say
 	// where the game stood when it said this.
 	if (_traceInput && line)
