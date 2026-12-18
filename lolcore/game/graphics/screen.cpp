@@ -2355,10 +2355,13 @@ bool Screen::drawPackFigureGeometry(int pageNum, const std::string &member, uint
 
 			// The rules of the plot of 1994:
 			//  - the plot 0 and the plot 4 write every pixel they get;
-			//  - the plot 1, the plot 5 and the plot 37 do not write the
-			//    pixel whose index is zero;
-			//  - the plot 1, the plot 5 and the plot 37 apply the table of
-			//    the fading to the index of the pixel;
+			//  - the plot 1, the plot 5, the plot 21 and the plot 37 do not
+			//    write the pixel whose index is zero;
+			//  - the plot 1, the plot 5, the plot 21 and the plot 37 apply
+			//    the table of the fading to the index of the pixel;
+			//  - the plot 21, the plot 52 and the plots 16, 20, 48 blend
+			//    the colour of the shape with the page under it through the
+			//    tables of the transparency (below);
 			//  - the plot 37 gives the pixel whose index is 255 the colour of
 			//    the background, faded by the table of the fading of the
 			//    background.
@@ -2396,29 +2399,33 @@ bool Screen::drawPackFigureGeometry(int pageNum, const std::string &member, uint
 				idx = geo.bgTable ? geo.bgTable[under] : under;
 				backgroundPlot = true;
 			} else if (geo.table && geo.level > 0 &&
-			           (geo.plotType == 1 || geo.plotType == 5 || geo.plotType == 37)) {
+			           (geo.plotType == 1 || geo.plotType == 5 || geo.plotType == 21 || geo.plotType == 37)) {
 				for (int i = 0; i < geo.level; i++)
 					idx = geo.table[idx];
 			}
 
 			// The shape of 1994 does not write the pixel whose index
-			// is zero (the plot 1, the plot 5 and the plot 37).
-			if ((geo.plotType == 1 || geo.plotType == 5 || geo.plotType == 37) &&
+			// is zero (the plot 1, the plot 5, the plot 21 and the
+			// plot 37).
+			if ((geo.plotType == 1 || geo.plotType == 5 || geo.plotType == 21 || geo.plotType == 37) &&
 			    idx == 0)
 				continue;
 
-	// The plot 16 (the teleporters), the plot 20 (the flying fireball) and the
-	// plot 48 (the portal): the tables of the transparency blend the colour of
-	// the shape with the colour of the page under it, and the table of the
-	// blend gives the entry of the palette of the screen.  The figure of the
-	// pack carries the colours of the shape, and the cell of the blend is the
-	// colour of that entry (the report of the operator of the 17th of December:
-	// the flying fireballs of the spell were not drawn).  The plot 20 also
-	// maps through _dsColorTable in the 1994 path (screen.cpp:7515), but the
-	// pack picture is already baked with that table (see the comment at
-	// pixelIndex above), so the blend is the only step here.
+	// The plot 16 (the teleporters), the plot 20 (the flying fireball), the
+	// plot 21 (the white tower spirits), the plot 48 (the portal) and the
+	// plot 52 (the projectiles, the ghosts of the white tower): the tables
+	// of the transparency blend the colour of the shape with the colour of
+	// the page under it, and the table of the blend gives the entry of the
+	// palette of the screen.  The figure of the pack carries the colours of
+	// the shape, and the cell of the blend is the colour of that entry (the
+	// report of the operator of the 17th of December: the flying fireballs
+	// of the spell were not drawn).  The plot 20 and the plot 52 also map
+	// through _dsColorTable in the 1994 path (screen.cpp drawShapePlotType20
+	// / drawShapePlotType52), but the pack picture is already baked with
+	// that table (see the comment at pixelIndex above), so the blend is the
+	// only step here.
 	bool transparencyBlend = false;
-	if ((geo.plotType == 16 || geo.plotType == 20 || geo.plotType == 48) && _dsTransparencyTable1 && _dsTransparencyTable2) {
+	if ((geo.plotType == 16 || geo.plotType == 20 || geo.plotType == 21 || geo.plotType == 48 || geo.plotType == 52) && _dsTransparencyTable1 && _dsTransparencyTable2) {
 		const uint8 tOffs = _dsTransparencyTable1[idx];
 		if (!(tOffs & 0x80)) {
 			const uint8 under = page ? page[at] : 0;
@@ -7134,8 +7141,20 @@ void Screen::drawShape(uint8 pageNum, const uint8 *shapeData, int x, int y, int 
 					packDrawn = drawPackFigureGeometry(pageNum, shapeOrigin.member.c_str(),
 					                                    shapeOrigin.frame, geo, &why, value);
 			} else {
-				const bool ownColorPlot = ((ppc == 5 || ppc == 37) && (flags & kDRAWSHP_COLOR));
-				const bool knownPlot = (((ppc == 0 || ppc == 1 || ppc == 4 || ppc == 5 || ppc == 16 || ppc == 20 || ppc == 33 || ppc == 37 || ppc == 48) &&
+				// The plot 21 (the white tower spirits) and the plot 52 (the
+				// projectiles, the ghosts of the white tower) are plots of 1994
+				// that map through the table of colours and the tables of
+				// transparency (drawShapePlotType21 / drawShapePlotType52),
+				// the way the plots 16, 20 and 48 do; the pack picture is
+				// baked with the table of colours of the shape, so the blend
+				// (and for the plot 21 the fade and the skip of the zero) is
+				// the only step of the geometry path (the report of the
+				// operator of the 18th of December: the ghosts of the level 3
+				// of the white tower were refused here — 86 draws of the plot
+				// 52 — and were not drawn at all, the shape of the port holds
+				// no pixels for the draw of 1994).
+				const bool ownColorPlot = ((ppc == 5 || ppc == 21 || ppc == 37 || ppc == 52) && (flags & kDRAWSHP_COLOR));
+				const bool knownPlot = (((ppc == 0 || ppc == 1 || ppc == 4 || ppc == 5 || ppc == 16 || ppc == 20 || ppc == 21 || ppc == 33 || ppc == 37 || ppc == 48 || ppc == 52) &&
 				                        !(flags & kDRAWSHP_COLOR)) || ownColorPlot);
 				if (!knownPlot) {
 					snprintf(whyBuffer, sizeof(whyBuffer),
