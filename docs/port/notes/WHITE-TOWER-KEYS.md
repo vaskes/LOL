@@ -32,3 +32,5 @@ The level identification is confirmed by the cross-floor key checks: L18:136←1
 ## The conclusion
 
 The door at block 70 (adjacent to the save's block 71) requires 196 — it lies on the ground on WT L1 (L18, blk 393). The cluebook WT L3[20] «the west door opens with the key from 5» contradicts the script (194 is not checked on L21); the parenthetical of WT L3[5] «(opens Sub-Level[3])» matches the script. The walkthroughs (landsoflore.ru §54–61, captures/rpggamers) use their own position numbering and do not name the item types — the source of the operator's confusion. The «You Have No Faith» door (L21, the script checks 260) — it opens with the Crucible of Faith, not with any key.
+
+Sync status: gitea main e1a9fd9e0 (включает ревью R027 8203e4ab1); push to origin (GitHub) refused from the sandbox for lack of credentials — gh-sync-pending e1a9fd9e0 (GitHub main остаётся на dc374e582).
