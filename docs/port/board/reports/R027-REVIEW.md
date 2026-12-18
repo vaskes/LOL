@@ -117,6 +117,14 @@ theirs); the source identity is proven by the screen.cpp sha256 of F-the-build-s
 and by the equal gate md5s of F6. The kit binary build-x4/bin/lolcore is still
 `34953bb1a604fbf9…` (clean11, untouched by this review).
 
+## The branch
+
+The branch card/R027 (commit 43cb19f55 and this note) is pushed to gitea
+(http://192.168.10.6:3000/vaskes/LOL.git, new branch card/R027). The push to origin
+(GitHub) is refused from this sandbox — `git push origin card/R027`: `fatal: could not
+read Username for 'https://github.com': No such device or address` (no credentials
+here); per the card this is not an error; the branch is on gitea.
+
 ## The verdict
 
 passed=true. The fix is general (plot-keyed, F1), the report's numbers reproduce
