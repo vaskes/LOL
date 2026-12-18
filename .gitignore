@@ -1,38 +1,105 @@
-# the assets of the port are made by the pipeline from the CD: they are not
-# in the repository.
-/game
-/extracted
-/source
-docs/port/census
-docs/port/scripts
+# The repository is TEXT, NUMBERS and CODE only. The assets of the port are made
+# by the pipeline from the CD: they are not in the repository.
+#
+# ===========================================================================
+# THE FENCE OF THE REPOSITORY (the rollback of 18.12, W42.94 / W42.95)
+#
+# Never tracked: the 1994 game data and anything extracted from the CD
+# (copyrighted), the reference source of ScummVM and its archives, the media
+# working data of the M00x cards, the builds, the saves, the screenshots, the
+# log dumps.
+#
+# THIS FILE IS A FENCE, NOT A PERMISSION: git add -f and the merges of the old
+# branches bypass it. The guards that do not: the hooks .githooks/pre-commit and
+# .githooks/pre-push (enable once in every clone: git config core.hooksPath
+# .githooks), tools/guard_repo.sh (run it before EVERY push to main) and the CI
+# job "hygiene". Read docs/port/notes/W42.95-THE-RULES-OF-THE-REPO.md first.
+# ===========================================================================
 
-# the source of ScummVM (the tables of the decoder of the text) and the log
-# of the census of the draws
-/scummvm-2026.4.0
+# --- the old lineage of the kit and of LOL.new (every form of the names) ---
+/game/
+/extracted/
+/source/
+/lore/
+/decomp/
+/decomp-inventory.json
+/ail-json/
+/ail-opcodes.json
+/artifact/
+/scummvm-*/
+/scummvm-*.zip
+/finale/
+/listen/
+/movies/
+/movies-*/
+/json/
+/json-*/
+/wsa/
+/media/
+/media-work/
+/export/
+/run/
+/saves*/
+/saves*
+*.sav
+/build100/
+/build-*/
+/builds/
+/lolport/
+/dist-win/
+
+# --- the reference source of ScummVM (the tables of the decoder of the text)
+# and the logs of the census of the draws ---
+/scummvm-2026.4.0/
 census.log
 census-journal.txt
+*.log
 
-# the tables of the game are made by the pipeline
+# --- the tables of the game are made by the pipeline ---
 port/data/*
 !port/data/kyra.dat
 
-# the build
+# --- the build ---
 build*/
 build/
 *.o
 *.d
-/lolport
+*.a
+*.so
+*.exe
+*.dll
 __pycache__/
 
-# the configuration of the build of the player (the paths of his machine)
+# --- the configuration of the build of the player (the paths of his machine) ---
 build.env
 
-# the saves of the player
-/saves*
-*.sav
+# --- the archives and the media (never tracked; the 4 zip of the ScummVM GUI
+# themes are tracked sources and stay tracked: an ignore rule does not untrack) ---
+*.zip
+*.7z
+*.rar
+*.tar
+*.tar.gz
+*.tgz
+*.bz2
+*.xz
+*.iso
+*.wav
+*.ogg
+*.mp3
+*.mp4
+*.avi
+*.mkv
 
-# the dumps of the fades (the instrument of the wave W9)
+# --- the screenshots of the gates and of the runs (the BMP of the GUI theme
+# and of the MT32 skin are tracked sources) ---
+*.png
+*.jpg
+*.jpeg
+*.gif
+/shots*/
+/screens*/
+gate*/
+
+# --- the dumps of the fades (the instrument of the wave W9) ---
 *.ppm
-
-# the release folder of the Windows build
-/dist-win/

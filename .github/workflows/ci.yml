@@ -13,6 +13,17 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  hygiene:
+    name: The repository fence (no game data, no assets, no big files)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Check the tree and the history (W42.95)
+        run: sh tools/guard_repo.sh HEAD
+
   linux:
     name: Linux build and data-free gates
     runs-on: ubuntu-latest

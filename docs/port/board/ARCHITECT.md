@@ -7,6 +7,37 @@ Hermes `QwenFlash@llmhost1`, модель `qwen4-35b-a3b`; имя QwenFlash ис
 сервера отдают qwen4-35b-a3b). Первые шаги сессии — в `ARCHITECT-START.md`, здесь —
 вся остальная работа.
 
+## 0.0 ГРАНИЦЫ GIT — до любого push (после инцидента 18.12)
+
+18.12 архитектор qwen@workstation синхронизировал GitHub из gitea main, не
+посмотрев в дерево: в публичный репо уехали 679 коммитов старой ноябрьской линии,
+42 899 файлов и 1137 MB (ScummVM 24 549 файлов + zip 283 MB, game/ 6 051,
+extracted/ 2 361 — ассеты 1994, lore/ 2 172, decomp/ 2 477, port/build 134.7 MB).
+Потом он вырезал zip filter-branch-ом в зеркале (main-ы разошлись по sha) и звал
+LFS / git rm --cached. Разбор и цифры — `docs/port/notes/W42.95-THE-RULES-OF-THE-REPO.md`.
+Роллбэк: main = `dc374e582` + 14 cherry-pick (2 366 файлов), оба main равны.
+
+Правила (жёсткие):
+1. Перед КАЖДЫМ push в main (gitea или origin) и перед merge из другой ветки:
+   `sh tools/guard_repo.sh HEAD` -> должно быть `guard: OK`;
+   `git ls-tree -r --name-only HEAD | wc -l` <= 4000 (сейчас 2366). Guard отбивает
+   `game/ extracted/ source/ scummvm-*/ lore/ decomp/ run/ export/ json-*/ movies-*/
+   build*/ saves*/ ail-json/ artifact/`, запрещённые расширения (ассеты, медиа, архивы,
+   логи) и файлы > 16 MB (в истории > 32 MB).
+2. Синк gitea <-> GitHub — только fast-forward чистой линии, после guard и сверки
+   diff (`docs/ tools/ lolcore/ host/ port/src` — больше ничего). Деревья разошлись —
+   СТОП, доклад оператору, не синкать.
+3. Запрещено без прямого слова оператора: `git merge --allow-unrelated-histories`,
+   merge/rebase/cherry-pick старых ноябрьских ветвей, `filter-branch` / `filter-repo`,
+   `git push --force`, любая перезапись истории, `git add -f`, `git rm --cached`, LFS.
+4. GitHub отказал — `gh-sync-pending <sha>` в заметке и отчёте; историю не переписывать.
+5. Один раз в клоне: `git config core.hooksPath .githooks` — крючки pre-commit/pre-push
+   отбивают мусор; CI-джоба `hygiene` повторяет проверку на GitHub.
+6. Медиа-рабочие данные (`run/ export/ json-v*/ movies-v*/`) — в LOL.new на ките, в
+   репо только `tools/` и `docs/` (текст и цифры).
+7. Увидел мусор/незнакомые файлы в дереве или истории — стоп, факты оператору, ждать
+   решения; не «чистить» и не «синкать».
+
 ## 0. Границы роли
 
 Архитектор ДЕЛАЕТ:
@@ -42,11 +73,12 @@ Hermes `QwenFlash@llmhost1`, модель `qwen4-35b-a3b`; имя QwenFlash ис
 | Hermes (воркеры) | контейнер `hermes` на воркстейшене; задания в `/opt/hermes/data/tasks/` (видны с хоста и из контейнера); профиль `lands-of-lore-port`; диспетчер `/opt/hermes/data/tasks/dispatch_new.py` |
 | Доска | `docs/port/board/{README.md,BOARD.md,TEMPLATE-CARD.md,TEMPLATE-REPORT.md,cards/,reports/}` |
 | Контекст | `docs/port/context/{00-PORT-MAP,10-KIT-RECIPES,20-PITFALLS,30-STATE-*.md}` |
-| Заметки волн | `docs/port/notes/W42.XX-*.md`; последняя — `W42.93`, следующая — `W42.94` |
+| Заметки волн | `docs/port/notes/W42.XX-*.md`; последняя — `W42.95`, следующая — `W42.96` |
 
-Состояние на 18.12 03:00 MSK: Gitea main = `ecc0dbea` (merge-коммит синка; код =
-W42.92), GitHub main = `765f5d4`. Гейты 3000 кадров headless — это **md5** BMP-скриншота:
-×1 `ffc1cfd8c20c5fec824c791052b10793`, ×4 `ca121fb679e3561ef9bf63b4d76b1b53`.
+Состояние на 18.12 18:00 MSK (после роллбэка W42.94/W42.95): Gitea main = GitHub main
+= `e6fc5124c` + коммит-забор W42.95; 2 366+ файлов, 0 мусора, код = W42.94. Гейты
+3000 кадров headless — это **md5** BMP-скриншота: ×1 `ffc1cfd8c20c5fec824c791052b10793`,
+×4 `ca121fb679e3561ef9bf63b4d76b1b53`.
 
 ## 2. Триаж и карта
 
@@ -66,7 +98,8 @@ W42.92), GitHub main = `765f5d4`. Гейты 3000 кадров headless — эт
 Образцы: `/opt/hermes/data/tasks/C027-prompt.md`, `C026-prompt.md`; скелет — §11.
 Обязательно: роль (ONE card, ONE fresh session); репо `/workspace/lol`, кит `ssh llmhost1`;
 старт — свой worktree от `gitea/main` (`cd /workspace/lol && git fetch gitea && git worktree add
-/workspace/wt-C0NN -B card/C0NN gitea/main`), «НЕ трогай `/workspace/lol`»; что читать
+/workspace/wt-C0NN -B card/C0NN gitea/main`), один раз в клоне `git config core.hooksPath .githooks`
+(забор .githooks/), «НЕ трогай `/workspace/lol`»; что читать
 (README доски, нужный контекст, карта) и «только эти файлы»; шаги с командами и цифрами;
 коммиты на `card/C0NN` (английский, одна строка, цифры, `(Hermes, YYYY-MM-DD)`); push
 `git -C /workspace/wt-C0NN push gitea card/C0NN` (+ попытка `origin`; отказ GitHub — не
@@ -170,11 +203,12 @@ gitea/main..gitea/card/C0NN`, при необходимости собрать �
    `python3 tools/make_changelog.py --repo /workspace/wt-ARCH --out /workspace/wt-ARCH/CHANGELOG.md`
    и отдельный коммит CHANGELOG.
 4. Коммиты: английский, одна строка, цифры, в конце `(Hermes, YYYY-MM-DD)`.
-5. Push: `git -C /workspace/wt-ARCH push gitea main`; затем попытка
-   `git -C /workspace/wt-ARCH push origin main`. Если GitHub отказал — не блокируйся:
-   gitea main — истина пайплайна; в заметке и отчёте оператору напиши
-   `gh-sync-pending <sha>` (Mavis при возвращении сольёт gitea main и GitHub main
-   merge-коммитом и отправит).
+5. Перед push — забор (§0.0): `sh tools/guard_repo.sh HEAD` (`guard: OK`), число файлов
+   `git ls-tree -r --name-only HEAD | wc -l` <= 4000 (сейчас 2366), diff только
+   разрешённые каталоги. Только после OK: `git -C /workspace/wt-ARCH push gitea main`,
+   затем `git -C /workspace/wt-ARCH push origin main`. GitHub отказал — не блокируйся и
+   историю НЕ переписывай: `gh-sync-pending <sha>` в заметке и отчёте (синк —
+   fast-forward чистой линии, см. §0.0).
 6. Если git ругается на promisor/отсутствующие блобы (частичный клон) — полный клон:
    `git clone gitea /tmp/arch.git` и работать там.
 
@@ -243,7 +277,12 @@ CROSS=x86_64-w64-mingw32- BUILD=/tmp/pl/winN/build -j12 all`.
   "nohup ... &"` не работает — запускать скрипт с `exec nohup`; воркер-сессия не oneshot.
 - `git status/diff/log` в partial-клоне Mavis — только с `GIT_NO_LAZY_FETCH=1`; в песочнице
   Hermes клон полный.
-- gitea main может быть впереди GitHub (merge-коммит синка) — это норма.
+- gitea main НЕ истина по умолчанию: 17.12 он уже нёс 40 540 файлов старой линии
+  (это написано в коммите 83e169e); любой push/синк — только после `sh tools/guard_repo.sh HEAD`.
+- В клоне один раз: `git config core.hooksPath .githooks` — hooks pre-commit/pre-push
+  отбивают мусор; CI-джоба `hygiene` повторяет проверку. Мусор в дереве — стоп и доклад
+  оператору, не filter-branch, не LFS, не `git rm --cached` (это всё — только оператор).
+- Запрещённые каталоги и лимиты — §0.0 и docs/port/notes/W42.95-THE-RULES-OF-THE-REPO.md.
 - Гейты — это **md5** BMP-скриншота, не sha256; sha256 — у бинаря.
 
 ## 11. Шаблон промпта воркера (английский, как в C026/C027)
@@ -255,6 +294,7 @@ CROSS=x86_64-w64-mingw32- BUILD=/tmp/pl/winN/build -j12 all`.
     be overwritten; copy the sources you build to /tmp/pl/C0NN/; the operator's saves are read-only
     — copy them). Start (do NOT touch the tree /workspace/lol):
       cd /workspace/lol && git fetch gitea && git worktree add /workspace/wt-C0NN -B card/C0NN gitea/main
+      git -C /workspace/wt-C0NN config core.hooksPath .githooks   # the fence of the repository (W42.95)
 
     Read docs/port/board/README.md, docs/port/context/10-KIT-RECIPES.md and the card
     docs/port/board/cards/C0NN-<NAME>.md. Read ONLY the files the card names.

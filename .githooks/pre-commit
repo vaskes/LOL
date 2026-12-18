@@ -1,0 +1,5 @@
+#!/bin/sh
+# The fence of the repository (W42.95): refuse a commit that stages the junk.
+root=$(git rev-parse --show-toplevel 2>/dev/null) || exit 0
+[ -f "$root/tools/guard_repo.sh" ] || exit 0
+exec sh "$root/tools/guard_repo.sh" --staged
