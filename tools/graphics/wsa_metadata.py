@@ -356,7 +356,7 @@ def main(argv=None):
     parser.add_argument("--census", default="docs/port/census/scenes",
                         help="the census of the scenes (the table of the "
                              "animations)")
-    parser.add_argument("--asm", default="docs/port/census/scenes/asm",
+    parser.add_argument("--asm", default="docs/port/census/asm",
                         help="the folder of the listings of the scripts")
     parser.add_argument("--static", default="port/data/static-data-v2.json",
                         help="the tables of the static data of the game")
@@ -384,10 +384,21 @@ def main(argv=None):
                       sfx_table_of(args.static_resource))
     audio = audio_index_of(args.audio_index)
 
+    # the voice of the cinematics: the chains of the TIM play a VOC over the
+    # movie (the opcode 0x08 loads it, the opcode 0x0A plays it; the tool
+    # tim_voices.py walks the chains and attributes the VOC to the movie of
+    # the slot); the metadata of the movie holds them as the sounds of the
+    # source "tim-voice" (T3 of the tickets of the videos).
+    import tim_voices
+    tim_voice_entries, tim_sfx_entries, _tim_unattributed, _tim_music = \
+        tim_voices.collect(os.path.dirname(os.path.dirname(os.path.dirname(
+            os.path.abspath(__file__)))))
+
     os.makedirs(args.out, exist_ok=True)
 
     written = 0
     sounds_total = 0
+    tim_added = 0
     for member in sorted(movies):
         info = movies[member]
         the_scenes = scenes.get(member, [])
@@ -449,6 +460,41 @@ def main(argv=None):
                     entry["at_frame"] = frame
                 sounds.append(entry)
 
+        # the voice of the cinematic of the movie (the TIM): the VOC that
+        # the chains play over it, and the SFX of the opcode 0x0A with an
+        # empty slot (the runtime plays the SFX track of the index there)
+        have_names = {s["name"] for s in sounds}
+        for entry in tim_voice_entries.get(member, []):
+            if not entry["file"] or entry["name"] in have_names:
+                continue
+            have_names.add(entry["name"])
+            full = os.path.join(args.audio_root, entry["file"])
+            sounds.append({
+                "track": entry["slot"],
+                "name": entry["name"],
+                "file": entry["file"],
+                "duration_ms": (wav_duration_ms(full)
+                                if os.path.exists(full) else None),
+                "source": "tim-voice",
+            })
+            tim_added += 1
+        for entry in tim_sfx_entries.get(member, []):
+            name = names.get(entry["track"], "")
+            file = audio.get(name, "") if name else ""
+            if not name or name in have_names:
+                continue
+            have_names.add(name)
+            full = os.path.join(args.audio_root, file) if file else ""
+            sounds.append({
+                "track": entry["track"],
+                "name": name,
+                "file": file,
+                "duration_ms": (wav_duration_ms(full)
+                                if full and os.path.exists(full) else None),
+                "source": "tim-sfx",
+            })
+            tim_added += 1
+
         document = {
             "member": member,
             "frames": info["frames"],
@@ -474,6 +520,7 @@ def main(argv=None):
 
     print("the metadata of the movies: %d files in %s" % (written, args.out))
     print("the sounds of the movies: %d" % sounds_total)
+    print("the sounds of the cinematics added from the TIM chains: %d" % tim_added)
     print("the tool: %s" % TOOL_NAME)
     return 0
 
