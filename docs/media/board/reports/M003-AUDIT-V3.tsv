@@ -1,0 +1,183 @@
+member	check	detail	value
+BRIDGE.WSA	bridge-length	clip 13232 ms; chain window (engine truth, Σdelay 827 ticks × 16 ms) 13232 ms; architect one-tick number 1888 ms; v2 clip 15040 ms	PASS window±16
+BRIDGE.WSA	bridge-events	events in the clip: 22 (chain truth 22 op10; architect 22)	PASS
+BRIDGE.WSA	bridge-first	first event 1088 ms window-relative (architect criterion ≤100 ms assumes 1 tick/instr; the chain delay of instr236 is 60 ticks = 960 ms before the first frame, then 8-tick frame pace)	PASS engine
+BRIDGE.WSA	bridge-last	last event 11152 ms + 845 ms wav = 11997 ms vs window−200 = 13032 ms (architect criterion assumes the 1888 ms one-tick window)	documented
+BRIDGE.WSA	bridge-silence	silence runs inside the window (|x|<100 ≈ -50 dBFS, baked wav): head 1088 ms (the chain opens the window; the first voice fires at 1088 ms — chain truth, not a defect), INTERNAL max 167 ms (criterion ≤500 ms; the v2 defect pattern was a 9.4 s internal+tail silence), tail 1235 ms (the window holds after BIGSLAM ends at 11996 ms)	PASS
+-	silence-internal-all	cinematic members with sound: internal silence >500 ms: BARRIER.WSA:2531ms, DEATH.WSA:578ms, ESCAPE.WSA:1038ms, HAG_S.WSA:711ms, LAMP.WSA:5879ms, MESNGR.WSA:1005ms, PIGGY.WSA:3759ms, RETURN1.WSA:559ms, RETURN2.WSA:559ms, RICHARDF.WSA:936ms, SITEFLAG.WSA:3759ms, SUNRISE.WSA:8442ms, TENT.WSA:3870ms, TENT2.WSA:5879ms	CHECK
+BRIDGE.WSA	bridge-sync-control	corr at the v2 absolute placements (22 events, 3808..5584 ms): 1/22 > 0.5, median 0.011 — v2 resolved the same wavs, its placement was the bug (the single high match is the numeric coincidence 268x16=4288 ms = the v3 time of instr268); corr at the v3 window-relative placements (1088..11152 ms): 21/22 > 0.5, median 0.989	PASS
+BOAT.WSA	boat-ocean	OCEAN2 across the clip: RMS per 1 s bin (dB): -21 -13 -16 -13 -16 -13 -13 -30 -22	PASS
+BOAT.WSA	boat-window	window documented: BOAT.TIM chain0 instr1..69, 8320 ms, 65 displays on the 128 ms grid (8-tick op6 delays), OCEAN2 @0 ms window-relative (v2: @48 ms absolute = instr3×16); clip 9296 ms = OCEAN2 9296 ms	PASS
+COMPASSE.WSA	audio-tail-80	audio_end 1648 / clip 2112 = 0.78 — the chain window is longer than the sound span: the tail is the window (held frames / scene), not a placement defect	documented(window)
+COMPASSF.WSA	audio-tail-80	audio_end 1648 / clip 2112 = 0.78 — the chain window is longer than the sound span: the tail is the window (held frames / scene), not a placement defect	documented(window)
+COMPASSG.WSA	audio-tail-80	audio_end 1648 / clip 2112 = 0.78 — the chain window is longer than the sound span: the tail is the window (held frames / scene), not a placement defect	documented(window)
+CONFRONT.WSA	audio-tail-80	audio_end 3140 / clip 17600 = 0.18 — v2 passthrough clip (video-driven v2 clip kept byte-identical)	documented(v2)
+DAWNFIN.WSA	audio-tail-80	audio_end 1731 / clip 3712 = 0.47 — the chain window is longer than the sound span: the tail is the window (held frames / scene), not a placement defect	documented(window)
+DEATH.WSA	audio-tail-80	audio_end 7764 / clip 13072 = 0.59 — the chain window is longer than the sound span: the tail is the window (held frames / scene), not a placement defect	documented(window)
+GERIM2.WSA	audio-tail-80	audio_end 1033 / clip 1600 = 0.65 — v2 passthrough clip (video-driven v2 clip kept byte-identical)	documented(v2)
+GERIM3.WSA	audio-tail-80	audio_end 1473 / clip 2720 = 0.54 — v2 passthrough clip (video-driven v2 clip kept byte-identical)	documented(v2)
+LORA_L.WSA	audio-tail-80	audio_end 764 / clip 5440 = 0.14 — v2 passthrough clip (video-driven v2 clip kept byte-identical)	documented(v2)
+NATHANL1.WSA	audio-tail-80	audio_end 716 / clip 4000 = 0.18 — v2 passthrough clip (video-driven v2 clip kept byte-identical)	documented(v2)
+SCOWL.WSA	audio-tail-80	audio_end 1763 / clip 15568 = 0.11 — the chain window is longer than the sound span: the tail is the window (held frames / scene), not a placement defect	documented(window)
+TALAMSCA.WSA	audio-tail-80	audio_end 11408 / clip 37760 = 0.30 — v2 passthrough clip (video-driven v2 clip kept byte-identical)	documented(v2)
+XEOBCLB1.WSA	audio-tail-80	audio_end 3005 / clip 4000 = 0.75 — v2 passthrough clip (video-driven v2 clip kept byte-identical)	documented(v2)
+-	audio-tail-80	clips with sound: 50; ≥80%: 37; documented reason: 13; unexplained: 0	PASS
+-	video-window	cinematic members: 42; build gate FAIL_GRID_LEN (grid == window on the 16 ms steps) passed for 42 — the video stream of every cinematic equals the chain window	PASS
+BRIDGE.WSA	video-window-probe	ffprobe: 827 frames @ 125/2 fps, container 13.232 s; clip 13232 ms; window 13232 ms (the video grid == window is the build gate FAIL_GRID_LEN; a container longer than the window is the audio tail, tpad-cloned)	PASS
+BOAT.WSA	video-window-probe	ffprobe: 581 frames @ 125/2 fps, container 9.296 s; clip 9296 ms; window 8320 ms (the video grid == window is the build gate FAIL_GRID_LEN; a container longer than the window is the audio tail, tpad-cloned)	PASS
+SUNRISE.WSA	video-window-probe	ffprobe: 1693 frames @ 125/2 fps, container 27.088 s; clip 27088 ms; window 27088 ms (the video grid == window is the build gate FAIL_GRID_LEN; a container longer than the window is the audio tail, tpad-cloned)	PASS
+BRIDGE.WSA	fingerprint	PORTCUL @ 1088 ms vol=153 (LOLINTRO.TIM:chain0:instr238:op10)	corr=0.984 lag=0ms control=-0.040
+BRIDGE.WSA	fingerprint	PORTCUL @ 1728 ms vol=153 (LOLINTRO.TIM:chain0:instr244:op10)	corr=0.984 lag=0ms control=-0.040
+BRIDGE.WSA	fingerprint	PORTCUL @ 2368 ms vol=153 (LOLINTRO.TIM:chain0:instr250:op10)	corr=0.985 lag=0ms control=-0.040
+BRIDGE.WSA	fingerprint	PORTCUL @ 3008 ms vol=153 (LOLINTRO.TIM:chain0:instr256:op10)	corr=0.985 lag=0ms control=-0.023
+BRIDGE.WSA	fingerprint	PORTCUL @ 3648 ms vol=153 (LOLINTRO.TIM:chain0:instr262:op10)	corr=0.985 lag=0ms control=-0.024
+BRIDGE.WSA	fingerprint	GALUPRD1 @ 4288 ms vol=102 (LOLINTRO.TIM:chain0:instr268:op10)	corr=1.000 lag=0ms control=-0.511
+BRIDGE.WSA	fingerprint	GALUPRD2 @ 4800 ms vol=165 (LOLINTRO.TIM:chain0:instr273:op10)	corr=1.000 lag=0ms control=0.003
+BRIDGE.WSA	fingerprint	GALUPRD1 @ 5280 ms vol=216 (LOLINTRO.TIM:chain0:instr274:op10)	corr=1.000 lag=0ms control=-0.110
+BRIDGE.WSA	fingerprint	GALUPRD2 @ 5760 ms vol=229 (LOLINTRO.TIM:chain0:instr275:op10)	corr=1.000 lag=0ms control=0.070
+BRIDGE.WSA	fingerprint	GALUPRD2 @ 6240 ms vol=242 (LOLINTRO.TIM:chain0:instr276:op10)	corr=1.000 lag=0ms control=0.012
+BRIDGE.WSA	fingerprint	GALUPRD1 @ 6720 ms vol=255 (LOLINTRO.TIM:chain0:instr277:op10)	corr=1.000 lag=0ms control=-0.038
+BRIDGE.WSA	fingerprint	GALUPWD1 @ 7200 ms vol=204 (LOLINTRO.TIM:chain0:instr288:op10)	corr=1.000 lag=0ms control=0.087
+BRIDGE.WSA	fingerprint	GALUPWD2 @ 7680 ms vol=191 (LOLINTRO.TIM:chain0:instr299:op10)	corr=1.000 lag=0ms control=-0.018
+BRIDGE.WSA	fingerprint	GALUPRD1 @ 8160 ms vol=178 (LOLINTRO.TIM:chain0:instr310:op10)	corr=1.000 lag=0ms control=-0.035
+BRIDGE.WSA	fingerprint	GALUPRD2 @ 8640 ms vol=153 (LOLINTRO.TIM:chain0:instr318:op10)	corr=1.000 lag=0ms control=-0.038
+BRIDGE.WSA	fingerprint	GALUPRD1 @ 9120 ms vol=127 (LOLINTRO.TIM:chain0:instr319:op10)	corr=0.806 lag=0ms control=-0.002
+BRIDGE.WSA	fingerprint	PORTCUL @ 9248 ms vol=153 (LOLINTRO.TIM:chain0:instr321:op10)	corr=0.657 lag=0ms control=0.075
+BRIDGE.WSA	fingerprint	PORTCUL @ 9712 ms vol=153 (LOLINTRO.TIM:chain0:instr327:op10)	corr=0.821 lag=0ms control=0.010
+BRIDGE.WSA	fingerprint	PORTCUL @ 10112 ms vol=153 (LOLINTRO.TIM:chain0:instr333:op10)	corr=0.799 lag=0ms control=-0.000
+BRIDGE.WSA	fingerprint	PORTCUL @ 10512 ms vol=153 (LOLINTRO.TIM:chain0:instr339:op10)	corr=0.799 lag=0ms control=0.014
+BRIDGE.WSA	fingerprint	PORTCUL @ 10912 ms vol=153 (LOLINTRO.TIM:chain0:instr345:op10)	corr=0.223 lag=0ms control=-0.002
+BRIDGE.WSA	fingerprint	BIGSLAM @ 11152 ms vol=204 (LOLINTRO.TIM:chain0:instr349:op10)	corr=0.993 lag=0ms control=n/a
+BRIDGE.WSA	fingerprint	the distribution over 22 events	min=0.223 med=0.989 max=1.000 | control max=0.087
+BOAT.WSA	fingerprint	OCEAN2 @ 0 ms vol=255 (BOAT.TIM:chain0:instr3:op25:ext14)	corr=1.000 lag=-40ms control=0.013
+BOAT.WSA	fingerprint	the distribution over 1 events	min=1.000 med=1.000 max=1.000 | control max=0.013
+SUNRISE.WSA	fingerprint	LOGO2C @ 0 ms vol=216 (LOLINTRO.TIM:chain0:instr42:op10)	corr=0.999 lag=-40ms control=-0.002
+SUNRISE.WSA	fingerprint	GALUPRD1 @ 11920 ms vol=102 (LOLINTRO.TIM:chain0:instr49:op10)	corr=1.000 lag=0ms control=-0.112
+SUNRISE.WSA	fingerprint	GALUPRD2 @ 12304 ms vol=153 (LOLINTRO.TIM:chain0:instr50:op10)	corr=1.000 lag=0ms control=-0.113
+SUNRISE.WSA	fingerprint	GALUPRD1 @ 12688 ms vol=204 (LOLINTRO.TIM:chain0:instr51:op10)	corr=1.000 lag=0ms control=0.045
+SUNRISE.WSA	fingerprint	HORSEY @ 13072 ms vol=178 (LOLINTRO.TIM:chain0:instr52:op10)	corr=0.982 lag=0ms control=0.006
+SUNRISE.WSA	fingerprint	GALUPRD2 @ 14032 ms vol=255 (LOLINTRO.TIM:chain0:instr53:op10)	corr=1.000 lag=0ms control=0.139
+SUNRISE.WSA	fingerprint	GALUPRD1 @ 14416 ms vol=229 (LOLINTRO.TIM:chain0:instr62:op10)	corr=1.000 lag=0ms control=-0.049
+SUNRISE.WSA	fingerprint	GALUPRD2 @ 14800 ms vol=204 (LOLINTRO.TIM:chain0:instr71:op10)	corr=1.000 lag=0ms control=0.042
+SUNRISE.WSA	fingerprint	GALUPRD1 @ 15184 ms vol=191 (LOLINTRO.TIM:chain0:instr80:op10)	corr=1.000 lag=0ms control=0.031
+SUNRISE.WSA	fingerprint	GALUPRD1 @ 15568 ms vol=178 (LOLINTRO.TIM:chain0:instr89:op10)	corr=1.000 lag=0ms control=0.082
+SUNRISE.WSA	fingerprint	GALUPRD1 @ 15952 ms vol=165 (LOLINTRO.TIM:chain0:instr98:op10)	corr=1.000 lag=0ms control=0.049
+SUNRISE.WSA	fingerprint	GALUPRD2 @ 16336 ms vol=153 (LOLINTRO.TIM:chain0:instr107:op10)	corr=1.000 lag=0ms control=-0.070
+SUNRISE.WSA	fingerprint	GALUPRD2 @ 16720 ms vol=140 (LOLINTRO.TIM:chain0:instr116:op10)	corr=1.000 lag=0ms control=0.032
+SUNRISE.WSA	fingerprint	GALUPRD1 @ 17216 ms vol=127 (LOLINTRO.TIM:chain0:instr125:op10)	corr=1.000 lag=0ms control=0.038
+SUNRISE.WSA	fingerprint	GALUPRD1 @ 17696 ms vol=102 (LOLINTRO.TIM:chain0:instr127:op10)	corr=1.000 lag=0ms control=0.030
+SUNRISE.WSA	fingerprint	GALUPRD2 @ 18080 ms vol=102 (LOLINTRO.TIM:chain0:instr128:op10)	corr=1.000 lag=0ms control=0.049
+SUNRISE.WSA	fingerprint	GALUPRD1 @ 18464 ms vol=102 (LOLINTRO.TIM:chain0:instr129:op10)	corr=1.000 lag=0ms control=0.001
+SUNRISE.WSA	fingerprint	GALUPRD2 @ 18848 ms vol=89 (LOLINTRO.TIM:chain0:instr130:op10)	corr=1.000 lag=0ms control=0.047
+SUNRISE.WSA	fingerprint	GALUPRD2 @ 19232 ms vol=89 (LOLINTRO.TIM:chain0:instr131:op10)	corr=1.000 lag=0ms control=-0.013
+SUNRISE.WSA	fingerprint	GALUPRD1 @ 19616 ms vol=89 (LOLINTRO.TIM:chain0:instr132:op10)	corr=1.000 lag=0ms control=0.002
+SUNRISE.WSA	fingerprint	GALUPRD1 @ 20000 ms vol=89 (LOLINTRO.TIM:chain0:instr133:op10)	corr=1.000 lag=0ms control=-0.106
+SUNRISE.WSA	fingerprint	GALUPRD2 @ 20384 ms vol=89 (LOLINTRO.TIM:chain0:instr134:op10)	corr=1.000 lag=0ms control=0.046
+SUNRISE.WSA	fingerprint	GALUPRD1 @ 20768 ms vol=89 (LOLINTRO.TIM:chain0:instr135:op10)	corr=1.000 lag=0ms control=-0.023
+SUNRISE.WSA	fingerprint	GALUPRD2 @ 21248 ms vol=89 (LOLINTRO.TIM:chain0:instr142:op10)	corr=1.000 lag=0ms control=0.069
+SUNRISE.WSA	fingerprint	GALUPRD1 @ 21728 ms vol=89 (LOLINTRO.TIM:chain0:instr149:op10)	corr=1.000 lag=0ms control=-0.023
+SUNRISE.WSA	fingerprint	GALUPRD1 @ 22208 ms vol=89 (LOLINTRO.TIM:chain0:instr156:op10)	corr=1.000 lag=0ms control=-0.110
+SUNRISE.WSA	fingerprint	GALUPRD1 @ 22688 ms vol=89 (LOLINTRO.TIM:chain0:instr163:op10)	corr=1.000 lag=0ms control=-0.023
+SUNRISE.WSA	fingerprint	GALUPRD2 @ 23168 ms vol=89 (LOLINTRO.TIM:chain0:instr170:op10)	corr=1.000 lag=0ms control=0.002
+SUNRISE.WSA	fingerprint	GALUPRD1 @ 23648 ms vol=89 (LOLINTRO.TIM:chain0:instr177:op10)	corr=1.000 lag=0ms control=-0.110
+SUNRISE.WSA	fingerprint	GALUPRD2 @ 24128 ms vol=89 (LOLINTRO.TIM:chain0:instr184:op10)	corr=1.000 lag=0ms control=0.069
+SUNRISE.WSA	fingerprint	GALUPRD2 @ 24608 ms vol=89 (LOLINTRO.TIM:chain0:instr191:op10)	corr=1.000 lag=0ms control=0.069
+SUNRISE.WSA	fingerprint	GALUPRD1 @ 25088 ms vol=89 (LOLINTRO.TIM:chain0:instr198:op10)	corr=1.000 lag=0ms control=-0.023
+SUNRISE.WSA	fingerprint	GALUPRD1 @ 25568 ms vol=89 (LOLINTRO.TIM:chain0:instr206:op10)	corr=1.000 lag=0ms control=n/a
+SUNRISE.WSA	fingerprint	GALUPRD1 @ 26048 ms vol=89 (LOLINTRO.TIM:chain0:instr213:op10)	corr=1.000 lag=0ms control=n/a
+SUNRISE.WSA	fingerprint	the distribution over 34 events	min=0.982 med=1.000 max=1.000 | control max=0.139
+PIGGY.WSA	fingerprint	PICK1 @ 960 ms vol=127 (LOLINTRO.TIM:chain0:instr606:op10)	corr=1.000 lag=0ms control=n/a
+PIGGY.WSA	fingerprint	PICK1 @ 1536 ms vol=102 (LOLINTRO.TIM:chain0:instr609:op10)	corr=1.000 lag=0ms control=n/a
+PIGGY.WSA	fingerprint	PICK1 @ 2272 ms vol=127 (LOLINTRO.TIM:chain0:instr612:op10)	corr=0.993 lag=0ms control=0.128
+PIGGY.WSA	fingerprint	PICK1 @ 3328 ms vol=153 (LOLINTRO.TIM:chain0:instr617:op10)	corr=0.993 lag=0ms control=-0.000
+PIGGY.WSA	fingerprint	PICK1 @ 4224 ms vol=127 (LOLINTRO.TIM:chain0:instr620:op10)	corr=1.000 lag=0ms control=-0.000
+PIGGY.WSA	fingerprint	GREMLIN1 @ 4480 ms vol=127 (LOLINTRO.TIM:chain0:instr623:op10)	corr=1.000 lag=0ms control=n/a
+PIGGY.WSA	fingerprint	PICK1 @ 5120 ms vol=127 (LOLINTRO.TIM:chain0:instr624:op10)	corr=1.000 lag=0ms control=-0.000
+PIGGY.WSA	fingerprint	PICK1 @ 6016 ms vol=153 (LOLINTRO.TIM:chain0:instr627:op10)	corr=1.000 lag=0ms control=n/a
+PIGGY.WSA	fingerprint	PICK1 @ 6592 ms vol=153 (LOLINTRO.TIM:chain0:instr630:op10)	corr=0.993 lag=0ms control=-0.000
+PIGGY.WSA	fingerprint	PICK1 @ 7488 ms vol=127 (LOLINTRO.TIM:chain0:instr633:op10)	corr=0.993 lag=0ms control=n/a
+PIGGY.WSA	fingerprint	PICK1 @ 8224 ms vol=153 (LOLINTRO.TIM:chain0:instr636:op10)	corr=1.000 lag=0ms control=n/a
+PIGGY.WSA	fingerprint	PICK2 @ 8800 ms vol=178 (LOLINTRO.TIM:chain0:instr639:op10)	corr=1.000 lag=0ms control=n/a
+PIGGY.WSA	fingerprint	FRANK6 @ 12768 ms vol=127 (LOLINTRO.TIM:chain0:instr679:op10)	corr=0.963 lag=0ms control=0.004
+PIGGY.WSA	fingerprint	FRANK3 @ 13200 ms vol=127 (LOLINTRO.TIM:chain0:instr689:op10)	corr=0.957 lag=0ms control=0.001
+PIGGY.WSA	fingerprint	BRIDGE3 @ 13680 ms vol=255 (LOLINTRO.TIM:chain0:instr700:op10)	corr=0.978 lag=0ms control=n/a
+PIGGY.WSA	fingerprint	FRANK11 @ 15840 ms vol=127 (LOLINTRO.TIM:chain0:instr746:op10)	corr=1.000 lag=0ms control=0.001
+PIGGY.WSA	fingerprint	FRANK8 @ 17664 ms vol=127 (LOLINTRO.TIM:chain0:instr765:op10)	corr=1.000 lag=0ms control=0.001
+PIGGY.WSA	fingerprint	BRIDGE5 @ 21280 ms vol=255 (LOLINTRO.TIM:chain0:instr809:op10)	corr=0.999 lag=0ms control=-0.004
+PIGGY.WSA	fingerprint	FRANK3 @ 22192 ms vol=102 (LOLINTRO.TIM:chain0:instr829:op10)	corr=0.989 lag=0ms control=-0.001
+PIGGY.WSA	fingerprint	FRANK6 @ 22768 ms vol=102 (LOLINTRO.TIM:chain0:instr842:op10)	corr=0.985 lag=0ms control=n/a
+PIGGY.WSA	fingerprint	the distribution over 20 events	min=0.957 med=1.000 max=1.000 | control max=0.128
+DEATH.WSA	fingerprint	SCOMIX2 @ 960 ms vol=255 (LOLFINAL.TIM:chain0:instr17:op10)	corr=1.000 lag=0ms control=0.009
+DEATH.WSA	fingerprint	the distribution over 1 events	min=1.000 med=1.000 max=1.000 | control max=0.009
+RETURN1.WSA	fingerprint	TROT1 @ 0 ms vol=102 (LOLFINAL.TIM:chain0:instr83:op10)	corr=0.999 lag=-24ms control=0.019
+RETURN1.WSA	fingerprint	TROT3 @ 64 ms vol=102 (LOLFINAL.TIM:chain0:instr84:op10)	corr=0.996 lag=0ms control=-0.227
+RETURN1.WSA	fingerprint	TROT1 @ 768 ms vol=204 (LOLFINAL.TIM:chain0:instr91:op10)	corr=0.996 lag=0ms control=0.016
+RETURN1.WSA	fingerprint	TROT3 @ 1024 ms vol=204 (LOLFINAL.TIM:chain0:instr94:op10)	corr=1.000 lag=0ms control=n/a
+RETURN1.WSA	fingerprint	TROT1 @ 1536 ms vol=255 (LOLFINAL.TIM:chain0:instr99:op10)	corr=1.000 lag=0ms control=0.018
+RETURN1.WSA	fingerprint	TROT3 @ 1792 ms vol=255 (LOLFINAL.TIM:chain0:instr102:op10)	corr=0.992 lag=0ms control=n/a
+RETURN1.WSA	fingerprint	TROT1 @ 2304 ms vol=255 (LOLFINAL.TIM:chain0:instr107:op10)	corr=1.000 lag=0ms control=0.016
+RETURN1.WSA	fingerprint	TROT3 @ 2560 ms vol=255 (LOLFINAL.TIM:chain0:instr110:op10)	corr=1.000 lag=0ms control=n/a
+RETURN1.WSA	fingerprint	TROT1 @ 3072 ms vol=255 (LOLFINAL.TIM:chain0:instr115:op10)	corr=0.996 lag=0ms control=0.020
+RETURN1.WSA	fingerprint	TROT3 @ 3328 ms vol=255 (LOLFINAL.TIM:chain0:instr118:op10)	corr=0.992 lag=0ms control=n/a
+RETURN1.WSA	fingerprint	TROT1 @ 3840 ms vol=255 (LOLFINAL.TIM:chain0:instr123:op10)	corr=1.000 lag=0ms control=0.019
+RETURN1.WSA	fingerprint	TROT3 @ 4096 ms vol=255 (LOLFINAL.TIM:chain0:instr126:op10)	corr=1.000 lag=0ms control=n/a
+RETURN1.WSA	fingerprint	TROT1 @ 4608 ms vol=255 (LOLFINAL.TIM:chain0:instr131:op10)	corr=0.996 lag=0ms control=0.017
+RETURN1.WSA	fingerprint	TROT3 @ 4864 ms vol=255 (LOLFINAL.TIM:chain0:instr134:op10)	corr=1.000 lag=0ms control=n/a
+RETURN1.WSA	fingerprint	TROT1 @ 5376 ms vol=255 (LOLFINAL.TIM:chain0:instr139:op10)	corr=1.000 lag=0ms control=0.019
+RETURN1.WSA	fingerprint	TROT3 @ 5632 ms vol=255 (LOLFINAL.TIM:chain0:instr142:op10)	corr=0.992 lag=0ms control=n/a
+RETURN1.WSA	fingerprint	TROT1 @ 6144 ms vol=255 (LOLFINAL.TIM:chain0:instr147:op10)	corr=1.000 lag=0ms control=0.016
+RETURN1.WSA	fingerprint	TROT3 @ 6400 ms vol=255 (LOLFINAL.TIM:chain0:instr150:op10)	corr=1.000 lag=0ms control=-0.001
+RETURN1.WSA	fingerprint	TROT1 @ 6912 ms vol=204 (LOLFINAL.TIM:chain0:instr155:op10)	corr=0.996 lag=0ms control=-0.023
+RETURN1.WSA	fingerprint	TROT3 @ 7168 ms vol=204 (LOLFINAL.TIM:chain0:instr158:op10)	corr=0.992 lag=0ms control=n/a
+RETURN1.WSA	fingerprint	TROT1 @ 7552 ms vol=102 (LOLFINAL.TIM:chain0:instr162:op10)	corr=0.996 lag=0ms control=n/a
+RETURN1.WSA	fingerprint	TROT3 @ 7808 ms vol=102 (LOLFINAL.TIM:chain0:instr165:op10)	corr=0.992 lag=0ms control=n/a
+RETURN1.WSA	fingerprint	the distribution over 22 events	min=0.992 med=0.997 max=1.000 | control max=0.020
+RETURN2.WSA	fingerprint	TROT3 @ 64 ms vol=102 (LOLFINAL.TIM:chain0:instr84:op10)	corr=1.000 lag=0ms control=-0.227
+RETURN2.WSA	fingerprint	TROT1 @ 768 ms vol=204 (LOLFINAL.TIM:chain0:instr91:op10)	corr=0.996 lag=0ms control=0.016
+RETURN2.WSA	fingerprint	TROT3 @ 1024 ms vol=204 (LOLFINAL.TIM:chain0:instr94:op10)	corr=1.000 lag=0ms control=n/a
+RETURN2.WSA	fingerprint	TROT1 @ 1536 ms vol=255 (LOLFINAL.TIM:chain0:instr99:op10)	corr=1.000 lag=0ms control=0.019
+RETURN2.WSA	fingerprint	TROT3 @ 1792 ms vol=255 (LOLFINAL.TIM:chain0:instr102:op10)	corr=0.992 lag=0ms control=n/a
+RETURN2.WSA	fingerprint	TROT1 @ 2304 ms vol=255 (LOLFINAL.TIM:chain0:instr107:op10)	corr=1.000 lag=0ms control=0.016
+RETURN2.WSA	fingerprint	TROT3 @ 2560 ms vol=255 (LOLFINAL.TIM:chain0:instr110:op10)	corr=1.000 lag=0ms control=n/a
+RETURN2.WSA	fingerprint	TROT1 @ 3072 ms vol=255 (LOLFINAL.TIM:chain0:instr115:op10)	corr=0.996 lag=0ms control=0.019
+RETURN2.WSA	fingerprint	TROT3 @ 3328 ms vol=255 (LOLFINAL.TIM:chain0:instr118:op10)	corr=0.992 lag=0ms control=n/a
+RETURN2.WSA	fingerprint	TROT1 @ 3840 ms vol=255 (LOLFINAL.TIM:chain0:instr123:op10)	corr=1.000 lag=0ms control=0.019
+RETURN2.WSA	fingerprint	TROT3 @ 4096 ms vol=255 (LOLFINAL.TIM:chain0:instr126:op10)	corr=1.000 lag=0ms control=n/a
+RETURN2.WSA	fingerprint	TROT1 @ 4608 ms vol=255 (LOLFINAL.TIM:chain0:instr131:op10)	corr=0.996 lag=0ms control=0.017
+RETURN2.WSA	fingerprint	TROT3 @ 4864 ms vol=255 (LOLFINAL.TIM:chain0:instr134:op10)	corr=1.000 lag=0ms control=n/a
+RETURN2.WSA	fingerprint	TROT1 @ 5376 ms vol=255 (LOLFINAL.TIM:chain0:instr139:op10)	corr=1.000 lag=0ms control=0.019
+RETURN2.WSA	fingerprint	TROT3 @ 5632 ms vol=255 (LOLFINAL.TIM:chain0:instr142:op10)	corr=0.992 lag=0ms control=n/a
+RETURN2.WSA	fingerprint	TROT1 @ 6144 ms vol=255 (LOLFINAL.TIM:chain0:instr147:op10)	corr=1.000 lag=0ms control=0.016
+RETURN2.WSA	fingerprint	TROT3 @ 6400 ms vol=255 (LOLFINAL.TIM:chain0:instr150:op10)	corr=1.000 lag=0ms control=-0.001
+RETURN2.WSA	fingerprint	TROT1 @ 6912 ms vol=204 (LOLFINAL.TIM:chain0:instr155:op10)	corr=0.996 lag=0ms control=-0.023
+RETURN2.WSA	fingerprint	TROT3 @ 7168 ms vol=204 (LOLFINAL.TIM:chain0:instr158:op10)	corr=0.992 lag=0ms control=n/a
+RETURN2.WSA	fingerprint	TROT1 @ 7552 ms vol=102 (LOLFINAL.TIM:chain0:instr162:op10)	corr=0.996 lag=0ms control=n/a
+RETURN2.WSA	fingerprint	TROT3 @ 7808 ms vol=102 (LOLFINAL.TIM:chain0:instr165:op10)	corr=0.992 lag=0ms control=n/a
+RETURN2.WSA	fingerprint	the distribution over 21 events	min=0.992 med=1.000 max=1.000 | control max=0.019
+TOADY.WSA	fingerprint	INVISO @ 112 ms vol=255 (TIM:DRARCLE1.TIM:chain0:instr7:op25:ext14:sfx116->INVISO)	corr=0.420 lag=0ms control=n/a
+TOADY.WSA	fingerprint	INVISO @ 48 ms vol=255 (TIM:DRARCLE3.TIM:chain0:instr3:op25:ext14:sfx116->INVISO)	corr=0.420 lag=0ms control=n/a
+TOADY.WSA	fingerprint	the distribution over 2 events	min=0.420 med=0.420 max=0.420 | control max=-1.000
+CHIEF2.WSA	fingerprint	FOUNDRY2 @ 96 ms vol=255 (asm:LEVEL11.INF.asm:5766)	corr=1.000 lag=0ms control=n/a
+CHIEF2.WSA	fingerprint	FOUNDRY2 @ 0 ms vol=255 (asm:LEVEL11.INF.asm:5778)	corr=0.998 lag=0ms control=n/a
+CHIEF2.WSA	fingerprint	FOUNDRY2 @ 192 ms vol=255 (asm:LEVEL11.INF.asm:5790)	corr=0.993 lag=0ms control=n/a
+CHIEF2.WSA	fingerprint	the distribution over 3 events	min=0.993 med=0.998 max=1.000 | control max=-1.000
+DROEK1C.WSA	fingerprint	SNORT @ 32 ms vol=255 (asm:LEVEL10.INF.asm:2815)	corr=0.997 lag=0ms control=n/a
+DROEK1C.WSA	fingerprint	the distribution over 1 events	min=0.997 med=0.997 max=0.997 | control max=-1.000
+DRA_FACE.WSA	fingerprint	OPENBOX2 @ 160 ms vol=255 (asm:LEVEL8.INF.asm:887)	corr=1.000 lag=0ms control=n/a
+DRA_FACE.WSA	fingerprint	the distribution over 1 events	min=1.000 med=1.000 max=1.000 | control max=-1.000
+DAWNFIN.WSA	fingerprint	FDAWN1 @ 0 ms vol=255 (LOLFINAL.TIM:chain0:instr297:op10)	corr=1.000 lag=-24ms control=0.098
+DAWNFIN.WSA	fingerprint	the distribution over 1 events	min=1.000 med=1.000 max=1.000 | control max=0.098
+GERON.WSA	fingerprint	FGERON1 @ 288 ms vol=255 (LOLFINAL.TIM:chain0:instr268:op10)	corr=0.952 lag=0ms control=-0.015
+GERON.WSA	fingerprint	the distribution over 1 events	min=0.952 med=0.952 max=0.952 | control max=-0.015
+RICHARDF.WSA	fingerprint	CONGRAT @ 0 ms vol=255 (LOLFINAL.TIM:chain0:instr198:op10)	corr=1.000 lag=-40ms control=-0.000
+RICHARDF.WSA	fingerprint	KINGR7A @ 2496 ms vol=255 (LOLFINAL.TIM:chain0:instr216:op10)	corr=1.000 lag=0ms control=-0.012
+RICHARDF.WSA	fingerprint	the distribution over 2 events	min=1.000 med=1.000 max=1.000 | control max=-0.000
+SPARKLE.WSA	fingerprint	KINGMEDL @ 0 ms vol=127 (LOLFINAL.TIM:chain0:instr317:op10)	corr=1.000 lag=-40ms control=0.036
+SPARKLE.WSA	fingerprint	the distribution over 1 events	min=1.000 med=1.000 max=1.000 | control max=0.036
+TAUNT.WSA	fingerprint	silent member (v2 passthrough): the RMS	rms=0.000000 (-999.0 dB)
+DAWN.WSA	fingerprint	silent member (v2 passthrough): the RMS	rms=0.000000 (-999.0 dB)
+BIGVIC.WSA	fingerprint	silent member (v2 passthrough): the RMS	rms=0.000000 (-999.0 dB)
+PUMP4.WSA	fingerprint	PUMPSM3 @ 160 ms vol=255 (asm:LEVEL12.INF.asm:1623)	corr=1.000 lag=0ms control=n/a
+PUMP4.WSA	fingerprint	the distribution over 1 events	min=1.000 med=1.000 max=1.000 | control max=-1.000
+-	v1v2-untouched	newest mtime under the v1/v2 paths: Fri Dec 18 14:03:50 2026 (/home/vaskes/loltest/LOL.new/run/AUDIT-V2.tsv); oldest v3 write: Fri Dec 18 14:39:10 2026	PASS
+-	git	last commit: ce93906 Tue Dec 15 13:00:04 2026 +0000 (predates the session); tracked files modified: 1 — pre-existing (mtime < oldest v3 write): tools/graphics/wsa_metadata.py; by this work: none; untracked paths (v3 artifacts + tools, not committed): 13	PASS

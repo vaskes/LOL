@@ -1,0 +1,16 @@
+member	v2_category	v3_class	path	duration_ms	n_sounds	listen_for
+BRIDGE.WSA	tim	cinematic	run/movies-v3/BRIDGE.WSA.mp4	13232	22	22 sounds spread over the 13.2 s window (portcullis + gallops + BIGSLAM); the v2 defect was sounds bunched in the first seconds + 9.4 s of silence
+BOAT.WSA	tim	cinematic	run/movies-v3/BOAT.WSA.mp4	9296	1	OCEAN2 across the whole 9.3 s clip (-13..-30 dB per 1 s bin); video 65 displays on the 128 ms grid
+SUNRISE.WSA	tim	cinematic	run/movies-v3/SUNRISE.WSA.mp4	27088	34	34 events (LOGO2C @0 + 33 gallop/pick) over 27.1 s; the 8.4 s internal silence is a chain-truth scene pause
+PIGGY.WSA	tim	cinematic	run/movies-v3/PIGGY.WSA.mp4	24640	20	20 events spread over 24.6 s (PICK1 family); v2 clip was 36.5 s
+DEATH.WSA	tim	cinematic	run/movies-v3/DEATH.WSA.mp4	13072	1	SCOMIX2 voice @960 ms + the 12 s scene tail = the chain window (documented, not a defect)
+TOADY.WSA	tim	ambient	run/movies-v3/TOADY.WSA.mp4	1349	2	ambient passthrough: v2 audio byte-identical (2 INVISO @48/112 ms, corr 0.42 — overlapping passthrough)
+CHIEF2.WSA	script-parts	none	run/movies-v3/CHIEF2.WSA.mp4	288	3	script-parts passthrough: 3 FOUNDRY2 @0/96/192 ms (asm trigger sites LEVEL11.INF.asm)
+DROEK1C.WSA	script-parts	none	run/movies-v3/DROEK1C.WSA.mp4	401	1	script-parts passthrough: 1 sound @0/... (v2 placement kept byte-identical)
+DRA_FACE.WSA	script-parts	none	run/movies-v3/DRA_FACE.WSA.mp4	1373	1	script-parts passthrough: 1 sound (v2 placement kept byte-identical)
+PUMP4.WSA	script-parts	none	run/movies-v3/PUMP4.WSA.mp4	640	1	script-parts passthrough: 1 sound; tpad tail documented (640 vs 575 ms, v2 behaviour)
+TAUNT.WSA	E2-candidates	none	run/movies-v3/TAUNT.WSA.mp4	192	0	silent member (E2-candidates passthrough): the clip RMS is the check
+DAWN.WSA	E1-silent	none	run/movies-v3/DAWN.WSA.mp4	176	0	silent member (E1-silent passthrough): the clip RMS is the check
+RETURN1.WSA	tim	cinematic	run/movies-v3/RETURN1.WSA.mp4	7958	22	v3 discovery: 22 TROT1/TROT3 hoofbeats over the 7.9 s window (v2 had 1 sound); corr med 0.997
+CLOSEUP.WSA	E1-silent	cinematic	run/movies-v3/CLOSEUP.WSA.mp4	19904	0	v3 discovery: the 19.9 s LOLINTRO window (64 displays, 0 sounds — chain truth); v2 had a 3 s silent clip
+SPARKLE.WSA	E1-silent	cinematic	run/movies-v3/SPARKLE.WSA.mp4	2224	1	E1-silent -> cinematic: the 1.2 s window + 1 sound (v2: 1.1 s silent)
