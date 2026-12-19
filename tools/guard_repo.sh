@@ -107,6 +107,24 @@ if [ "$MODE" = rev ]; then
   fi
 fi
 
+# The identity fence: never author or co-author a commit with a shared or
+# stranger's email. hermes@nousresearch.com is linked by GitHub to a stranger
+# account (Rafa-Ross) and pulls it into the contributors list (W42.95).
+if [ "$MODE" = staged ]; then
+  for e in "${GIT_AUTHOR_EMAIL:-}" "${GIT_COMMITTER_EMAIL:-}"; do
+    case "$e" in
+      *nousresearch.com*) msg "FORBIDDEN IDENTITY: $e (the contributors fence, W42.95)"; bad=1 ;;
+    esac
+  done
+else
+  bad_id=$(git log --format='%an%n%ae%n%cn%n%ce%n%B' "$REV" 2>/dev/null | grep -i 'nousresearch' | head -5 || true)
+  if [ -n "$bad_id" ]; then
+    msg "FORBIDDEN IDENTITY IN THE HISTORY OF $REV (a shared Hermes email of a stranger account):"
+    echo "$bad_id" | sed 's/^/guard:   /'
+    bad=1
+  fi
+fi
+
 if [ "$bad" -ne 0 ]; then
   msg "REFUSED: the tree of $label violates the repository fence (W42.95)."
   msg "Do NOT push, do NOT filter, do NOT clean by yourself: stop and report to the operator."

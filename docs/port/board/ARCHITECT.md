@@ -37,6 +37,13 @@ LFS / git rm --cached. Разбор и цифры — `docs/port/notes/W42.95-TH
    репо только `tools/` и `docs/` (текст и цифры).
 7. Увидел мусор/незнакомые файлы в дереве или истории — стоп, факты оператору, ждать
    решения; не «чистить» и не «синкать».
+8. Защита main на GitHub (с 19.12): контрибуторы без прав админа меняют main ТОЛЬКО
+   через PR — 1 одобряющее ревью, обязательный чек CI «The repository fence (no game
+   data, no assets, no big files)», force-push и удаление main запрещены. Владелец
+   (пайплайн, vaskes) пушит напрямую — admin bypass включён. Email автора/co-author:
+   только mavis-agent@llmhost2.local (или vaskes@mail.ru); чужие и общие адреса
+   (hermes@nousresearch.com привязан к чужому GitHub-аккаунту Rafa-Ross и тащит его
+   в Contributors) запрещены; guard и .githooks/commit-msg отбивают nousresearch.com.
 
 ## 0. Границы роли
 
