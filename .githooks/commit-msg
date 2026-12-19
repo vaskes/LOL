@@ -1,0 +1,11 @@
+#!/bin/sh
+# The identity fence (W42.95): refuse a commit message that names a shared or
+# stranger's email (hermes@nousresearch.com belongs to a stranger GitHub account
+# and pulls it into the contributors list of the repository).
+f="$1"
+[ -f "$f" ] || exit 0
+if grep -qi 'nousresearch\.com' "$f"; then
+  echo "commit-msg: REFUSED: the message names nousresearch.com (the contributors fence, W42.95)" >&2
+  exit 1
+fi
+exit 0
