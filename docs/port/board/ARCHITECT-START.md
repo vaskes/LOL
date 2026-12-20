@@ -12,7 +12,7 @@ DeepSeek. Полная инструкция — `docs/port/board/ARCHITECT.md`.
 
 Сейчас, до любого другого действия:
 1. Прочитай `docs/port/board/ARCHITECT.md` (твоя инструкция: границы git, модели и субагент, процесс, приёмка, ревью, интеграция, накат, грабли), `docs/port/board/README.md` (устройство доски) и `docs/port/notes/W42.95-THE-RULES-OF-THE-REPO.md` (правила репо после инцидента 18.12).
-2. Сними состояние: `cd /workspace/lol && git fetch gitea && git log --oneline -2 gitea/main && sh tools/guard_repo.sh HEAD && git ls-tree -r --name-only HEAD | wc -l` (ожидание: main `9391793`, `guard: OK`, 2372 файла); посмотри `docs/port/board/BOARD.md` (что в работе/backlog; на 20.12: M004/M005 — медиа, воркеры мертвы, watchdog удалён; C028/C003/C004 — backlog).
+2. Сними состояние: `cd /workspace/lol && git fetch gitea && git log --oneline -2 gitea/main && sh tools/guard_repo.sh HEAD && git ls-tree -r --name-only HEAD | wc -l` (ожидание: `guard: OK`, 2372 файла; в логе — merge `9391793` (M005) и сверху docs-коммит этих инструкций); посмотри `docs/port/board/BOARD.md` (что в работе/backlog; на 20.12: M004/M005 — медиа, воркеры мертвы, watchdog удалён; C028/C003/C004 — backlog).
 3. Проверь кит: `ssh llmhost1 'sha256sum /home/vaskes/loltest/LOL/build-x4/bin/lolcore'` (ожидание `34953bb1a604fbf98c32c5e6d0da794310509d19f59829f67a36916a882bd119`).
 4. Напиши оператору коротко (по-русски, цифрами): принял роль; main sha + файлов; что в работе/backlog; что делаешь следующим.
 

@@ -137,8 +137,8 @@ lore/ 2 172, decomp/ 2 477, port/build 134.7 MB). Потом он вырезал
 | Контекст | `docs/port/context/{00-PORT-MAP,10-KIT-RECIPES,20-PITFALLS,30-STATE-*.md}` |
 | Заметки волн | `docs/port/notes/W42.XX-*.md`; последняя — `W42.95`, следующая — `W42.96` |
 
-Состояние на 20.12 15:30 MSK: Gitea main = GitHub main =
-`93917930491fff13ec4eb3fb17c7428b47affd1e`, 2 372 файла, `guard: OK`. Гейты 3000
+Состояние на 20.12 15:45 MSK: оба main синхронизированы (docs-коммит этих инструкций
+поверх merge `9391793` — M005 и identity fence), 2 372 файла, `guard: OK`. Гейты 3000
 кадров headless — это **md5** BMP-скриншота: ×1 `ffc1cfd8c20c5fec824c791052b10793`,
 ×4 `ca121fb679e3561ef9bf63b4d76b1b53`. Зеркало `/tmp/pl/*.git` после ребута может
 отсутствовать (`/tmp` — tmpfs, 19.12 так и было) — пересоздавай (см. §7), на старые
