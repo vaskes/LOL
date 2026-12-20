@@ -110,13 +110,10 @@ step "2. the tree of the source"
 python3 tools/make_source_tree.py --iso-dir game/_iso/DATA --out source/data || fail "the tree of the source failed"
 
 step "3. the manifest of the members and the extraction"
-# The tables of the decoder of the text of the game are read out of the
-# source of the engine of ScummVM (tools/decode_text.py): the source is not
-# a part of the kit, and the player gives it (SCUMMVM_SRC).
-if [ -n "${SCUMMVM_SRC:-}" ] && [ ! -e scummvm-2026.4.0 ]; then
-    ln -s "$SCUMMVM_SRC" scummvm-2026.4.0
-fi
-[ -f scummvm-2026.4.0/engines/kyra/engine/util.cpp ] || fail "the source of ScummVM 2026.4.0 is not in the tree: the tables of the decoder of the text are read out of it (put the source in the tree or give SCUMMVM_SRC)"
+# The tables of the decoder of the text of the game are in the repository
+# (tools/decode_tables.py, read by tools/decode_text.py); no reference tree
+# of ScummVM is needed for the build: the tables are checked against it only
+# when the reference file is at hand (python3 tools/decode_text.py --check-tables).
 if [ ! -f extracted/manifest.json ]; then
     python3 tools/build_manifest.py || fail "the build of the manifest failed"
 fi
