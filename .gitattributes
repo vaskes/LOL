@@ -1,0 +1,7 @@
+# The original binaries under artifact/ are stored in Gitea LFS.
+# Git holds only the pointer files; the payload lives in Gitea's LFS store.
+artifact/** filter=lfs diff=lfs merge=lfs -text
+
+# The improved assets of the factor 4 (AssetsImproved/) are stored in Gitea LFS.
+# Git holds only the pointer files; the payload lives in Gitea's LFS store.
+AssetsImproved/** filter=lfs diff=lfs merge=lfs -text

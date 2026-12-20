@@ -6,23 +6,42 @@ adds three columns to it:
 
     png_x4      the path of the picture of the factor 4, relative to the
                 directory of the manifest (the pictures of the factor 4 are
-                in the tree of the factor 4, beside the tree of the pack)
+                in the repository directory AssetsImproved at the root of the
+                port, the Gitea directory of the improved pack)
     width_x4    the width of the picture of the factor 4
     height_x4   the height of the picture of the factor 4
 
 The member that has no picture of the factor 4 yet (the run of the upscale
 is not over) gets empty columns: the runtime draws it out of the picture of
 the factor 1.
+
+    python3 tools/make_x4_manifest.py /home/vaskes/loltest/LOL
+    python3 tools/make_x4_manifest.py /home/vaskes/loltest/LOL \
+        --assets /home/vaskes/loltest/LOL/AssetsImproved
 """
+import argparse
 import os
 import struct
 import sys
 
-ROOT = sys.argv[1] if len(sys.argv) > 1 else "/home/vaskes/loltest/LOL"
+
+def parse_args():
+    parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    parser.add_argument("root", nargs="?", default="/home/vaskes/loltest/LOL",
+                        help="the root of the port (the folder of the tree game/)")
+    parser.add_argument("--assets", default=None,
+                        help="the folder of the improved pack of the factor 4 "
+                             "(the default: <root>/AssetsImproved)")
+    return parser.parse_args()
+
+
+ARGS = parse_args()
+ROOT = os.path.abspath(ARGS.root)
+ASSETS = (os.path.abspath(ARGS.assets) if ARGS.assets
+          else os.path.join(ROOT, "AssetsImproved"))
 PACK = os.path.join(ROOT, "game/graphics/png")
-X4 = os.path.join(ROOT, "game/graphics/png_x4")
 MANIFEST = os.path.join(PACK, "manifest.tsv")
-OUT = os.path.join(ROOT, "game/graphics/png/manifest_x4.tsv")
+OUT = os.path.join(PACK, "manifest_x4.tsv")
 
 
 def png_size(path):
@@ -58,13 +77,14 @@ def main():
         while len(columns) < len(header):
             columns.append("")
         png = columns[header.index("png")]
-        x4 = os.path.join(X4, png)
+        x4 = os.path.join(ASSETS, png)
         size = png_size(x4)
         if size is None:
             columns += ["", "", ""]
             missing += 1
         else:
-            columns += ["../png_x4/" + png, str(size[0]), str(size[1])]
+            relative = os.path.relpath(x4, PACK).replace(os.sep, "/")
+            columns += [relative, str(size[0]), str(size[1])]
             done += 1
         out.append("\t".join(columns))
 

@@ -242,7 +242,7 @@ pick() {
 
 # The search of the machine: the roots are the folders where the tools of a
 # person are, the depth is bounded and the time of the search is bounded too.
-SCAN_ROOTS="/opt /usr/local /srv /mnt /media /home /root"
+SCAN_ROOTS="/opt/lol /usr/local /srv /mnt /media /home /root"
 
 scan() {
     local depth="$1"; shift
@@ -354,9 +354,10 @@ fi
 # the tools of libADLMIDI: the folder of them is one folder, because the two
 # programs are used from it
 if resolve "${AUDIO_TOOLS:-}" "${FILE_AUDIO_TOOLS:-}" has_audio_tools \
+        "$TREE/artifact/audio-tools" \
         "$HOME/lol-tools" "$HOME/loltest/lol-tools" \
         "$HOME/libADLMIDI/build" "$HOME/adlmidi/build" \
-        "/opt/refs/adlmidi-tools" "/opt/lol-tools" "/opt/adlmidi-tools" \
+        "/opt/lol-tools" "/opt/adlmidi-tools" \
         "/usr/local/libadlmidi" "/usr/local/adlmidi"; then
     AUDIO="$RESOLVED"
     AUDIO_STATE="$STATE"
@@ -396,7 +397,7 @@ fi
 
 # the ROM images of the MT-32
 if resolve "${MT32_ROMS:-}" "${FILE_MT32_ROMS:-}" has_roms \
-        "/opt/refs/mt32-roms/versioned" "/opt/refs/mt32-roms" \
+        "$TREE/artifact/mt32-roms/versioned" "$TREE/artifact/mt32-roms" \
         "/usr/share/mt32-roms" "/usr/local/share/mt32-roms" \
         "$HOME/mt32-roms" "$HOME/.mt32-roms" "$HOME/loltest/mt32-roms"; then
     ROMS="$RESOLVED"
@@ -410,7 +411,7 @@ fi
 
 # the renderer of the MT-32 (MUNT)
 if resolve "${MT32_TOOL:-}" "${FILE_MT32_TOOL:-}" is_exec \
-        "/opt/refs/mt32-tools/mt32emu-smf2wav" \
+        "$TREE/artifact/audio-tools/mt32emu-smf2wav" \
         "/opt/munt/build/mt32emu_smf2wav/mt32emu-smf2wav" \
         "/usr/local/bin/mt32emu-smf2wav" "/usr/bin/mt32emu-smf2wav"; then
     MTOOL="$RESOLVED"

@@ -38,15 +38,18 @@ No AUTOBUT.SHP frame is baked in PLAYFLD.CPS; no GAMESHP.SHP frame is baked
 in PARCH.CPS.
 
 The source of the sprites is the factor 1 (game/graphics/png/SHP); the target
-is the factor 4 tree only (game/graphics/png_x4/CPS).  The write is atomic
-(the temporary file in the folder of the target and the rename), the run is
-idempotent (a picture whose controls already hold the edit is not written
-again: the second run leaves the files byte-identical), and the hook of the
-driver (AssetsImprovementPipelines/SeedVR2/x4_pipeline.py, after the CPS
-block) calls edit_all() so a re-bake of the two CPS by the model cannot undo
-the edit.
+is the factor 4 tree only (AssetsImproved/CPS at the root of the port, the
+Gitea directory of the improved pack).  The write is atomic (the temporary
+file in the folder of the target and the rename), the run is idempotent (a
+picture whose controls already hold the edit is not written again: the second
+run leaves the files byte-identical), and the hook of the driver
+(AssetsImprovementPipelines/SeedVR2/x4_pipeline.py, after the CPS block)
+calls edit_all() so a re-bake of the two CPS by the model cannot undo the
+edit.
 
     python3 tools/graphics/edit_ui_cps.py --root /home/vaskes/loltest/LOL
+    python3 tools/graphics/edit_ui_cps.py --root /home/vaskes/loltest/LOL \
+        --assets /home/vaskes/loltest/LOL/AssetsImproved
 """
 import argparse
 import hashlib
@@ -127,15 +130,17 @@ def overlay_present(picture, patch, box):
     return True
 
 
-def edit_all(root, log=print):
+def edit_all(root, log=print, assets_root=None):
     """The edit of the two CPS of the factor 4; returns 0 when the 10 rects
     of the buttons and the 2 overlays of the map page are exact after the
     call."""
+    if assets_root is None:
+        assets_root = os.path.join(root, "AssetsImproved")
     exact_rects = 0
     exact_overlays = 0
     total_pixels = 0
     for member in MEMBERS:
-        target = os.path.join(root, "game/graphics/png_x4/CPS", member,
+        target = os.path.join(assets_root, "CPS", member,
                               "frame_000.png")
         if not os.path.isfile(target):
             log("  the picture of the factor 4 is not there: %s" % target)
@@ -263,8 +268,14 @@ def main():
     parser.add_argument("--root", default="/home/vaskes/loltest/LOL",
                         help="the root of the port (the folder of the tree "
                              "game/)")
+    parser.add_argument("--assets", default=None,
+                        help="the folder of the improved pack (the default: "
+                             "the root of the port + AssetsImproved)")
     args = parser.parse_args()
-    return edit_all(os.path.abspath(args.root))
+    root = os.path.abspath(args.root)
+    assets_root = (os.path.abspath(args.assets) if args.assets
+                   else os.path.join(root, "AssetsImproved"))
+    return edit_all(root, assets_root=assets_root)
 
 
 if __name__ == "__main__":

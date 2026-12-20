@@ -336,7 +336,7 @@ def add_panel_pictures(out, root, lines):
             sha = hashlib.sha256(data).hexdigest()
 
             rel4 = "%s/frame_%03d_x4.png" % (member, frame)
-            src4 = os.path.join(root, "game/graphics/png_x4/SHP", rel)
+            src4 = os.path.join(root, "AssetsImproved/SHP", rel)
             size4 = None
             if os.path.exists(src4):
                 size4 = png_size(src4)
@@ -375,7 +375,7 @@ def main():
     args = parser.parse_args()
 
     x1 = args.playfld_x1 or os.path.join(args.root, "game/graphics/png/CPS/PLAYFLD.CPS/frame_000.png")
-    x4 = args.playfld_x4 or os.path.join(args.root, "game/graphics/png_x4/CPS/PLAYFLD.CPS/frame_000.png")
+    x4 = args.playfld_x4 or os.path.join(args.root, "AssetsImproved/CPS/PLAYFLD.CPS/frame_000.png")
     out = args.out or os.path.join(args.root, "game/graphics/wide")
     strip_path = args.strip or os.path.join(out, "minimap.png")
     for path in (x1, x4):

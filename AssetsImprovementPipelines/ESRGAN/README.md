@@ -106,21 +106,21 @@ HuggingFace is the same (the sha256 of it is the one of the OpenModelDB:
         --path=game/graphics/png/CPS \
         --model=4x-PixelPerfectV4.pth \
         --workflow=AssetsImprovementPipelines/ESRGAN/esrgan_pp4.json \
-        --output=game/graphics/png_x4/CPS \
+        --output=AssetsImproved/CPS \
         --server=http://127.0.0.1:8188 --skip_existing
 
     python3 -u AssetsImprovementPipelines/ESRGAN/upscale_gfx.py \
         --path=game/graphics/png/WSA \
         --model=4x-PixelPerfectV4.pth \
         --workflow=AssetsImprovementPipelines/ESRGAN/esrgan_pp4.json \
-        --output=game/graphics/png_x4/WSA \
+        --output=AssetsImproved/WSA \
         --server=http://127.0.0.1:8188 --skip_existing
 
     python3 -u AssetsImprovementPipelines/ESRGAN/upscale_gfx.py \
         --path=game/graphics/png/SHP \
         --model=4x-PocketMonsters-Alpha.pth \
         --workflow=AssetsImprovementPipelines/ESRGAN/esrgan_pocketmonsters.json \
-        --output=game/graphics/png_x4/SHP \
+        --output=AssetsImproved/SHP \
         --server=http://127.0.0.1:8188 --skip_existing
 
 The result of the pass is not a part of the pack that the game reads: the

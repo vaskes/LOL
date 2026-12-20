@@ -13,7 +13,7 @@
 
 set -u
 
-FORBIDDEN_ROOTS='^(game|extracted|source|lore|decomp|saves?|run|export|artifact|ail-json|finale|listen|movies?|json|wsa|media|media-work|build[0-9]*|build-.*|builds|dist-win|lolport|scummvm-[^/]*)(/|$)'
+FORBIDDEN_ROOTS='^(game|extracted|source|lore|decomp|saves?|run|export|artifact|AssetsImproved|ail-json|finale|listen|movies?|json|wsa|media|media-work|build[0-9]*|build-.*|builds|dist-win|lolport|scummvm-[^/]*)(/|$)'
 FORBIDDEN_FILES='^(ail-opcodes\.json|decomp-inventory\.json|census\.log|census-journal\.txt|fade_[0-9_]+\.ppm)$'
 FORBIDDEN_EXT='\.(wsa|shp|cps|pak|tim|emc|voc|adl|xmi|c55|tlk|sav|wav|ogg|mp3|mp4|avi|mkv|png|jpg|jpeg|gif|ppm|iso|7z|rar|tar|gz|tgz|bz2|xz|log)$'
 ALLOWED_ZIP='^port/src/gui/themes/[a-z]+\.zip$'

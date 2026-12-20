@@ -4143,16 +4143,16 @@ void Screen::dumpFadeFrame(uint32 seq, int step) {
 	fprintf(stderr, "FADEPIX: seq=%u step=%d of %d mix=%d/%d\n",
 	        seq, step, _tcFadeNum, mixNum, num);
 
-	// The frames are written unless the environment says no: the
-	// acceptance of the fade reads them, and a long run writes a lot of
-	// them (the frame of every step of every fade).
-	static bool dumpsEnabled = true;
+	// The frames are written only on request: LOL_FADE_DUMP=1.  A long
+	// run writes many of them (the frame of every step of every fade),
+	// so the default is off and the acceptance turns them on.
+	static bool dumpsEnabled = false;
 	static bool dumpsChecked = false;
 	if (!dumpsChecked) {
 		dumpsChecked = true;
 		const char *env = getenv("LOL_FADE_DUMP");
-		if (env && *env && strcmp(env, "0") == 0)
-			dumpsEnabled = false;
+		if (env && *env && strcmp(env, "1") == 0)
+			dumpsEnabled = true;
 	}
 	if (!dumpsEnabled)
 		return;

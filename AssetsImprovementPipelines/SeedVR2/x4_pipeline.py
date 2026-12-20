@@ -2,11 +2,11 @@
 """The pipeline of the factor 4 of the pack: CPS, WSA and SHP.
 
 The production pass of the port: every picture of the pack of the factor 1
-(game/graphics/png) gets the picture of the factor 4 (game/graphics/png_x4),
-made by the SeedVR2 workflow of the CPS (seedvr2_upscale.json: the DiT 7B
-fp16, the picture by picture, not the sequence workflow), and the manifest
-of the pack is rebuilt with the columns of the factor 4
-(tools/make_x4_manifest.py).
+(game/graphics/png) gets the picture of the factor 4 (AssetsImproved at the
+root of the port, the Gitea directory of the improved pack), made by the
+SeedVR2 workflow of the CPS (seedvr2_upscale.json: the DiT 7B fp16, the
+picture by picture, not the sequence workflow), and the manifest of the pack
+is rebuilt with the columns of the factor 4 (tools/make_x4_manifest.py).
 
 The three blocks of the pipeline and their rules (the measures of the waves
 W42.51..W42.68):
@@ -42,7 +42,7 @@ neural upscale spoils the integrity of the UI and the buttons come out a
 little different each.
 
 The pipeline keeps the state of the tree of the factor 4 in the file
-game/graphics/png_x4/x4_state.tsv (the sha256 of the picture of the factor
+AssetsImproved/x4_state.tsv (the sha256 of the picture of the factor
 1 that the picture of the factor 4 was made of, the method seedvr2 or
 nearest, the size of the result).  A picture whose factor 1 is changed (the
 bake of a wave rewrites the pack) is stale in the state and is made again;
@@ -73,7 +73,9 @@ in the pack the game runs).  Such a picture is stale and is made again.
 
 The rule of the folder (AssetsImprovementPipelines/README.md): the pipeline
 makes the new tree, and the pack of the port (game/graphics/png) is never
-touched.
+touched.  The production output tree is the Gitea directory AssetsImproved at
+the root of the port (the factor 4 pack, stored in LFS), never the local build
+folder game/graphics/png_x4.
 """
 import argparse
 import concurrent.futures
@@ -90,6 +92,7 @@ import time
 from PIL import Image
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+REPO_ROOT = os.path.dirname(os.path.dirname(HERE))
 UPSCALER = os.path.join(HERE, "upscale_gfx.py")
 
 KINDS = ("CPS", "WSA", "SHP")
@@ -557,7 +560,7 @@ def run_kind(kind, plan_args, args, log, state):
 KIND_DIR = {"CPS": "CPS", "WSA": "WSA", "SHP": "SHP"}
 
 
-def apply_ui_cps_edits(root, log):
+def apply_ui_cps_edits(root, assets_root, log):
     """The hook of the card C007, after the CPS block.
 
     The two CPS carry the UI controls baked in the picture (the 10 rects of
@@ -569,7 +572,7 @@ def apply_ui_cps_edits(root, log):
     after the CPS block (never in the dry run), so a re-bake of the two CPS
     by the model cannot undo the edit; the tool is idempotent.
     """
-    tool = os.path.join(root, "tools/graphics/edit_ui_cps.py")
+    tool = os.path.join(REPO_ROOT, "tools/graphics/edit_ui_cps.py")
     if not os.path.isfile(tool):
         log("the tool of the UI CPS edit is not there: %s" % tool)
         return 1
@@ -577,7 +580,7 @@ def apply_ui_cps_edits(root, log):
     spec = importlib.util.spec_from_file_location("edit_ui_cps", tool)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    return module.edit_all(root, log)
+    return module.edit_all(root, log, assets_root=assets_root)
 
 
 def main():
@@ -611,14 +614,18 @@ def main():
                         help="do not rebuild the manifest of the factor 4")
     parser.add_argument("--state", default=None,
                         help="the file of the state (the default: "
-                             "game/graphics/png_x4/x4_state.tsv)")
+                             "AssetsImproved/x4_state.tsv)")
+    parser.add_argument("--assets", default=None,
+                        help="the folder of the improved assets (the default: "
+                             "the root of the port + AssetsImproved)")
     parser.add_argument("--log", default=None,
                         help="the file of the log of the run")
     args = parser.parse_args()
 
     root = os.path.abspath(args.root)
     source_root = os.path.join(root, "game/graphics/png")
-    target_root = os.path.join(root, "game/graphics/png_x4")
+    target_root = (os.path.abspath(args.assets) if args.assets
+                   else os.path.join(root, "AssetsImproved"))
     if args.state is None:
         args.state = os.path.join(target_root, STATE_NAME)
     if args.members:
@@ -633,6 +640,7 @@ def main():
     log = Logger(args.log)
     log("the pipeline of the factor %d: the root %s, the blocks: %s"
         % (FACTOR, root, ", ".join(kinds)))
+    log("the tree of the improved assets: %s" % target_root)
     if not os.path.isfile(os.path.join(source_root, "manifest.tsv")):
         log("there is no manifest of the pack: %s" % source_root)
         return 1
@@ -655,7 +663,7 @@ def main():
     # so a re-bake of the two CPS by the model cannot undo the edit (the
     # tool is idempotent; the dry run does not write).
     if "CPS" in kinds and not args.dry_run:
-        code = apply_ui_cps_edits(root, log)
+        code = apply_ui_cps_edits(root, target_root, log)
         if code != 0:
             log("the UI CPS edit failed: rc=%d" % code)
             return 1
@@ -665,7 +673,8 @@ def main():
     if not args.dry_run and args.manifest:
         log("the manifest of the factor 4")
         code = run_chunk([sys.executable,
-                          os.path.join(root, "tools/make_x4_manifest.py"), root],
+                          os.path.join(REPO_ROOT, "tools/make_x4_manifest.py"),
+                          root, "--assets", target_root],
                          log)
         if code != 0:
             log("the manifest of the factor 4 is not rebuilt: rc=%d" % code)

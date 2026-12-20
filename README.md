@@ -276,10 +276,10 @@ so a machine is prepared by putting them there:
 |---|---|
 | the copy of the game | `game/_iso/DATA` of the tree, `/opt/lol/game/_iso/DATA` |
 | the source of ScummVM 2026.4.0 | `scummvm-2026.4.0` of the tree, `/opt/lol/scummvm-2026.4.0` |
-| the tools of libADLMIDI | `~/lol-tools`, `/opt/refs/adlmidi-tools` |
+| the tools of libADLMIDI | `~/lol-tools`, `artifact/audio-tools` |
 | the bank of the General MIDI | `/usr/share/sounds/sf2/FluidR3_GM.sf2` |
-| the ROM images of the MT-32 | `/opt/refs/mt32-roms/versioned` |
-| the renderer of the MT-32 | `/opt/refs/mt32-tools/mt32emu-smf2wav` |
+| the ROM images of the MT-32 | `artifact/mt32-roms/versioned` |
+| the renderer of the MT-32 | `artifact/audio-tools/mt32emu-smf2wav` |
 
 The renderer of the General MIDI is `fluidsynth` and the bank of it is the
 package `fluid-soundfont-gm` of Ubuntu.
@@ -560,10 +560,13 @@ resolution.  The tool talks to the server of ComfyUI over its API and makes
 every picture of a folder bigger:
 
     python3 AssetsImprovementPipelines/SeedVR2/upscale_gfx.py --path=game/graphics/png \
-        --upscale_factor=4 --output=game/graphics/png_x4
+        --upscale_factor=4 --output=AssetsImproved
 
-We upscale by the factor 4 in one pass, not by the factor 2.  The factor 2 of
-SeedVR2 is unstable and gives a bad blurry or unusable result; the factor 4 is
+We upscale by the factor 4 in one pass, not by the factor 2.  The production
+output lives in the Gitea directory `AssetsImproved` at the root of the port
+(through Git LFS), not in the local build tree `game/graphics/png_x4`.  The
+factor 2 of SeedVR2 is unstable and gives a bad blurry or unusable result; the
+factor 4 is
 the production pass of the port (see the status in
 `AssetsImprovementPipelines/README.md`).  The exact production models are the
 DiT `seedvr2_7b_fp16.safetensors` and the VAE `ema_vae_fp16.safetensors`

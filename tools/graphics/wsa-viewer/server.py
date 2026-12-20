@@ -121,6 +121,13 @@ def detect_variants(root):
         path = os.path.join(parent, name)
         if os.path.isdir(path):
             found.append((int(match.group("factor")), path))
+    # The production upscale lives in the repository directory AssetsImproved
+    # at the root of the port (CPS, WSA, SHP).  The pack of the game
+    # (game/graphics/png) gets it as the factor 4 tab when png_x4 is not there.
+    improved = os.path.join(os.path.dirname(os.path.dirname(parent)), "AssetsImproved")
+    if (os.path.isdir(os.path.join(improved, "CPS"))
+            and not any(factor == 4 for factor, _ in found)):
+        found.append((4, improved))
     for factor, path in sorted(found):
         variants.append({"id": "x%d" % factor, "label": "x%d" % factor,
                          "factor": factor, "root": path})

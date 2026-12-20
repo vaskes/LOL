@@ -17,8 +17,8 @@ build the port and to play it.
 | ESRGAN | the direct pass of the ESRGAN models of the pixel art over the pack | **deprecated** — the results are unacceptable | [`ESRGAN/`](ESRGAN/) |
 
 The production pass is SeedVR2 with the factor 4
-(`--upscale_factor=4 --output=game/graphics/png_x4`).  The factor 2 of
-SeedVR2 is unstable and gives a bad blurry or unusable result.
+(`--upscale_factor=4 --output=AssetsImproved` at the root of the port).  The
+factor 2 of SeedVR2 is unstable and gives a bad blurry or unusable result.
 
 ## The production pipeline of the factor 4
 
@@ -27,7 +27,7 @@ SHP) has its driver: `SeedVR2/x4_pipeline.py`.  One command reads the
 manifest of the pack, goes over the blocks CPS, WSA and SHP, sends the
 pictures that are not up to date to the servers of the models, fills the
 missed frames of the SHP by the nearest neighbour, keeps the state in
-`game/graphics/png_x4/x4_state.tsv` and rebuilds the manifest of the factor 4
+`AssetsImproved/x4_state.tsv` and rebuilds the manifest of the factor 4
 (`game/graphics/png/manifest_x4.tsv`):
 
     python3 AssetsImprovementPipelines/SeedVR2/x4_pipeline.py \
@@ -58,13 +58,16 @@ results and are not the production ones.
 2. **The models and the nodes are not in this repository.**  They are
    downloaded (where they come from is written down in the README of the
    pipeline), and their licences are written down there too.
-3. **Nothing that a pipeline has made is committed.**  The result of a
-   pipeline is a tree of the assets (the pack of the PNGs, for example), and
-   that tree is local: the repository holds the code, the workflow and the
-   receipt of the measurement, not the pictures.
+3. **The improved pack is the committed result**: the production tree of the
+   factor 4 lives in the Gitea directory `AssetsImproved/` at the root of the
+   port (through Git LFS, pointers only in git) and the generation scripts
+   write there; every other result of a pipeline stays local.  The rest of the
+   rule is unchanged: the repository holds the code, the workflow and the
+   receipt of the measurement, not the other pictures.
 4. **The pack of the assets that is in place is never touched.**  A pipeline
-   writes a new tree (the pack in `game/graphics/png_x4`, for example), and
-   the pack of the port stays as it is.
+   writes the new tree into the Gitea directory `AssetsImproved/` (the factor 4
+   pack), not into the local build tree `game/graphics/png_x4`, and the pack
+   of the port stays as it is.
 5. **The README of a pipeline is the whole receipt**: what the technology is,
    which models and which nodes the configuration needs, which licences they
    have, what the hardware is, how the pipeline is run and what was measured

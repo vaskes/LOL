@@ -249,11 +249,11 @@ echo "the table of the scenes: $(grep -c '' docs/port/census/scenes/backgrounds.
 # of the factor 4 of PLAYFLD.CPS (the upscale of the pack), so the frame
 # waits for them.
 step "11b. the frame of the wide field"
-if [ -f game/graphics/png_x4/CPS/PLAYFLD.CPS/frame_000.png ]; then
+if [ -f AssetsImproved/CPS/PLAYFLD.CPS/frame_000.png ]; then
     python3 tools/graphics/build_wide_frame.py --root="$ROOT" \
         || fail "the frame of the wide field failed"
 else
-    echo "the frame of the wide field needs the pictures of the factor 4 (game/graphics/png_x4): skipped"
+    echo "the frame of the wide field needs the pictures of the factor 4 (AssetsImproved): skipped"
 fi
 
 step "12. the manifest of the assets"

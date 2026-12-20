@@ -54,7 +54,7 @@ def nearest4(image):
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     parser.add_argument('--pack-root', default='game/graphics/png')
-    parser.add_argument('--x4-root', default='game/graphics/png_x4')
+    parser.add_argument('--x4-root', default='AssetsImproved')
     parser.add_argument('--max-body', type=int, default=32,
                         help='the most pixels of the mark of the factor of 1')
     parser.add_argument('--min-solid', type=int, default=4,

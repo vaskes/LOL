@@ -13,8 +13,9 @@
 # frame ("present: t=...ms frames=N"): the number of the presented frames of a fade
 # is the check that the counter of the frames did not shift (the criterion C2).
 #
-# The PPM dumps of the steps of the fade are written by the port itself (the
-# executor dumps them), the checker reads them together with the log of the run.
+# The PPM dumps of the steps of the fade are opt-in: the true colour run
+# sets LOL_FADE_DUMP=1 (the default of the port is off), the 8 bit run
+# sets LOL_FADE_DUMP=0; the checker reads the dumps together with the log.
 set -e
 
 DIR=${1:-/tmp/fade_accept}
@@ -39,8 +40,8 @@ mkdir -p "$DIR" "${DIR}_8bit"
 
 echo "== 1. the true colour path: the subject of the wave ($FRAMES frames)"
 cd "$DIR"
-# The pack of the PNGs is the default of the port.
-"$BIN" \
+# The pack of the PNGs is the default of the port.  The dumps are opt-in.
+LOL_FADE_DUMP=1 "$BIN" \
 	--path="$TREE" --lang=en --virtual-clock --trace-input \
 	--input="$TREE/docs/port/playthrough/level1.txt" \
 	--quit-frames="$FRAMES" > "$DIR/run.log" 2>&1 || echo "the run ended with rc=$?"
@@ -48,8 +49,8 @@ cp "$DIR/run.log" "$DIR/fade.log"
 
 echo "== 2. the 8 bit path: the trajectory of the corpus of 1994 ($FRAMES frames)"
 cd "${DIR}_8bit"
-# The path of 1994: the pack is switched off.
-"$BIN" --no-pack \
+# The path of 1994: the pack is switched off; no fade dumps.
+LOL_FADE_DUMP=0 "$BIN" --no-pack \
 	--path="$TREE" --lang=en --virtual-clock --trace-input \
 	--input="$TREE/docs/port/playthrough/level1.txt" \
 	--quit-frames="$FRAMES" > "${DIR}_8bit/run.log" 2>&1 || echo "the run ended with rc=$?"

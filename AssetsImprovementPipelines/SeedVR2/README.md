@@ -2,8 +2,9 @@
 
 > **STATUS: PRODUCTION READY — quality acceptable.**
 > The passes of the CPS, the WSA and the SHP are finished (the production run
-> is the factor 4, `--upscale_factor=4`, output `game/graphics/png_x4`), and
-> the whole pass is made by the driver `x4_pipeline.py` (the blocks CPS, WSA
+> is the factor 4, `--upscale_factor=4`, output `AssetsImproved` at the root of
+> the port), and the whole pass is made by the driver `x4_pipeline.py` (the
+> blocks CPS, WSA
 > and SHP, the state of the tree of the factor 4, the manifest of the factor
 > 4).
 >
@@ -33,16 +34,18 @@ and the workflow of this folder drives it over the API of the server.
 
 In this project the pipeline is **optional**.  The port plays the pack of the
 PNGs as it is (`game/graphics/png`, 18 198 pictures of the wave W42.18).  The
-upscale makes a **second tree** of the pack (`game/graphics/png_x4`) with the
-pictures bigger, so that the port can be played in a window that is bigger.
-The pack of the tree that is in place is never touched, and no picture of the
-upscale is committed to this repository.
+upscale makes a **second tree** of the pack (`AssetsImproved` at the root of
+the port) with the pictures bigger, so that the port can be played in a
+window that is bigger.  The pack of the tree that is in place is never
+touched.  The improved pack is stored in the Gitea directory `AssetsImproved`
+(through Git LFS, pointers only in git); the generation scripts write there,
+not into the local build tree `game/graphics/png_x4`.
 
 The files of the folder:
 
 | the file | what it is |
 |---|---|
-| `x4_pipeline.py` | the driver of the production pass of the factor 4: the blocks CPS, WSA and SHP, the state `game/graphics/png_x4/x4_state.tsv`, the nearest neighbour for the tiny marks of the SHP, the manifest of the factor 4 |
+| `x4_pipeline.py` | the driver of the production pass of the factor 4: the blocks CPS, WSA and SHP, the state `AssetsImproved/x4_state.tsv`, the nearest neighbour for the tiny marks of the SHP, the manifest of the factor 4 |
 | `upscale_gfx.py` | the wrapper: it talks to the server of ComfyUI over its API and makes every picture of a folder bigger |
 | `seedvr2_upscale.json` | the workflow of the upscale (the format of the API of ComfyUI) |
 | `requirements.txt` | what the wrapper needs (the library of the pictures) |
@@ -294,7 +297,7 @@ The modes of the alpha of the wrapper:
 ## The wrapper
 
     python3 AssetsImprovementPipelines/SeedVR2/upscale_gfx.py --path=game/graphics/png \
-        --upscale_factor=4 --output=game/graphics/png_x4
+        --upscale_factor=4 --output=AssetsImproved
 
 The options:
 
@@ -332,7 +335,7 @@ made by the chain of the runs before the driver, and the pack is baked again
 by every wave.  The driver `x4_pipeline.py` does the whole pass:
 
 * it reads the manifest of the pack (`game/graphics/png/manifest.tsv`) and the
-  state of the tree of the factor 4 (`game/graphics/png_x4/x4_state.tsv`);
+  state of the tree of the factor 4 (`AssetsImproved/x4_state.tsv`);
 * for every picture of the block it decides: **up to date** (the sha256 of the
   picture of the factor 1 is the sha256 of the state, the size of the factor 4
   is the size of the factor 1 times 4, the method is `seedvr2` or `nearest`),
@@ -411,7 +414,7 @@ The rules of the blocks are the lessons of the waves W42.51..W42.69:
 
 ### The state of the tree of the factor 4
 
-`game/graphics/png_x4/x4_state.tsv` keeps a row per picture of the pack:
+`AssetsImproved/x4_state.tsv` keeps a row per picture of the pack:
 
 | the column | what it is |
 |---|---|
@@ -479,7 +482,8 @@ The options:
 | `--nearest-missing` | fill the missed pictures of the CPS and the WSA by the nearest neighbour as well (the SHP block fills them always) |
 | `--dry-run` | print the plan; nothing is sent to the server and nothing is written |
 | `--no-manifest` | do not rebuild the manifest of the factor 4 |
-| `--state` | the file of the state (the default `game/graphics/png_x4/x4_state.tsv`) |
+| `--state` | the file of the state (the default `AssetsImproved/x4_state.tsv`) |
+| `--assets` | the folder of the improved pack (the default `<root>/AssetsImproved`) |
 | `--log` | the file of the log of the run |
 
 ### What was measured
@@ -508,7 +512,7 @@ of 1..3 pixels, e.g. 1x1, 2x3, 3x40).
 
 The checks after the run:
 
-* the state `game/graphics/png_x4/x4_state.tsv`: **18 197** rows (CPS 136, WSA
+* the state `AssetsImproved/x4_state.tsv`: **18 197** rows (CPS 136, WSA
   6 293, SHP 11 768), `seedvr2` 18 001, `nearest` 196; every picture of the
   factor 4 is there and its size is exactly the size of the factor 1 times 4
   (0 bad of 18 197);
