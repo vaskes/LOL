@@ -1,6 +1,8 @@
 #!/bin/bash
-# The legacy run of Lands of Lore: the graphics of 1994 at 320x200 cells,
-# the 8-bit path of the game (no pack of the PNGs, no wide field).
+# The legacy run of Lands of Lore: the pack of the factor 1 (the true-colour
+# path of 1994) in the wide field of 416x234 cells, the field of the game at
+# 320x200 cells.  The atlas panel and the minimap come with the first frame of
+# the game (startupNew / loadGameState), the way the tested build runs.
 #
 # It runs the same binary as run-x4.sh: build100/bin/lolcore.
 set -u
@@ -14,10 +16,9 @@ if [ ! -x "$BIN" ]; then
     exit 1
 fi
 
-# The legacy path takes no manifest of the factor 4, and it does not read
-# the pack of the PNGs.
-unset LOL_PACK_MANIFEST LOL_PACK_FRAME
-export LOL_PACK=off
+# The legacy path reads the manifest of the factor 1 of the pack
+# (game/graphics/png/manifest.tsv) and the wide field is on by default.
+unset LOL_PACK LOL_PACK_MANIFEST LOL_PACK_FRAME
 
 exec "$BIN" --path="$ROOT" --lang="${LOL_LANG:-en}" --interactive \
-    --window="${LOL_WINDOW:-800x600}" --content-scale=1 --no-wide --no-pack "$@"
+    --window="${LOL_WINDOW:-600x450}" --content-scale=1 "$@"

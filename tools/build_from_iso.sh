@@ -211,6 +211,16 @@ python3 tools/build_port_assets.py --iso-dir game/_iso/DATA \
     --extra-pak-dir game/_iso/DATA/ENG || fail "the pipeline of the assets failed"
 echo "the pack of the PNGs: $(grep -c '' game/graphics/png/manifest.tsv) rows of the manifest"
 
+# The data of the finale: the four members of the original delivery baked
+# into port/data/finale.json (BLEND.TAB, BLEND2.TAB, CREDITS.TXT and
+# MONSTERS.PAL; the runtime serves the finale out of the port data).  The
+# tree of the kit kept the file from the earlier build; a clean clone has no
+# file until this tool writes it.
+python3 tools/graphics/build_finale_data.py --pak-dir game/_iso/DATA \
+    --layer-dir game/_iso/DATA/ENG --out port/data/finale.json \
+    || fail "the data of the finale failed"
+echo "the data of the finale: $(wc -c < port/data/finale.json) bytes"
+
 step "9. the sound of the game"
 # The tree of the sound is made from scratch when it is not there.  In a
 # fresh clone it never is, so the cloner builds the sound of the game too.

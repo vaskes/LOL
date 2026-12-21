@@ -495,11 +495,13 @@ the factor 1, and `game/graphics/maps_x4_x4`, the factor 4 by the nearest
 pixel), the manifest of the factor 4 (`game/graphics/png/manifest_x4.tsv`) and
 installs two launchers at the root of the tree:
 
-    ./run-legacy.sh   # the legacy path: --content-scale=1 --no-wide --no-pack
-    ./run-x4.sh       # the factor 4: manifest_x4.tsv, --content-scale=4 --no-wide
+    ./run-legacy.sh   # the legacy path: --content-scale=1 (pack of the factor 1, wide field)
+    ./run-x4.sh       # the factor 4: manifest_x4.tsv, --content-scale=4 (wide field)
 
 `LOL_LANG`, `LOL_WINDOW` and extra options after the launcher name override the
-defaults (`en`, `800x600` for the legacy path and `1280x800` for the factor 4).
+defaults (`en`, `600x450` for the legacy path and `1280x800` for the factor 4).
+The wide field holds the panel of the atlas and its minimap; `--no-wide` is not
+passed by the launchers.
 
 #### Windows x64
 
