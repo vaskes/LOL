@@ -1,0 +1,44 @@
+{
+  "$schema": "https://recomp.fyi/schema/v1.json",
+  "game": "Lands of Lore: The Throne of Chaos",
+  "wikidata": "Q1420251",
+  "system": "PC (DOS)",
+  "type": "decomp",
+  "project": "Lands of Lore: The Throne of Chaos — disassembly and a port for Linux and Windows",
+  "status": "released",
+  "targets": [
+    "Linux",
+    "Windows"
+  ],
+  "toolchain": [
+    "C++17",
+    "Lua",
+    "Python 3"
+  ],
+  "approach": "Disassembly and a cross-platform port: an independent C++ engine reimplements the 1994 DOS RPG mechanics, and an offline pipeline regenerates the game's original data as PNG, WAV, JSON and Lua so the runtime opens no original game file.",
+  "maintainers": [
+    {
+      "name": "vaskes",
+      "link": "https://github.com/vaskes"
+    }
+  ],
+  "launchers": [
+    {
+      "path": "tools/launchers/run-legacy.sh",
+      "in": "repo",
+      "format": "shell"
+    },
+    {
+      "path": "tools/launchers/run-x4.sh",
+      "in": "repo",
+      "format": "shell"
+    }
+  ],
+  "tags": [
+    "reverse-engineering",
+    "DOS",
+    "C++",
+    "preservation"
+  ],
+  "notes": "Linux and Windows x64 hosts (CI checks both); the Linux pipeline builds the data tree from your own copy of the CD; the runtime opens no original game file. Engine stability is not a goal — it is a frozen research artifact; use ScummVM to play. Public releases: v0.1.2 (2026-12-13, tested). The build-time x4 clip builder produces 296 clips at 24 fps and writes m007-x4-clip/2 WSA metadata. Ongoing reverse-engineering waves; frame parity with the ScummVM oracle (C013) and the native MSYS2/MinGW Windows build remain open."
+}
