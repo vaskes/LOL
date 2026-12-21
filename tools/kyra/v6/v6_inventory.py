@@ -1281,7 +1281,7 @@ def main(argv=None):
         "oos": dict(inv.oos),
         "notes": inv.notes,
     }
-    with open("/tmp/pl/M006/inventory-summary-numbers.json", "w") as f:
+    with open(os.path.join(outdir, "inventory-summary-numbers.json"), "w") as f:
         json.dump(summary, f, indent=1)
     return 0
 

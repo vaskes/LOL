@@ -606,16 +606,23 @@ def simulate_tim(tim_name, tim, max_ms=30 * 60 * 1000):
 # ---------------------------------------------------------------------------
 def load_census(kit):
     members = []
-    with open(os.path.join(kit, "run/CENSUS-V3.tsv"), errors="replace") as f:
-        f.readline()
-        for line in f:
-            parts = line.rstrip("\n").split("\t")
-            if parts and parts[0]:
-                members.append(parts[0])
+    census_path = os.path.join(kit, "run/CENSUS-V3.tsv")
+    if os.path.exists(census_path):
+        with open(census_path, errors="replace") as f:
+            f.readline()
+            for line in f:
+                parts = line.rstrip("\n").split("\t")
+                if parts and parts[0]:
+                    members.append(parts[0])
     wsadir = os.path.join(kit, "game/graphics/wsa")
     json_members = sorted(x[:-len(".WSA.json")] for x in os.listdir(wsadir)
                           if x.endswith(".WSA.json"))
     base = lambda m: m[:-4] if m.upper().endswith(".WSA") else m
+    # A clean standalone build has no run/CENSUS-V3.tsv: every member of the
+    # port is the WSA metadata of the pack, so the census list is that set.
+    # On the kit the census file is read exactly as before.
+    if not members:
+        members = list(json_members)
     return [base(m) for m in members], [base(m) for m in json_members]
 
 
