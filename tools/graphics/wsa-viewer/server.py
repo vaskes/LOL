@@ -19,7 +19,12 @@ The index is not built once: every request of the list checks the signature
 of the tree (the names, the sizes and the times of the files) and rebuilds
 the index when the pack has changed.
 
-    python3 server.py --root ~/loltest/LOL/game/graphics/png --port 8123
+    python3 tools/graphics/wsa-viewer/server.py --port 8123
+
+The root and the map art default to the build tree this file lives in
+(tools/graphics/wsa-viewer/server.py is three directories below the root of
+lolbuild): <tree>/game/graphics/png and <tree>/game/graphics/maps_x4.  No path
+of a kit or an old build is written in this file.
 """
 
 import argparse
@@ -456,9 +461,17 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def main():
+    # The defaults are the pack and the map art of the build tree this file
+    # lives in: tools/graphics/wsa-viewer/server.py -> the root is up three
+    # directories.  There is no hardcoded path of a kit or an old build.
+    tree = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../.."))
+    default_root = os.path.join(tree, "game/graphics/png")
+    maps = os.path.join(tree, "game/graphics/maps_x4")
+    default_extra = ["карты=" + maps] if os.path.isdir(maps) else []
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("--root", required=True, help="the folder of the groups (WSA, CPS, SHP)")
-    ap.add_argument("--extra", action="append", default=[],
+    ap.add_argument("--root", default=default_root,
+                    help="the folder of the groups (WSA, CPS, SHP); the pack of this build by default")
+    ap.add_argument("--extra", action="append", default=default_extra,
                     help="another pack to show beside the pack of the game "
                          "(the name of the pack and the folder of it, "
                          "the name of the tab and the folder with the equal sign)")

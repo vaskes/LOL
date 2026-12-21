@@ -1,20 +1,55 @@
 #!/bin/bash
-# Запуск просмотрщика графики: DIR и ROOT считаются от места скрипта (кит),
-# лог и pid пишутся в /tmp -- в ките ничего не накапливается.
-# Показываются два пака: пак игры (game/graphics/png) и пак карт уровней
-# (game/graphics/maps_x4) -- во вкладках, не в отдельной странице.
-DIR=$(cd "$(dirname "$0")" && pwd)
-TREE=$(cd "$DIR/../../.." && pwd)
+# The asset viewer of THIS build tree: DIR and TREE are derived from the path
+# of this script (tools/graphics/wsa-viewer under lolbuild); nothing points at
+# a kit or an old build.  The viewer shows game/graphics/png and the art of the
+# maps game/graphics/maps_x4 of this tree, restarts an already running viewer,
+# and prints the URL of the server it started.  The log and the pid stay in
+# /tmp, outside the tree.
+set -u
+
+DIR=$(cd "$(dirname "$0")" && pwd -P)
+TREE=$(cd "$DIR/../../.." && pwd -P)
 ROOT=$TREE/game/graphics/png
 MAPS=$TREE/game/graphics/maps_x4
-PORT=${1:-8123}
-LOG=/tmp/wsa-viewer.log
-PIDF=/tmp/wsa-viewer.pid
-pkill -f "wsa-viewer/server.py" 2>/dev/null
-sleep 1
-setsid --fork python3 "$DIR/server.py" --root "$ROOT" --extra "карты=$MAPS" \
-  --port "$PORT" --host 0.0.0.0 >> "$LOG" 2>&1 < /dev/null
-sleep 3
-pgrep -f "wsa-viewer/server.py" | head -1 > "$PIDF"
-IP=$(hostname -I | cut -d" " -f1)
-echo "viewer: http://$IP:$PORT/ pid=$(cat $PIDF)"
+PORT=${1:-${LOL_VIEWER_PORT:-8123}}
+HOST=${LOL_VIEWER_HOST:-0.0.0.0}
+LOG=${LOL_VIEWER_LOG:-/tmp/wsa-viewer.log}
+PIDF=${LOL_VIEWER_PID:-/tmp/wsa-viewer.pid}
+
+[ -d "$ROOT" ] || { echo "viewer: there is no pack directory: $ROOT" >&2; exit 1; }
+[ -d "$MAPS" ] || { echo "viewer: there is no map art directory: $MAPS" >&2; exit 1; }
+
+# Restart the viewer of the machine: the old process loses the port before the
+# new one starts.  The pattern is anchored at the python3 command line, so a
+# shell or a grep that merely mentions the path is never killed.  The server
+# derives its defaults from its own path too, so a direct run shows this tree
+# and not a hardcoded one.
+KILL_RE='^python3 .*wsa-viewer/server.py'
+pkill -f "$KILL_RE" 2>/dev/null || true
+for i in 1 2 3 4 5; do
+    pgrep -f "$KILL_RE" >/dev/null 2>&1 || break
+    sleep 1
+done
+
+setsid --fork python3 "$DIR/server.py" --port "$PORT" --host "$HOST" \
+    >> "$LOG" 2>&1 < /dev/null
+
+PID=""
+READY=0
+for i in 1 2 3 4 5 6 7 8; do
+    sleep 1
+    PID=$(pgrep -f -- "$DIR/server.py" | head -1 || true)
+    if [ -n "$PID" ] && (exec 3<>"/dev/tcp/127.0.0.1/$PORT") 2>/dev/null; then
+        READY=1
+        break
+    fi
+done
+if [ "$READY" -ne 1 ]; then
+    echo "viewer: failed to start on port $PORT; log $LOG:" >&2
+    tail -20 "$LOG" >&2 || true
+    exit 1
+fi
+printf '%s\n' "$PID" > "$PIDF"
+IP=$(hostname -I 2>/dev/null | awk '{print $1}')
+[ -n "$IP" ] || IP=127.0.0.1
+echo "viewer: http://$IP:$PORT/ pid=$PID root=$TREE"
