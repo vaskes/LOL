@@ -33,6 +33,12 @@
 #  11. the full frames of the animations are written: the picture of the
 #      screen for every frame of every movie of the game (the background of
 #      the scene with the frames of the movie over it);
+#  11b. the frame of the wide field is written;
+#  11c. the art of the maps is made: game/graphics/maps_x4 (the factor of 1)
+#      and game/graphics/maps_x4_x4 (the factor of 4, nearest pixel);
+#  11d. the pack of the factor 4 is read: game/graphics/png/manifest_x4.tsv
+#      is written and game/graphics/png_x4 points at AssetsImproved; the two
+#      launchers run-legacy.sh and run-x4.sh are installed at the root;
 #  12. the manifest of the assets is written again: it lists the tree of the
 #      sound, which was made after the pack.
 #
@@ -253,6 +259,62 @@ else
     echo "the frame of the wide field needs the pictures of the factor 4 (AssetsImproved): skipped"
 fi
 
+step "11c. the art of the maps"
+# The art of the maps of the levels (the ground of a location and the panels
+# of its walls): the runtime dumps the primitives of the locations, the
+# factor of 1 is written out of the dumps, and the factor of 4 is the nearest
+# pixel of the factor of 1 (the ruling of the operator of the 16th of
+# December: the model invents detail the primitive of 1994 does not hold).
+MAPWORK="$ROOT/.map-art-work"
+rm -rf "$MAPWORK"
+mkdir -p "$MAPWORK/primdump" "$MAPWORK/saves" "$MAPWORK/config"
+python3 tools/graphics/level_locations.py --scripts=docs/port/scripts \
+    --out="$MAPWORK/levels.tsv" || fail "the table of the levels failed"
+env -u LOL_PACK -u LOL_PACK_MANIFEST XDG_CONFIG_HOME="$MAPWORK/config" \
+    LOL_MAP_PRIM="$MAPWORK/levels.tsv" LOL_MAP_DUMP="$MAPWORK/primdump" \
+    build100/bin/lolcore --path="$ROOT" --lang=en --virtual-clock \
+    --quit-frames=1 --saves="$MAPWORK/saves" > "$MAPWORK/dump.log" 2>&1 \
+    || fail "the dump of the primitives of the maps failed (see $MAPWORK/dump.log)"
+if ! grep -q '^MAPPRIM: the primitives of the maps are dumped$' "$MAPWORK/dump.log"; then
+    grep '^MAPPRIM: ' "$MAPWORK/dump.log" | head -10 >&2
+    fail "the dump of the primitives of the maps did not finish (see $MAPWORK/dump.log)"
+fi
+rm -rf game/graphics/maps_x4 game/graphics/maps_x4_x4
+python3 tools/graphics/build_map_art.py --dumps="$MAPWORK/primdump" \
+    --out=game/graphics/maps_x4 || fail "the art of the maps at the factor of 1 failed"
+python3 tools/graphics/nearest_map_art.py --out=game/graphics/maps_x4 \
+    || fail "the art of the maps at the factor of 4 failed"
+python3 tools/graphics/build_map_art.py --out=game/graphics/maps_x4 \
+    --manifest-only || fail "the manifest of the art of the maps failed"
+python3 tools/graphics/nearest_map_art.py --out=game/graphics/maps_x4 --check \
+    || fail "the check of the art of the maps at the factor of 4 failed"
+echo "the art of the maps: $(find game/graphics/maps_x4 -name '*.png' | wc -l) pictures of the factor of 1, $(find game/graphics/maps_x4_x4 -name '*.png' | wc -l) of the factor of 4; $(grep -c '' game/graphics/maps_x4/manifest.tsv) manifest rows"
+
+step "11d. the pack of the factor 4 and the launchers"
+if [ -d AssetsImproved ]; then
+    python3 tools/make_x4_manifest.py "$ROOT" --assets "$ROOT/AssetsImproved" \
+        > "$MAPWORK/x4-manifest.log" 2>&1 \
+        || fail "the manifest of the pack of the factor 4 failed"
+    cat "$MAPWORK/x4-manifest.log"
+    if ! grep -q 'with the picture of the factor 4, 0 without' "$MAPWORK/x4-manifest.log"; then
+        fail "the manifest of the factor 4 has rows without a picture (see $MAPWORK/x4-manifest.log)"
+    fi
+    ln -sfn ../../AssetsImproved game/graphics/png_x4 \
+        || fail "the link game/graphics/png_x4 failed"
+    echo "the manifest of the factor 4: $(grep -c '' game/graphics/png/manifest_x4.tsv) rows, $(wc -c < game/graphics/png/manifest_x4.tsv) bytes"
+else
+    echo "the pack of the factor 4 needs AssetsImproved: skipped"
+    rm -f game/graphics/png_x4
+fi
+install -m 0755 tools/launchers/run-legacy.sh "$ROOT/run-legacy.sh" \
+    || fail "the launcher run-legacy.sh failed"
+install -m 0755 tools/launchers/run-x4.sh "$ROOT/run-x4.sh" \
+    || fail "the launcher run-x4.sh failed"
+bash -n "$ROOT/run-legacy.sh" || fail "the syntax of run-legacy.sh failed"
+bash -n "$ROOT/run-x4.sh" || fail "the syntax of run-x4.sh failed"
+echo "the launchers: $ROOT/run-legacy.sh, $ROOT/run-x4.sh"
+rm -rf "$MAPWORK"
+
 step "12. the manifest of the assets"
 # The manifest lists the tree of the sound, and the tree of the sound was
 # made after the pack: the manifest is written again.
@@ -262,4 +324,6 @@ echo "the manifest of the assets: $(wc -c < port/data/assets.json) bytes"
 
 echo
 echo "the tree is ready:"
-echo "  build100/bin/lolcore --path=. --lang=en --interactive --window=800x600"
+echo "  legacy:   ./run-legacy.sh"
+echo "  x4:       ./run-x4.sh"
+echo "  headless: build100/bin/lolcore --path=. --lang=en --interactive --window=800x600"

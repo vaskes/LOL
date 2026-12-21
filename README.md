@@ -488,6 +488,19 @@ runs anything:
     bash tools/kyra/run_port.sh shot      # a screenshot of the screen
     bash tools/kyra/run_port.sh clean     # the artefacts of the build
 
+The build makes one binary, `build100/bin/lolcore`, that runs both modes of the
+screen: the 8-bit legacy path of 1994 at 320x200 cells, and the true-colour
+path of the factor 4. It writes the art of the maps (`game/graphics/maps_x4`,
+the factor 1, and `game/graphics/maps_x4_x4`, the factor 4 by the nearest
+pixel), the manifest of the factor 4 (`game/graphics/png/manifest_x4.tsv`) and
+installs two launchers at the root of the tree:
+
+    ./run-legacy.sh   # the legacy path: --content-scale=1 --no-wide --no-pack
+    ./run-x4.sh       # the factor 4: manifest_x4.tsv, --content-scale=4 --no-wide
+
+`LOL_LANG`, `LOL_WINDOW` and extra options after the launcher name override the
+defaults (`en`, `800x600` for the legacy path and `1280x800` for the factor 4).
+
 #### Windows x64
 
 The exe and the data tree live in one folder: `dist-win/lolcore.exe` and
