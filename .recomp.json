@@ -3,7 +3,10 @@
   "game": "Lands of Lore: The Throne of Chaos",
   "wikidata": "Q1420251",
   "system": "PC (DOS)",
-  "type": "decomp",
+  "type": [
+    "decomp",
+    "port"
+  ],
   "project": "Lands of Lore: The Throne of Chaos — disassembly and a port for Linux and Windows",
   "status": "released",
   "targets": [
