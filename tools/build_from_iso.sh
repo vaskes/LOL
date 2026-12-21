@@ -252,6 +252,23 @@ python3 tools/graphics/wsa_backgrounds.py --asm docs/port/census/asm \
     --summary docs/port/census/scenes/backgrounds.json || fail "the table of the scenes failed"
 echo "the table of the scenes: $(grep -c '' docs/port/census/scenes/backgrounds.tsv) rows"
 
+# The index of the graphics is written again: the table of step 8 ran before
+# the pack existed and gave the cinematics their zero places; the pack of the
+# PNGs is there now, and the index picks up the places of the 14 cinematics
+# of the TIM (the old kit's graphics-index.json byte for byte: 737,259 B,
+# sha256 288d1f92...63eb0635eb).  The pack and the data of step 8 are not
+# changed by the pass.
+python3 tools/graphics/build_port_data.py --pak-dir game/_iso/DATA \
+    --layer-dir game/_iso/DATA/ENG \
+    --tim port/data/tim.json \
+    --scenes docs/port/census/scenes/backgrounds.tsv \
+    --scenes-extra docs/port/census/scenes/cinematics.tsv \
+    --monsters docs/port/census/monsters.tsv \
+    --monster-keys docs/port/census/monster-keys.tsv \
+    --out port/data/graphics-index.json \
+    || fail "the index of the graphics failed"
+echo "the index of the graphics: $(wc -c < port/data/graphics-index.json) bytes"
+
 # The frame of the wide field (wave W42.55): our own asset of the game.
 # The field of the port is the frame of 416x234 cells (16:9): the field of
 # the game of 1994, the stone band of 17 cells above and below it and the
