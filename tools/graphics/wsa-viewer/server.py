@@ -17,7 +17,10 @@ of the tab.
 
 The index is not built once: every request of the list checks the signature
 of the tree (the names, the sizes and the times of the files) and rebuilds
-the index when the pack has changed.
+the index when the pack has changed.  The page also has the M007 tab: the mp4
+clips with sound of <tree>/AssetsImproved/movies-v6-x4 (or the gitea sibling
+when the tree has no clips); the clips are served with byte ranges as
+video/mp4, and the modal plays them with the native video controls and sound.
 
     python3 tools/graphics/wsa-viewer/server.py --port 8123
 
@@ -288,6 +291,56 @@ def build_groups(variant, root):
     return groups
 
 
+MOVIE_GROUP = "M007"
+
+
+def scan_movies(root):
+    """The mp4 clips of the M007 card: one member per file, with sound.
+
+    They are not frames of the PNG pack: every member is one mp4 (H.264 with
+    AAC in the file of the clip); the page plays it in the modal with the
+    native video controls, so the audio goes through the browser.  The list is
+    read from the directory of the clean build tree (or the gitea sibling)
+    on each request; 296 files are cheap to stat.
+    """
+    if not root or not os.path.isdir(root):
+        return []
+    names = []
+    try:
+        with os.scandir(root) as it:
+            for entry in it:
+                if entry.is_file() and entry.name.lower().endswith(".mp4"):
+                    try:
+                        names.append((entry.name, entry.stat().st_size))
+                    except OSError:
+                        continue
+    except OSError:
+        return []
+    names.sort(key=lambda item: natural_key(item[0]))
+    members = []
+    for name, size in names:
+        members.append({
+            "name": name,
+            "group": MOVIE_GROUP,
+            "movie": True,
+            "url": "/m/" + quote(name, safe=""),
+            "size": size,
+            "n": 0,
+            "frames": [],
+            "frame_dirs": [],
+            "dirs": [],
+            "w": 0,
+            "h": 0,
+            "gaps": [],
+            "gap_info": [],
+            "broken": 0,
+            "mixed_sizes": False,
+            "single": False,
+            "sizes": [],
+        })
+    return members
+
+
 class Index:
     """The index of the packs: it is rebuilt when the pack has changed.
 
@@ -365,6 +418,7 @@ class Handler(BaseHTTPRequestHandler):
     index = None
     page = b""
     page_path = ""
+    movies_root = ""
 
     def log_message(self, fmt, *args):
         if self.path.startswith("/api/list"):
@@ -379,6 +433,68 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         if self.command != "HEAD":
             self.wfile.write(body)
+
+    def send_video_file(self, path):
+        """Send an mp4 with byte ranges: the video element can seek and play
+        the AAC track of the file; a browser sends Range for it."""
+        try:
+            size = os.path.getsize(path)
+        except OSError:
+            self.send_bytes(404, b"not found", "text/plain")
+            return
+        start = 0
+        end = size - 1
+        code = 200
+        content_range = ""
+        rng = self.headers.get("Range")
+        if rng:
+            match = re.match(r"^\s*bytes=(\d*)-(\d*)\s*$", rng)
+            if not match:
+                self.send_response(416)
+                self.send_header("Content-Range", "bytes */%d" % size)
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+                return
+            first, last = match.group(1), match.group(2)
+            if first == "" and last != "":
+                suffix = int(last)
+                start = max(0, size - suffix)
+                end = size - 1
+            else:
+                start = int(first) if first else 0
+                end = int(last) if last else size - 1
+                end = min(end, size - 1)
+            if start < 0 or start >= size or end < start:
+                self.send_response(416)
+                self.send_header("Content-Range", "bytes */%d" % size)
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+                return
+            code = 206
+            content_range = "bytes %d-%d/%d" % (start, end, size)
+        length = end - start + 1
+        self.send_response(code)
+        self.send_header("Content-Type", "video/mp4")
+        self.send_header("Accept-Ranges", "bytes")
+        self.send_header("Content-Length", str(length))
+        self.send_header("Cache-Control", "public, max-age=3600")
+        if content_range:
+            self.send_header("Content-Range", content_range)
+        self.end_headers()
+        if self.command == "HEAD":
+            return
+        remaining = length
+        try:
+            with open(path, "rb") as f:
+                f.seek(start)
+                while remaining > 0:
+                    chunk = f.read(min(65536, remaining))
+                    if not chunk:
+                        break
+                    self.wfile.write(chunk)
+                    remaining -= len(chunk)
+        except (BrokenPipeError, ConnectionResetError, OSError):
+            pass
 
     def do_HEAD(self):
         self.do_GET()
@@ -420,10 +536,30 @@ class Handler(BaseHTTPRequestHandler):
                 variants.append({"id": v["id"], "label": v["label"],
                                  "factor": v["factor"], "pictures": pictures,
                                  "root": v["root"]})
+            movie_members = scan_movies(self.movies_root)
+            if movie_members:
+                groups = list(groups) + [{"name": MOVIE_GROUP, "kind": "movies",
+                                         "members": movie_members}]
             body = json.dumps({"groups": groups, "variants": variants,
                                "variant": active, "built_at": self.index.built_at},
                               separators=(",", ":")).encode("utf-8")
             self.send_bytes(200, body, "application/json")
+            return
+        if path.startswith("/m/"):
+            name = unquote(path[3:])
+            if (not name or "/" in name or "\\" in name or name != os.path.basename(name)
+                    or not name.lower().endswith(".mp4")):
+                self.send_bytes(404, b"not found", "text/plain")
+                return
+            root = os.path.abspath(self.movies_root) if self.movies_root else ""
+            if not root or not os.path.isdir(root):
+                self.send_bytes(404, b"not found", "text/plain")
+                return
+            full = os.path.abspath(os.path.join(root, name))
+            if not full.startswith(root + os.sep) or not os.path.isfile(full):
+                self.send_bytes(404, b"not found", "text/plain")
+                return
+            self.send_video_file(full)
             return
         if path.startswith("/f/"):
             parts = path[3:].split("/")
@@ -468,6 +604,12 @@ def main():
     default_root = os.path.join(tree, "game/graphics/png")
     maps = os.path.join(tree, "game/graphics/maps_x4")
     default_extra = ["карты=" + maps] if os.path.isdir(maps) else []
+    default_movies = os.path.join(tree, "AssetsImproved/movies-v6-x4")
+    if not os.path.isdir(default_movies):
+        sibling = os.path.normpath(os.path.join(tree, "..", "gitea",
+                                               "AssetsImproved/movies-v6-x4"))
+        if os.path.isdir(sibling):
+            default_movies = sibling
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--root", default=default_root,
                     help="the folder of the groups (WSA, CPS, SHP); the pack of this build by default")
@@ -475,6 +617,9 @@ def main():
                     help="another pack to show beside the pack of the game "
                          "(the name of the pack and the folder of it, "
                          "the name of the tab and the folder with the equal sign)")
+    ap.add_argument("--movies", default=default_movies,
+                    help="the folder of the M007 mp4 clips with sound; "
+                         "<tree>/AssetsImproved/movies-v6-x4, else the gitea sibling, by default")
     ap.add_argument("--port", type=int, default=8123)
     ap.add_argument("--host", default="0.0.0.0")
     ap.add_argument("--page", default=os.path.join(os.path.dirname(os.path.abspath(__file__)), "index.html"))
@@ -494,11 +639,19 @@ def main():
     Handler.index = index
     Handler.page = page
     Handler.page_path = os.path.abspath(args.page)
+    Handler.movies_root = os.path.abspath(os.path.expanduser(args.movies)) if args.movies else ""
+    movie_members = scan_movies(Handler.movies_root)
 
     server = ThreadingHTTPServer((args.host, args.port), Handler)
     for g in groups:
         frames = sum(m["n"] for m in g["members"])
         sys.stderr.write("viewer: %s: %d members, %d frames\n" % (g["name"], len(g["members"]), frames))
+    if movie_members:
+        sys.stderr.write("viewer: %s: %d mp4 clips with sound, %s\n"
+                         % (MOVIE_GROUP, len(movie_members), Handler.movies_root))
+    else:
+        sys.stderr.write("viewer: %s: no mp4 clips at %s\n"
+                         % (MOVIE_GROUP, Handler.movies_root))
     for v in index.variants():
         sys.stderr.write("viewer: the folder %s: %s\n" % (v["id"], v["root"]))
     sys.stderr.write("viewer: http://%s:%d/\n" % (args.host, args.port))

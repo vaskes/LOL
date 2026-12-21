@@ -45,6 +45,9 @@ label.chk { display:inline-flex; align-items:center; gap:5px; color:#93a1af; }
 .mbox { background:#12171c; border:1px solid #333c46; border-radius:8px; padding:12px; width:min(1000px,94vw); }
 .mstage { height:46vh; min-height:200px; display:flex; align-items:center; justify-content:center; overflow:hidden; background:#0c0f12; border:1px solid #262e37; border-radius:5px; }
 .mstage img { max-width:100%; max-height:100%; image-rendering:pixelated; }
+.mstage video { max-width:100%; max-height:100%; background:#000; display:none; }
+.card.movie .stage { background:#141a21; border-top:1px solid #26303a; }
+.film { font-size:38px; color:#8fc7ff; line-height:1; }
 .mbar { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-top:9px; }
 .mname { font-size:12px; color:#c6d0da; word-break:break-all; }
 .strip { display:flex; gap:4px; overflow-x:auto; padding:8px 2px 2px; }
@@ -85,7 +88,7 @@ label.chk { display:inline-flex; align-items:center; gap:5px; color:#93a1af; }
 <div id="grid"></div>
 <div class="modal" id="modal">
 <div class="mbox">
-<div class="mstage" id="mstage"><img id="mimg" alt=""></div>
+<div class="mstage" id="mstage"><img id="mimg" alt=""><video id="mvideo" controls preload="metadata" playsinline></video></div>
 <div class="mbar">
 <button id="mprev">&#8592;</button>
 <button id="mplay" class="on">Пауза</button>
@@ -104,6 +107,12 @@ var modalOpen = false, modalCard = null, modalPlaying = true, warming = false;
 var pending = false, forceNext = false;
 var grid = document.getElementById("grid"), q = document.getElementById("q");
 function el(id){ return document.getElementById(id); }
+function fmtBytes(n){
+  n = n || 0;
+  if(n >= 1048576) return (n / 1048576).toFixed(1) + " MB";
+  if(n >= 1024) return (n / 1024).toFixed(1) + " kB";
+  return n + " B";
+}
 var io = new IntersectionObserver(function(entries){
   entries.forEach(function(e){ if(e.target.__card) e.target.__card.vis = e.isIntersecting; });
 }, { rootMargin: "400px 0px" });
@@ -246,6 +255,12 @@ function selectGroup(g, btn){
 }
 
 function updateStat(g){
+  if(g.kind === "movies"){
+    var bytes = 0;
+    g.members.forEach(function(m){ bytes += m.size || 0; });
+    el("stat").textContent = g.name + ": " + g.members.length + " mp4 со звуком, " + fmtBytes(bytes);
+    return;
+  }
   var frames = 0;
   g.members.forEach(function(m){ frames += m.n; });
   el("stat").textContent = variantLabel + " / " + g.name + ": " + g.members.length + " анимаций, " + frames + " кадров";
@@ -254,6 +269,25 @@ function updateStat(g){
 function createCard(m){
   var c = document.createElement("div");
   c.className = "card";
+  if(m.movie){
+    c.className = "card movie";
+    var vstage = document.createElement("div");
+    vstage.className = "stage";
+    var film = document.createElement("div");
+    film.className = "film";
+    film.textContent = "\u25B6";
+    vstage.appendChild(film);
+    c.appendChild(vstage);
+    var vnm = document.createElement("div"); vnm.className = "name";
+    var vmt = document.createElement("div"); vmt.className = "meta";
+    var vfl = document.createElement("div"); vfl.className = "flags";
+    c.appendChild(vnm); c.appendChild(vmt); c.appendChild(vfl);
+    var vcard = { el:c, img:null, m:m, idx:-1, vis:true, bad:false, reported:false, badge:null,
+                  nameEl:vnm, metaEl:vmt, flagsEl:vfl };
+    c.addEventListener("click", function(){ openModal(vcard); });
+    paintInfo(vcard);
+    return vcard;
+  }
   var stage = document.createElement("div");
   stage.className = "stage";
   var img = document.createElement("img");
@@ -277,6 +311,17 @@ function createCard(m){
 
 function paintInfo(card){
   var m = card.m;
+  if(m.movie){
+    card.nameEl.textContent = m.name;
+    card.metaEl.textContent = fmtBytes(m.size) + " · mp4, звук";
+    var mfl = card.flagsEl;
+    mfl.innerHTML = "";
+    var mtag = document.createElement("span");
+    mtag.className = "flag";
+    mtag.textContent = "M007 · H.264 + AAC";
+    mfl.appendChild(mtag);
+    return;
+  }
   card.nameEl.textContent = m.name;
   card.metaEl.textContent = m.n + " кадров, " + m.w + "×" + m.h;
   var fl = card.flagsEl;
@@ -396,6 +441,27 @@ function openModal(card){
 }
 
 function refreshModal(card){
+  var v = el("mvideo");
+  modalPlaying = true;
+  el("mplay").textContent = "Пауза"; el("mplay").className = "on";
+  if(card.m.movie){
+    el("mimg").style.display = "none";
+    el("mimg").removeAttribute("src");
+    v.style.display = "block";
+    v.src = card.m.url;
+    try { v.currentTime = 0; } catch(e) {}
+    var pr = v.play();
+    if(pr && pr.catch) pr.catch(function(){});
+    el("mname").textContent = card.m.group + " / " + card.m.name;
+    el("strip").innerHTML = "";
+    el("mpos").textContent = fmtBytes(card.m.size) + " · mp4, звук (H.264 + AAC)";
+    return;
+  }
+  v.pause();
+  v.removeAttribute("src");
+  v.load();
+  v.style.display = "none";
+  el("mimg").style.display = "";
   el("mname").textContent = card.m.group + " / " + card.m.name;
   var strip = el("strip"); strip.innerHTML = "";
   card.m.frames.forEach(function(src, i){
@@ -405,6 +471,22 @@ function refreshModal(card){
     strip.appendChild(t);
   });
   setFrame(card.idx >= 0 ? card.idx : 0);
+}
+
+function stepModal(d){
+  if(!modalCard) return;
+  if(modalCard.m.movie){
+    var i = cards.indexOf(modalCard);
+    if(i < 0) return;
+    var n = cards.length;
+    var j = ((i + d) % n + n) % n;
+    if(cards[j] && cards[j].m.movie){
+      modalCard = cards[j];
+      refreshModal(modalCard);
+    }
+    return;
+  }
+  setFrame(modalCard.idx + d);
 }
 
 function setFrame(i){
@@ -427,7 +509,12 @@ function markStrip(i){
   for(var k=0;k<strip.length;k++){ strip[k].className = (k === i) ? "cur" : ""; }
 }
 
-function closeModal(){ modalOpen = false; modalCard = null; el("modal").className = "modal"; }
+function closeModal(){
+  var v = el("mvideo");
+  if(v){ v.pause(); v.removeAttribute("src"); v.load(); v.style.display = "none"; }
+  el("mimg").style.display = "";
+  modalOpen = false; modalCard = null; el("modal").className = "modal";
+}
 el("playBtn").addEventListener("click", function(){
   playing = !playing;
   el("playBtn").textContent = playing ? "Пауза" : "Играть";
@@ -443,9 +530,21 @@ el("suspOnly").addEventListener("change", filter);
 q.addEventListener("input", filter);
 el("mclose").addEventListener("click", closeModal);
 el("modal").addEventListener("click", function(e){ if(e.target === this) closeModal(); });
-el("mprev").addEventListener("click", function(){ if(modalCard) setFrame(modalCard.idx - 1); });
-el("mnext").addEventListener("click", function(){ if(modalCard) setFrame(modalCard.idx + 1); });
+el("mprev").addEventListener("click", function(){ stepModal(-1); });
+el("mnext").addEventListener("click", function(){ stepModal(1); });
 el("mplay").addEventListener("click", function(){
+  if(modalCard && modalCard.m.movie){
+    var v = el("mvideo");
+    if(v.paused){
+      var pr = v.play();
+      if(pr && pr.catch) pr.catch(function(){});
+      el("mplay").textContent = "Пауза"; el("mplay").className = "on";
+    } else {
+      v.pause();
+      el("mplay").textContent = "Играть"; el("mplay").className = "";
+    }
+    return;
+  }
   modalPlaying = !modalPlaying;
   el("mplay").textContent = modalPlaying ? "Пауза" : "Играть";
   el("mplay").className = modalPlaying ? "on" : "";
@@ -455,6 +554,7 @@ el("warmBtn").addEventListener("click", function(){
   if(warming) return; warming = true;
   var all = [];
   cards.forEach(function(c){ c.m.frames.forEach(function(f){ all.push(f); }); });
+  if(!all.length){ warming = false; el("warmBtn").textContent = "Нет кадров"; return; }
   var i = 0;
   function step(){
     var batch = all.slice(i, i + 24);
@@ -469,8 +569,8 @@ el("warmBtn").addEventListener("click", function(){
 document.addEventListener("keydown", function(e){
   if(!modalOpen) return;
   if(e.key === "Escape") closeModal();
-  else if(e.key === "ArrowLeft" && modalCard) setFrame(modalCard.idx - 1);
-  else if(e.key === "ArrowRight" && modalCard) setFrame(modalCard.idx + 1);
+  else if(e.key === "ArrowLeft" && modalCard) stepModal(-1);
+  else if(e.key === "ArrowRight" && modalCard) stepModal(1);
 });
 build();
 requestAnimationFrame(loop);

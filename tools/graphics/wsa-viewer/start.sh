@@ -1,8 +1,9 @@
 #!/bin/bash
 # The asset viewer of THIS build tree: DIR and TREE are derived from the path
 # of this script (tools/graphics/wsa-viewer under lolbuild); nothing points at
-# a kit or an old build.  The viewer shows game/graphics/png and the art of the
-# maps game/graphics/maps_x4 of this tree, restarts an already running viewer,
+# a kit or an old build.  The viewer shows game/graphics/png, the art of the
+# maps game/graphics/maps_x4 and the M007 mp4 clips with sound under
+# AssetsImproved/movies-v6-x4 of this tree, restarts an already running viewer,
 # and prints the URL of the server it started.  The log and the pid stay in
 # /tmp, outside the tree.
 set -u
