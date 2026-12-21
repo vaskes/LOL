@@ -13,8 +13,9 @@ ROOT=$TREE/game/graphics/png
 MAPS=$TREE/game/graphics/maps_x4
 PORT=${1:-${LOL_VIEWER_PORT:-8123}}
 HOST=${LOL_VIEWER_HOST:-0.0.0.0}
-LOG=${LOL_VIEWER_LOG:-/tmp/wsa-viewer.log}
-PIDF=${LOL_VIEWER_PID:-/tmp/wsa-viewer.pid}
+MYUID=$(id -u)
+LOG=${LOL_VIEWER_LOG:-/tmp/wsa-viewer.$MYUID.log}
+PIDF=${LOL_VIEWER_PID:-/tmp/wsa-viewer.$MYUID.pid}
 
 [ -d "$ROOT" ] || { echo "viewer: there is no pack directory: $ROOT" >&2; exit 1; }
 [ -d "$MAPS" ] || { echo "viewer: there is no map art directory: $MAPS" >&2; exit 1; }
