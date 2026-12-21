@@ -47,7 +47,9 @@ label.chk { display:inline-flex; align-items:center; gap:5px; color:#93a1af; }
 .mstage img { max-width:100%; max-height:100%; image-rendering:pixelated; }
 .mstage video { max-width:100%; max-height:100%; background:#000; display:none; }
 .card.movie .stage { background:#141a21; border-top:1px solid #26303a; }
-.film { font-size:38px; color:#8fc7ff; line-height:1; }
+.stage img.thumb { object-fit:contain; width:100%; height:100%; image-rendering:auto; }
+.play { position:absolute; right:4px; bottom:4px; font-size:13px; color:#8fc7ff; background:rgba(8,12,16,.78); border:1px solid #3a4450; border-radius:3px; padding:1px 5px; line-height:1.2; }
+.play.big { position:static; font-size:38px; background:none; border:0; padding:0; }
 .mbar { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-top:9px; }
 .mname { font-size:12px; color:#c6d0da; word-break:break-all; }
 .strip { display:flex; gap:4px; overflow-x:auto; padding:8px 2px 2px; }
@@ -273,10 +275,17 @@ function createCard(m){
     c.className = "card movie";
     var vstage = document.createElement("div");
     vstage.className = "stage";
-    var film = document.createElement("div");
-    film.className = "film";
-    film.textContent = "\u25B6";
-    vstage.appendChild(film);
+    var thumb = document.createElement("img");
+    thumb.className = "thumb";
+    thumb.loading = "lazy"; thumb.decoding = "async";
+    thumb.alt = m.name + " · первый кадр";
+    thumb.src = m.thumb || ("/t/" + encodeURIComponent(m.name));
+    var play = document.createElement("div");
+    play.className = "play";
+    play.textContent = "\u25B6";
+    thumb.addEventListener("error", function(){ thumb.remove(); play.className = "play big"; });
+    vstage.appendChild(thumb);
+    vstage.appendChild(play);
     c.appendChild(vstage);
     var vnm = document.createElement("div"); vnm.className = "name";
     var vmt = document.createElement("div"); vmt.className = "meta";
@@ -448,6 +457,7 @@ function refreshModal(card){
     el("mimg").style.display = "none";
     el("mimg").removeAttribute("src");
     v.style.display = "block";
+    if(card.m.thumb) v.poster = card.m.thumb; else v.removeAttribute("poster");
     v.src = card.m.url;
     try { v.currentTime = 0; } catch(e) {}
     var pr = v.play();
@@ -459,6 +469,7 @@ function refreshModal(card){
   }
   v.pause();
   v.removeAttribute("src");
+  v.removeAttribute("poster");
   v.load();
   v.style.display = "none";
   el("mimg").style.display = "";
@@ -511,7 +522,7 @@ function markStrip(i){
 
 function closeModal(){
   var v = el("mvideo");
-  if(v){ v.pause(); v.removeAttribute("src"); v.load(); v.style.display = "none"; }
+  if(v){ v.pause(); v.removeAttribute("src"); v.removeAttribute("poster"); v.load(); v.style.display = "none"; }
   el("mimg").style.display = "";
   modalOpen = false; modalCard = null; el("modal").className = "modal";
 }

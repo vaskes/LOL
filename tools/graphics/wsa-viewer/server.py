@@ -21,6 +21,10 @@ the index when the pack has changed.  The page also has the M007 tab: the mp4
 clips with sound of <tree>/AssetsImproved/movies-v6-x4 (or the gitea sibling
 when the tree has no clips); the clips are served with byte ranges as
 video/mp4, and the modal plays them with the native video controls and sound.
+The first frame of a clip is the preview of its card and the poster of the
+video: /t/<name>.mp4 extracts it with ffmpeg (if ffmpeg is in PATH) into the
+thumbnail cache beside /tmp (per uid), lazily on the first request; when
+ffmpeg is absent the page falls back to the play mark.
 
     python3 tools/graphics/wsa-viewer/server.py --port 8123
 
@@ -35,8 +39,11 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import struct
+import subprocess
 import sys
+import tempfile
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import unquote, urlparse, quote, parse_qs
@@ -324,6 +331,7 @@ def scan_movies(root):
             "group": MOVIE_GROUP,
             "movie": True,
             "url": "/m/" + quote(name, safe=""),
+            "thumb": "/t/" + quote(name, safe="") + "?v=" + str(size),
             "size": size,
             "n": 0,
             "frames": [],
@@ -419,6 +427,7 @@ class Handler(BaseHTTPRequestHandler):
     page = b""
     page_path = ""
     movies_root = ""
+    thumb_root = ""
 
     def log_message(self, fmt, *args):
         if self.path.startswith("/api/list"):
@@ -496,6 +505,68 @@ class Handler(BaseHTTPRequestHandler):
         except (BrokenPipeError, ConnectionResetError, OSError):
             pass
 
+    def send_thumb_file(self, path):
+        """The first frame of the mp4 as a JPEG for the preview card and the
+        poster of the video.  ffmpeg extracts one frame into the per-uid
+        thumbnail cache of /tmp on the first request; the cache key carries
+        the size and mtime of the clip so a rebuilt clip is never stale."""
+        if not self.thumb_root:
+            self.send_bytes(404, b"not found", "text/plain")
+            return
+        try:
+            st = os.stat(path)
+            os.makedirs(self.thumb_root, exist_ok=True)
+            key = "%s|%d|%d" % (os.path.basename(path), st.st_size, st.st_mtime_ns)
+            digest = hashlib.sha256(key.encode("utf-8")).hexdigest()[:24]
+            cache = os.path.join(self.thumb_root, digest + ".jpg")
+        except OSError:
+            self.send_bytes(404, b"not found", "text/plain")
+            return
+        if not os.path.isfile(cache):
+            ffmpeg = shutil.which("ffmpeg")
+            if not ffmpeg:
+                self.send_bytes(404, b"not found", "text/plain")
+                return
+            cmd = [ffmpeg, "-hide_banner", "-loglevel", "error", "-threads", "1",
+                   "-ss", "0", "-i", path, "-frames:v", "1",
+                   "-vf", "scale=320:-2:flags=lanczos", "-q:v", "3",
+                   "-f", "image2pipe", "-vcodec", "mjpeg", "pipe:1"]
+            try:
+                res = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                     timeout=20)
+            except (OSError, subprocess.TimeoutExpired) as e:
+                sys.stderr.write("viewer: thumb %s failed: %s\n"
+                                 % (os.path.basename(path), e))
+                self.send_bytes(404, b"not found", "text/plain")
+                return
+            if res.returncode != 0 or not res.stdout or not res.stdout.startswith(b"\xff\xd8"):
+                sys.stderr.write("viewer: thumb %s failed: ffmpeg rc %d\n"
+                                 % (os.path.basename(path), res.returncode))
+                self.send_bytes(404, b"not found", "text/plain")
+                return
+            try:
+                tmp = ""
+                with tempfile.NamedTemporaryFile(delete=False, dir=self.thumb_root,
+                                                 prefix=".thumb-") as tf:
+                    tf.write(res.stdout)
+                    tmp = tf.name
+                os.replace(tmp, cache)
+            except OSError:
+                if tmp:
+                    try:
+                        os.unlink(tmp)
+                    except OSError:
+                        pass
+                self.send_bytes(404, b"not found", "text/plain")
+                return
+        try:
+            with open(cache, "rb") as f:
+                body = f.read()
+        except OSError:
+            self.send_bytes(404, b"not found", "text/plain")
+            return
+        self.send_bytes(200, body, "image/jpeg", "public, max-age=3600")
+
     def do_HEAD(self):
         self.do_GET()
 
@@ -561,6 +632,22 @@ class Handler(BaseHTTPRequestHandler):
                 return
             self.send_video_file(full)
             return
+        if path.startswith("/t/"):
+            name = unquote(path[3:])
+            if (not name or "/" in name or "\\" in name or name != os.path.basename(name)
+                    or not name.lower().endswith(".mp4")):
+                self.send_bytes(404, b"not found", "text/plain")
+                return
+            root = os.path.abspath(self.movies_root) if self.movies_root else ""
+            if not root or not os.path.isdir(root):
+                self.send_bytes(404, b"not found", "text/plain")
+                return
+            full = os.path.abspath(os.path.join(root, name))
+            if not full.startswith(root + os.sep) or not os.path.isfile(full):
+                self.send_bytes(404, b"not found", "text/plain")
+                return
+            self.send_thumb_file(full)
+            return
         if path.startswith("/f/"):
             parts = path[3:].split("/")
             if len(parts) < 3:
@@ -620,6 +707,10 @@ def main():
     ap.add_argument("--movies", default=default_movies,
                     help="the folder of the M007 mp4 clips with sound; "
                          "<tree>/AssetsImproved/movies-v6-x4, else the gitea sibling, by default")
+    default_thumbs = os.environ.get("LOL_VIEWER_THUMBS") or os.path.join(
+        tempfile.gettempdir(), "wsa-viewer-thumbs.%d" % os.getuid())
+    ap.add_argument("--thumbs", default=default_thumbs,
+                    help="the per-uid cache folder of the first-frame JPEGs (/tmp/wsa-viewer-thumbs.<uid>)")
     ap.add_argument("--port", type=int, default=8123)
     ap.add_argument("--host", default="0.0.0.0")
     ap.add_argument("--page", default=os.path.join(os.path.dirname(os.path.abspath(__file__)), "index.html"))
@@ -640,6 +731,7 @@ def main():
     Handler.page = page
     Handler.page_path = os.path.abspath(args.page)
     Handler.movies_root = os.path.abspath(os.path.expanduser(args.movies)) if args.movies else ""
+    Handler.thumb_root = os.path.abspath(os.path.expanduser(args.thumbs)) if args.thumbs else ""
     movie_members = scan_movies(Handler.movies_root)
 
     server = ThreadingHTTPServer((args.host, args.port), Handler)
@@ -649,6 +741,8 @@ def main():
     if movie_members:
         sys.stderr.write("viewer: %s: %d mp4 clips with sound, %s\n"
                          % (MOVIE_GROUP, len(movie_members), Handler.movies_root))
+        sys.stderr.write("viewer: thumbnails: %s (ffmpeg %s)\n"
+                         % (Handler.thumb_root, shutil.which("ffmpeg") or "absent"))
     else:
         sys.stderr.write("viewer: %s: no mp4 clips at %s\n"
                          % (MOVIE_GROUP, Handler.movies_root))
