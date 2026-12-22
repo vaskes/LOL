@@ -36,22 +36,36 @@ with a native canvas of about 16 megapixels (effective working range about
 one already upscaled x4 WSA frame, not the original 1x pack.  It upscales the
 input to a 16 MP edit canvas, lets the prompt enhancer rewrite the user
 instruction into an `expanded_caption`, runs the 6-step diffusion edit at the
-16 MP canvas, resizes the generated picture back to the source dimensions with
-`ImageResizeKJv2` (`area`, `keep_proportion=resize`), reattaches the source
-alpha with `JoinImageWithAlpha`, and writes a PNG with `SaveImageAdvanced`.
+16 MP canvas, fits the generated picture into the source frame's width×height
+box with `ImageResizeKJv2` (`area`, `keep_proportion=resize`), reattaches the
+source alpha with `JoinImageWithAlpha`, and writes a PNG with
+`SaveImageAdvanced`.  The fit is aspect-preserving from the 32-aligned edit
+canvas: when the generated aspect differs slightly from the source box, one
+side of the output can be a few pixels smaller than the source (measured:
+1112×792 → 1107×792 and 704×480 → 704×477); the wrapper records the actual
+dimensions and refuses expansion, with `--exact-size` to make any difference a
+failure.
 
-The folder has the two operator workflow files:
+The folder has the two operator workflow files and the pack wrapper with its
+tests:
 
 | file | format | bytes | sha256 | what it is |
 |---|---|---:|---|---|
-| `minimax_h3_i2i.json` | ComfyUI UI workflow (human) | 116,636 | `33dc06feeb30e6d9a42e2a6d02a251246a5b40aef0e849b36ed4279655d14569` | the human workflow: 25 logical nodes + 4 `MarkdownNote` notes (node ids 27, 28, 55, 59), 34 links, last node 68, last link 104; no subgraph; no image-scale or raw-save side branch |
-| `minimax_h3_i2i_api.json` | ComfyUI API workflow | 46,020 | `4789143dd6b4fd4fab098a8de499f2234be9021252be97453e550ba74b8c26c5` | flattened API graph of the same 25 nodes, node ids 29..68; `POST /prompt` payload |
+| `minimax_h3_i2i.json` | ComfyUI UI workflow (human) | 116,628 | `edac5cf6d9a35231853aaf35b345aa95b676d596908c3484bc068bb2a5712755` | the human workflow: 25 logical nodes + 4 `MarkdownNote` notes (node ids 27, 28, 55, 59), 34 links, last node 68, last link 104; no subgraph; no image-scale or raw-save side branch; KSampler 38 seed 6912467726990 with `control_after_generate=fixed` (operator correction from the attachment's `randomize`) |
+| `minimax_h3_i2i_api.json` | ComfyUI API workflow | 46,020 | `4789143dd6b4fd4fab098a8de499f2234be9021252be97453e550ba74b8c26c5` | flattened API graph of the same 25 nodes, node ids 29..68; `POST /prompt` payload, fixed numeric seed 6912467726990 |
+| `minimax_ltx_x4.py` | Python wrapper | 43,112 | `369badb7a4d12383e1401b9c00644323f0735e8a03f4922f8a61491d0f5e207a` | builds the first-frame pack `minimax_ltx_x4` from `AssetsImproved` CPS and WSA with the API workflow; standard-library HTTP, state, resume, validation and pruning; rejects a non-fixed/randomise seed control and any seed other than 6912467726990 |
+| `test_minimax_ltx_x4.py` | Python unittest | 9,908 | `f07143c900005fa4916d2ce2989f72a37342c259659787d56355f2e1a0b5f193` | 11 unit tests: workflow validation/tamper traps, randomize-seed trap, human-vs-API graph, first-frame discovery with nested paths, PNG contract, state roundtrip |
 
-The human file is the operator's attachment unchanged; the API file is the
-operator's API attachment unchanged.  The API graph was checked node by node
-against the human graph: 25 of 25 logical nodes and all active links match, and
-the four `MarkdownNote` entries are UI-only.  The template's placeholder input
-is `frame_000.png`; a runner sets the real source frame path per job.
+The API file is the operator's API attachment unchanged.  The human file is the
+operator's attachment with one ordered correction: KSampler 38
+`control_after_generate` changed from `randomize` to `fixed` in both its
+`widgets_values` array and its `widgets_values_named` map; the seed itself
+`6912467726990` is unchanged.  Both human and API graphs now carry the same
+fixed seed; the wrapper refuses any other seed and refuses a randomise control.
+The API graph was checked node by node against the human graph: 25 of 25
+logical nodes and all active links match, and the four `MarkdownNote` entries
+are UI-only.  The template's placeholder input is `frame_000.png`; a runner
+sets the real source frame path per job.
 
 ## The models used and their licences
 
@@ -91,12 +105,18 @@ uses the `minimax_i2i/` folder names as installed on that server.
    `area`; `GetImageSize` 50 feeds the actual width/height to conditioning 32.
    The workflow note says the effective range is about 4..20 MP and that
    dropping the pixel value to 4 MP gives a faster, smaller run.  The final
-   image is resized back to the source frame dimensions by `ImageResizeKJv2` 65
-   (width/height from `GetImageSize` 66 of the source 45), and the source alpha
-   mask 45.1 is reattached by `JoinImageWithAlpha` 68.
+   image is fitted into the source frame width×height box by `ImageResizeKJv2`
+   65 (width/height from `GetImageSize` 66 of the source 45), and the source
+   alpha mask 45.1 is reattached by `JoinImageWithAlpha` 68; the fitted size is
+   recorded in the state and may be a few pixels smaller on one side.
 5. **Sampling settings are fixed by the checkpoint.**  KSampler 38 uses seed
    `6912467726990`, steps 6, cfg 1, sampler `euler`, scheduler `simple`, denoise
-   1; the negative is `ConditioningZeroOut` 33.  The user prompt 43 is
+   1; the negative is `ConditioningZeroOut` 33.  The seed is always fixed in
+   the repository and in every wrapper run: human node 38
+   `control_after_generate=fixed` (the attachment's `randomize` was corrected by
+   operator order), API node 38 carries the numeric seed only, and the wrapper
+   validator rejects any seed other than `6912467726990` or a non-fixed
+   control.  The user prompt 43 is
    `Enhance the quality of <Picture 1> into a clean, sharp, high-detail version
    of this single frame, removing blur and compression noise. Keep the style,
    composition, colors, lighting and all objects exactly as in <Picture 1>; do
@@ -163,17 +183,88 @@ produced by the pilot run; 11 frames were produced in the full pass, average
 112.92 s per produced frame); 22 intermediate 16 MP PNGs (raw and temporary
 final copies) were unlinked after the final downloads.  That is a receipt of
 the class/behaviour of the model on ACCEPT, not a benchmark of the exact new
-attachment seed `6912467726990`: the new `minimax_h3_i2i.json` /
-`minimax_h3_i2i_api.json` pair in this folder has 25 nodes and node 65 reads
-decoded image 42 directly with `keep_proportion=resize`, and it has not been
-re-run for this card.  No output picture, model file or game data is in this
-repository; output stays in a separate work directory outside git.
+attachment seed `6912467726990`; the new `minimax_h3_i2i.json` /
+`minimax_h3_i2i_api.json` pair has 25 nodes and node 65 reads decoded image 42
+directly with `keep_proportion=resize`.  On 23.12.2026 this exact new pair was
+smoke-run through the wrapper on two first frames, both 8-bit RGBA, failed 0:
+
+* `CPS/AK'SHEL.CPS/frame_000.png`: source 1112×792 → output 1107×792 RGBA,
+  1,348,614 B, sha256 `e93bb33f72637f63df3ea82c250dcbe4e962d2a9fab749594d8f66d7bc6db330`,
+  104.40 s;
+* `WSA/ACCEPT.WSA/frame_000.png`: source 704×480 → output 704×477 RGBA,
+  767,872 B, sha256 `e620903ded8b49d8669b96e7df3d5bf5e8baf15eafba0e06bf1fa915291a368e`,
+  116.28 s.
+
+A resume dry run recognised both as `up_to_date`; server input and output
+leftovers were 0.  The output-pixel difference from the source box is the
+`resize` fit described above, not a failed job; the old companion graph's
+`pad_edge` branch produced exact 704×480 on ACCEPT but is not the new
+attachment.  The full 434-frame first-frame pack has not been run for this
+card.  No output picture, model file or game data is in this repository;
+output stays in a separate work directory outside git.
 
 The full-sequence constraint from the operator is the operative measurement
 for this stage: about 1 minute per frame on RTX 5090-class hardware, with many
 deviations between independently produced frames (colours, lights, etc.).  The
 first frame is what this workflow is for; the LTX propagation stage carries the
 rest of the sequence.
+
+## The `minimax_ltx_x4` first-frame pack wrapper
+
+`minimax_ltx_x4.py` walks the factor-4 `AssetsImproved` pack's `CPS` and `WSA`
+directories and takes every sequence folder's first frame, `frame_000.png`.
+CPS is baked in full because the new animations are composited over those
+screens; CPS and WSA go through the same MiniMax first-frame stage.  The
+relative directory layout is mirrored exactly, including nested sequence
+folders `CPS/BRIDGE.CPS/ENG_INTRO3.PAK` and
+`WSA/WRITE3E.WSA/ENG_GENERAL.PAK`, `WSA/WRITE4E.WSA/ENG_GENERAL.PAK`.  Only the
+first frame of each sequence is written; the additional WSA frames are left to
+later waves.  The W43.18 source pack has 434 first frames (136 CPS + 298 WSA;
+source payload 320,162,850 B), of which 56 CPS and 64 WSA first frames have a
+side not a multiple of 32.
+
+Run from the port root (the source is read-only; the output stays outside git):
+
+    python3 AssetsImprovementPipelines/MiniMaxH3Image/minimax_ltx_x4.py \
+        --source AssetsImproved --out minimax_ltx_x4 \
+        --server http://127.0.0.1:8188 \
+        --comfy-input-dir /opt/comfyui/input \
+        --comfy-output-dir /opt/comfyui/output80
+
+    # validate workflow + plan, contact nothing
+    python3 AssetsImprovementPipelines/MiniMaxH3Image/minimax_ltx_x4.py \
+        --source AssetsImproved --out minimax_ltx_x4 --dry-run
+
+Output layout is `minimax_ltx_x4/CPS/<path>/frame_000.png` and
+`minimax_ltx_x4/WSA/<path>/frame_000.png` (same relative paths as the source),
+plus `minimax_ltx_x4/minimax_ltx_state.tsv` with columns
+`png`, `sha256_source`, `sha256_output`, `width`, `height`, `colour_type`,
+`time`.  Accepting a valid existing output is resume; the adoption of an
+unregistered output follows the SeedVR2 rule (only when it is not older than
+its source; a stale source or output digest rebakes it); `--force` rebakes;
+`--limit N` is for a smoke frame.
+
+The wrapper validates the API workflow before touching the server: exactly 25
+nodes (`29`..`68`), fixed seed `6912467726990` and a fixed `control_after_generate`
+when present, 6 steps, cfg 1, euler/simple, 16 MP
+resize chain, Qwen3.5 prompt enhancer, `JsonExtractString` key
+`expanded_caption`, node 65 reading 42 with `keep_proportion=resize`, node 68
+alpha 45.1 and `SaveImageAdvanced` 67 PNG 8-bit sRGB auto.  It queries
+`/object_info/<Class>` for every graph class and checks the model files,
+requires an empty `/queue`, uploads each source via multipart `/upload/image`
+with overwrite, sets only node 45's input name and node 67's unique temporary
+output prefix, polls `/history/<prompt_id>`, downloads node 67 via `/view`,
+validates PNG magic, 8-bit RGBA channel type and width/height not exceeding the
+source box; then writes the target atomically and updates the TSV.  Server
+outputs for the job and the uploaded input are removed from
+`--comfy-output-dir` / `--comfy-input-dir`; a timeout cancels only this prompt
+(delete pending / interrupt if running) and retries are bounded; output
+validation errors are not retried.  On Ctrl-C the current job is cancelled.
+`--exact-size` rejects the fitted dimensions instead of recording them.
+
+The tests run without ComfyUI:
+
+    python3 -m unittest -v test_minimax_ltx_x4.py
 
 ## The licences
 
@@ -188,7 +279,7 @@ limited community licence with a territorial grant and commercial conditions.
 | Qwen3-VL 32B MiniMax H3 text encoder file | the repackaged file is in the Comfy-Org/MiniMax-H3 repository whose model card is `minimax-h3-community-license-agreement` (**MiniMax H3 Community License Agreement**, dated 2026-08-02, separate from the H3-Image agreement): <https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/main/LICENSE>; upstream <https://huggingface.co/Qwen/Qwen3-VL-32B-Instruct> | Upstream Qwen3-VL-32B-Instruct weights are **Apache-2.0**.  The Comfy-Org/MiniMax-H3 file is a MiniMax H3 component distributed under the H3 community card; its territory is the same four excluded jurisdictions and the commercial terms differ from the H3-Image licence — read the official H3 licence before use. |
 | Qwen3.5 9B prompt-enhancer file | **Apache-2.0**: Comfy-Org/Qwen3.5 card <https://huggingface.co/Comfy-Org/Qwen3.5>; upstream Qwen3.5-9B <https://huggingface.co/Qwen/Qwen3.5-9B> | Repackaged GPTQ file for ComfyUI; upstream licence file <https://huggingface.co/Qwen/Qwen3.5-9B/blob/main/LICENSE>.  This is the model selected by both attachments for `TextGenerateV2`; it is not the optional official H3-Image-PE checkpoint. |
 | official MiniMax-H3-Image-PE (not used here) | part of MiniMax-H3-Image and under the MiniMax-H3-Image Community License Agreement; derived from Qwen3.8-27B Apache-2.0 — <https://huggingface.co/MiniMaxAI/MiniMax-H3-Image-PE> | The workflow's note names it as the official PE model; neither attachment loads it.  This repository ships no weights. |
-| the workflow JSON files and this README | **GPL-3.0** | this repository's own code and documentation |
+| the workflow JSON files, the wrapper, its tests and this README | **GPL-3.0** | this repository's own code and documentation |
 | ComfyUI core and `comfy_extras` nodes | **GPL-3.0** | installed separately on the server, not in this repository |
 | kijai/ComfyUI-KJNodes (`ImageResizeKJv2`) | **GPL-3.0** | installed separately; not in this repository |
 | the game and its assets | not in this repository | no game file, archive, ISO, picture or save is committed here |
@@ -205,7 +296,8 @@ pointer to its terms.
 
 The ComfyUI server, the four model files, the Qwen prompt-enhancer and the
 optional node pack are installed separately on the kit, not in this
-repository.  The repository holds only the two workflow files, this `README.md`
-and the row in the pipelines index — the receipt, not the weights and not the
-pictures.  The x4 source frames and the improved first-frame outputs stay in
-the work directories outside git.
+repository.  The repository holds the two workflow files, the wrapper, its
+tests, this `README.md` and the row in the pipelines index — the receipt, not
+the weights and not the pictures.  The x4 source frames and the improved
+first-frame outputs stay in the work directories outside git (`minimax_ltx_x4`
+is not committed).

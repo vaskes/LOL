@@ -632,7 +632,7 @@
       ],
       "widgets_values": [
         6912467726990,
-        "randomize",
+        "fixed",
         6,
         1,
         "euler",
@@ -641,7 +641,7 @@
       ],
       "widgets_values_named": {
         "seed": 6912467726990,
-        "control_after_generate": "randomize",
+        "control_after_generate": "fixed",
         "steps": 6,
         "cfg": 1,
         "sampler_name": "euler",
