@@ -7,13 +7,13 @@ and every member is a subdirectory with the frames of the animation: every
 PNG of the member and of its subfolders, in the natural order of the names.
 A member with one file is a sequence of one file.
 
-The folders of the upscales are next to the pack: the folder of the pack is
-the base (the pictures of the game as they are) and every folder
+The folders of the upscales are next to the pack: the folder of the pack is the base (the pictures of the game as they are) and every folder
 <name>_x<N> next to it is the pictures of the factor N (the upscale of the
 model: the folder png_x2 is the pack in the factor 2, png_x4 in the factor 4
-and so on).  The viewer shows a tab for every folder it finds, and the tab
-switches the active folder: the list and the pictures come from the folder
-of the tab.
+and so on).  Named variants <name>_x<N>_<tag> (e.g. png_x4_qwen_i2i, the Qwen
+2.1 i2i run over the x4 pictures) are tabs of their own labelled x4 <tag>.
+The viewer shows a tab for every folder it finds, and the tab switches the
+active folder: the list and the pictures come from the folder of the tab.
 
 The index is not built once: every request of the list checks the signature
 of the tree (the names, the sizes and the times of the files) and rebuilds
@@ -50,6 +50,7 @@ from urllib.parse import unquote, urlparse, quote, parse_qs
 
 FRAME_RE = re.compile(r"^frame_([0-9]+)[.]png$")
 VARIANT_RE = re.compile(r"^(?P<base>.+)_x(?P<factor>[0-9]+)$")
+NAMED_VARIANT_RE = re.compile(r"^(?P<base>.+?)_x(?P<factor>[0-9]+)_(?P<tag>[A-Za-z0-9_.-]+)$")
 PNG_SIG = bytes([137, 80, 78, 71, 13, 10, 26, 10])
 NULL = bytes([0])
 
@@ -129,13 +130,20 @@ def detect_variants(root):
     except OSError:
         names = []
     found = []
+    named = []
     for name in names:
         match = VARIANT_RE.match(name)
-        if not match or match.group("base") != base:
+        if match and match.group("base") == base:
+            path = os.path.join(parent, name)
+            if os.path.isdir(path):
+                found.append((int(match.group("factor")), path))
             continue
-        path = os.path.join(parent, name)
-        if os.path.isdir(path):
-            found.append((int(match.group("factor")), path))
+        named_match = NAMED_VARIANT_RE.match(name)
+        if named_match and named_match.group("base") == base:
+            path = os.path.join(parent, name)
+            if os.path.isdir(path):
+                named.append((int(named_match.group("factor")),
+                              named_match.group("tag"), path))
     # The production upscale lives in the repository directory AssetsImproved
     # at the root of the port (CPS, WSA, SHP).  The pack of the game
     # (game/graphics/png) gets it as the factor 4 tab when png_x4 is not there.
@@ -145,6 +153,12 @@ def detect_variants(root):
         found.append((4, improved))
     for factor, path in sorted(found):
         variants.append({"id": "x%d" % factor, "label": "x%d" % factor,
+                         "factor": factor, "root": path})
+    # Named folders of the same pack (e.g. png_x4_qwen_i2i, the Qwen 2.1 i2i
+    # run over the x4 pictures) are tabs of their own: x4 qwen i2i.
+    for factor, tag, path in sorted(named):
+        variants.append({"id": "x%d_%s" % (factor, tag),
+                         "label": "x%d %s" % (factor, tag),
                          "factor": factor, "root": path})
     return variants
 
