@@ -21,7 +21,7 @@ work with the SeedVR2 improved frames: after the upscale the picture consists
 of large square domains of pixels, and those models treat such graphical
 content as one indivisible background, with no way to isolate individual
 objects for animation.  The Qwen edit step is necessary for the LTS propagate
-workflow or for complete scene regeneration in MiniMax H3 through the ref3v
+workflow or for complete scene regeneration in MiniMax H3 through the ref2va
 workflow.  The Qwen pass therefore produces an edited version of the x4
 frames that keeps the original picture's structure and alpha while improving
 quality, exposure and consistency, ready for those downstream stages.
