@@ -326,7 +326,7 @@
         1
       ],
       "upscale_method": "area",
-      "keep_proportion": "resize",
+      "keep_proportion": "stretch",
       "pad_color": "0, 0, 0",
       "crop_position": "center",
       "divisible_by": 0,

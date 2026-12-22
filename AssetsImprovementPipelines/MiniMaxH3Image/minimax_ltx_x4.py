@@ -142,27 +142,14 @@ class OutputValidationError(ValueError):
     """The downloaded final PNG does not satisfy the pack's image contract."""
 
 
-def validate_final_png(data: bytes, expected_width: int, expected_height: int,
-                       exact_size: bool = False) -> PngInfo:
-    """Validate the final RGBA PNG and its size against the source frame box.
-
-    The attached workflow resizes the generated frame with
-    ImageResizeKJv2(keep_proportion="resize"), which fits the generated aspect
-    into the source width x height box; sources whose sides are not multiples
-    of 32 can therefore come back a few pixels smaller on one side.  The runner
-    records and accepts that fit by default, refuses expansion, and can reject
-    any difference with ``--exact-size``.
-    """
+def validate_final_png(data: bytes, expected_width: int,
+                       expected_height: int) -> PngInfo:
+    """Require an 8-bit RGBA PNG with exactly the source frame dimensions."""
     info = parse_png_header(data)
     if info.bit_depth != 8 or info.colour_type != 6:
         raise OutputValidationError("output must be 8-bit RGBA, got %d-bit %s"
                                     % (info.bit_depth, info.colour_name))
-    if info.width > expected_width or info.height > expected_height:
-        raise OutputValidationError("output size %dx%d exceeds source %dx%d"
-                                    % (info.width, info.height,
-                                       expected_width, expected_height))
-    if exact_size and (info.width != expected_width
-                       or info.height != expected_height):
+    if info.width != expected_width or info.height != expected_height:
         raise OutputValidationError("output size %dx%d != source %dx%d"
                                     % (info.width, info.height,
                                        expected_width, expected_height))
@@ -265,7 +252,7 @@ def validate_workflow(workflow: Dict[str, Any]) -> None:
             ("65", "width", ["66", 0]),
             ("65", "height", ["66", 1]),
             ("65", "upscale_method", "area"),
-            ("65", "keep_proportion", "resize"),
+            ("65", "keep_proportion", "stretch"),
             ("65", "pad_color", "0, 0, 0"),
             ("65", "crop_position", "center"),
             ("65", "divisible_by", 0),
@@ -428,14 +415,14 @@ def read_header(task: Task) -> PngInfo:
 
 
 def plan_task(task: Task, state: Dict[str, StateEntry], out_root: str,
-              force: bool, exact_size: bool = False
-              ) -> Tuple[str, str, PngInfo, str]:
+              force: bool) -> Tuple[str, str, PngInfo, str]:
     """Return (action, target, source_info, source_sha).
 
     action is work, up_to_date or adopted.  An unregistered valid output is
     adopted only when it is not older than its source frame (the same rule as
     SeedVR2's x4_state adoption after a stale re-bake).  An output whose stored
-    source or output digest changed is stale and is baked again.
+    source or output digest changed is stale and is baked again.  A valid
+    output must be 8-bit RGBA and have exactly the source dimensions.
     """
     source_info = read_header(task)
     source_sha = sha256_file(task.source)
@@ -445,12 +432,9 @@ def plan_task(task: Task, state: Dict[str, StateEntry], out_root: str,
     output_info = read_png_info(target)
     if output_info is None:
         return "work", target, source_info, source_sha
-    if (output_info.width > source_info.width
-            or output_info.height > source_info.height
+    if (output_info.width != source_info.width
+            or output_info.height != source_info.height
             or output_info.bit_depth != 8 or output_info.colour_type != 6):
-        return "work", target, source_info, source_sha
-    if exact_size and (output_info.width != source_info.width
-                       or output_info.height != source_info.height):
         return "work", target, source_info, source_sha
     output_sha = sha256_file(target)
     entry = state.get(task.rel)
@@ -723,9 +707,8 @@ def _upload_local_path(input_dir: Optional[str], name: str,
 def run_one(client: ComfyClient, base_workflow: Dict[str, Any], task: Task,
             source_info: PngInfo, upload_name: str, output_prefix: str,
             timeout_s: float, input_dir: Optional[str],
-            output_dir: Optional[str], log: Any,
-            exact_size: bool = False) -> Tuple[bytes, PngInfo,
-                                               Dict[str, Any], float]:
+            output_dir: Optional[str], log: Any) -> Tuple[bytes, PngInfo,
+                                                         Dict[str, Any], float]:
     """Upload one source frame, run the workflow, and return the final PNG."""
     upload = client.upload_image(task.source, upload_name)
     returned_name = upload.get("name") or upload_name
@@ -750,8 +733,7 @@ def run_one(client: ComfyClient, base_workflow: Dict[str, Any], task: Task,
         data = client.download(chosen.get("filename"),
                                chosen.get("subfolder", ""),
                                chosen.get("type", "output"))
-        info = validate_final_png(data, source_info.width, source_info.height,
-                                  exact_size=exact_size)
+        info = validate_final_png(data, source_info.width, source_info.height)
         removed = prune_server_outputs(item, output_dir)
         if output_dir and removed < len(_collect_images(item)):
             log("  WARNING: %d server output file(s) could not be removed"
@@ -827,8 +809,6 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
                         help="process only the first N selected tasks (smoke test)")
     parser.add_argument("--force", action="store_true",
                         help="bake selected frames again even when outputs exist")
-    parser.add_argument("--exact-size", action="store_true",
-                        help="require output dimensions equal the source frame")
     parser.add_argument("--dry-run", action="store_true",
                         help="print the plan only; do not contact ComfyUI or write")
     parser.add_argument("--comfy-input-dir",
@@ -879,16 +859,10 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         return 2
 
     plan = []
-    size_fit = 0
     for task in tasks:
         action, target, source_info, source_sha = plan_task(
-            task, state, out_root, args.force, args.exact_size)
+            task, state, out_root, args.force)
         plan.append((task, action, target, source_info, source_sha))
-        if action == "work" and os.path.exists(target):
-            existing = read_png_info(target)
-            if existing and (existing.width != source_info.width
-                             or existing.height != source_info.height):
-                size_fit += 1
     planned = {"work": 0, "up_to_date": 0, "adopted": 0}
     source_bytes = 0
     for task, action, target, info, sha in plan:
@@ -896,10 +870,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         source_bytes += os.stat(task.source).st_size
         log("  PLAN %-10s %s %dx%d %s"
             % (action, task.rel, info.width, info.height, info.colour_name))
-    log("PLAN total=%d work=%d up_to_date=%d adopted=%d source_bytes=%d "
-        "existing_size_fit=%d exact_size=%s"
+    log("PLAN total=%d work=%d up_to_date=%d adopted=%d source_bytes=%d"
         % (len(plan), planned["work"], planned["up_to_date"],
-           planned["adopted"], source_bytes, size_fit, args.exact_size))
+           planned["adopted"], source_bytes))
     if args.dry_run:
         log("DRYRUN_DONE planned_work=%d up_to_date=%d adopted=%d"
             % (planned["work"], planned["up_to_date"], planned["adopted"]))
@@ -940,7 +913,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                 data, info, image, secs = run_one(
                     client, workflow, task, source_info, upload_name,
                     output_prefix, args.frame_timeout, args.comfy_input_dir,
-                    args.comfy_output_dir, log, exact_size=args.exact_size)
+                    args.comfy_output_dir, log)
                 write_atomic(target, data, run_id)
                 output_sha = hashlib.sha256(data).hexdigest()
                 state[task.rel] = StateEntry(source_sha, output_sha,
@@ -952,16 +925,11 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                 bytes_sum += len(data)
                 seconds_sum += secs
                 average = seconds_sum / produced if produced else 0.0
-                fit_note = (""
-                            if (info.width, info.height) ==
-                            (source_info.width, source_info.height)
-                            else " source_dims=%dx%d" % (source_info.width,
-                                                         source_info.height))
                 log("[%d/%d] DONE %s bytes=%d sec=%.2f elapsed=%.1f avg=%.2f "
-                    "dims=%dx%d %s%s server=%s"
+                    "dims=%dx%d %s server=%s"
                     % (index, len(plan), task.rel, len(data), secs,
                        time.time() - started, average, info.width,
-                       info.height, info.colour_name, fit_note,
+                       info.height, info.colour_name,
                        image.get("filename")))
                 last_error = None
                 break

@@ -36,36 +36,37 @@ with a native canvas of about 16 megapixels (effective working range about
 one already upscaled x4 WSA frame, not the original 1x pack.  It upscales the
 input to a 16 MP edit canvas, lets the prompt enhancer rewrite the user
 instruction into an `expanded_caption`, runs the 6-step diffusion edit at the
-16 MP canvas, fits the generated picture into the source frame's width×height
-box with `ImageResizeKJv2` (`area`, `keep_proportion=resize`), reattaches the
-source alpha with `JoinImageWithAlpha`, and writes a PNG with
-`SaveImageAdvanced`.  The fit is aspect-preserving from the 32-aligned edit
-canvas: when the generated aspect differs slightly from the source box, one
-side of the output can be a few pixels smaller than the source (measured:
-1112×792 → 1107×792 and 704×480 → 704×477); the wrapper records the actual
-dimensions and refuses expansion, with `--exact-size` to make any difference a
-failure.
+16 MP canvas, resizes the generated picture to the **exact** source frame
+width×height with `ImageResizeKJv2` (`area`, `keep_proportion=stretch`),
+reattaches the source alpha with `JoinImageWithAlpha`, and writes a PNG with
+`SaveImageAdvanced`.  `stretch` is the operator's correction of the original
+attachment's `resize` choice: in KJNodes `resize` fits the generated aspect
+inside the source box and produced smaller frames (measured 1112×792 → 1107×792
+and 704×480 → 704×477), while `stretch` reaches exactly the source width×height
+without padding or cropping (measured 1112×792 → 1112×792 and 704×480 →
+704×480); the wrapper requires exact dimensions and fails on any mismatch.
 
 The folder has the two operator workflow files and the pack wrapper with its
 tests:
 
 | file | format | bytes | sha256 | what it is |
 |---|---|---:|---|---|
-| `minimax_h3_i2i.json` | ComfyUI UI workflow (human) | 116,628 | `edac5cf6d9a35231853aaf35b345aa95b676d596908c3484bc068bb2a5712755` | the human workflow: 25 logical nodes + 4 `MarkdownNote` notes (node ids 27, 28, 55, 59), 34 links, last node 68, last link 104; no subgraph; no image-scale or raw-save side branch; KSampler 38 seed 6912467726990 with `control_after_generate=fixed` (operator correction from the attachment's `randomize`) |
-| `minimax_h3_i2i_api.json` | ComfyUI API workflow | 46,020 | `4789143dd6b4fd4fab098a8de499f2234be9021252be97453e550ba74b8c26c5` | flattened API graph of the same 25 nodes, node ids 29..68; `POST /prompt` payload, fixed numeric seed 6912467726990 |
-| `minimax_ltx_x4.py` | Python wrapper | 43,112 | `369badb7a4d12383e1401b9c00644323f0735e8a03f4922f8a61491d0f5e207a` | builds the first-frame pack `minimax_ltx_x4` from `AssetsImproved` CPS and WSA with the API workflow; standard-library HTTP, state, resume, validation and pruning; rejects a non-fixed/randomise seed control and any seed other than 6912467726990 |
-| `test_minimax_ltx_x4.py` | Python unittest | 9,908 | `f07143c900005fa4916d2ce2989f72a37342c259659787d56355f2e1a0b5f193` | 11 unit tests: workflow validation/tamper traps, randomize-seed trap, human-vs-API graph, first-frame discovery with nested paths, PNG contract, state roundtrip |
+| `minimax_h3_i2i.json` | ComfyUI UI workflow (human) | 116,630 | `80ac41d4b924eab6bbc3bb89468af03ab2db5a988f9afab046ee3b8937ed5206` | the human workflow: 25 logical nodes + 4 `MarkdownNote` notes (node ids 27, 28, 55, 59), 34 links, last node 68, last link 104; no subgraph; no image-scale or raw-save side branch; KSampler 38 seed 6912467726990 with `control_after_generate=fixed`; node 65 `keep_proportion=stretch` (two operator corrections from the attachment) |
+| `minimax_h3_i2i_api.json` | ComfyUI API workflow | 46,021 | `d4c00c2ed1605c3ea9e4a228a8540b5852f557f19f67c44968e444d70532959a` | flattened API graph of the same 25 nodes, node ids 29..68; `POST /prompt` payload, fixed numeric seed 6912467726990, node 65 `keep_proportion=stretch` |
+| `minimax_ltx_x4.py` | Python wrapper | 41,237 | `6e5576eb4e48326dcc9343ea49ca499cffd0aa85d5d40323a7f95174a91af577` | builds the first-frame pack `minimax_ltx_x4` from `AssetsImproved` CPS and WSA with the API workflow; standard-library HTTP, state, resume, validation and pruning; rejects a non-fixed/randomise seed control, any seed other than 6912467726990, any keep_proportion other than `stretch` and any output size different from the source |
+| `test_minimax_ltx_x4.py` | Python unittest | 10,276 | `5d0ba1e2d1c2a70054acf3c1e5a2ee04538be31c9dc2a55b10e556fc2c77d48f` | 11 unit tests: workflow validation/tamper traps, randomize-seed trap, `resize`/`pad_edge`/`crop` mode traps, human-vs-API graph, first-frame discovery with nested paths, exact-dimension PNG contract, state roundtrip |
 
-The API file is the operator's API attachment unchanged.  The human file is the
-operator's attachment with one ordered correction: KSampler 38
-`control_after_generate` changed from `randomize` to `fixed` in both its
-`widgets_values` array and its `widgets_values_named` map; the seed itself
-`6912467726990` is unchanged.  Both human and API graphs now carry the same
-fixed seed; the wrapper refuses any other seed and refuses a randomise control.
-The API graph was checked node by node against the human graph: 25 of 25
-logical nodes and all active links match, and the four `MarkdownNote` entries
-are UI-only.  The template's placeholder input is `frame_000.png`; a runner
-sets the real source frame path per job.
+Both files are the operator's attachments with ordered corrections.  Human
+node 38 `control_after_generate` changed `randomize` → `fixed` in both widgets
+representations, and human node 65 changed `keep_proportion` `resize` →
+`stretch` (both widgets representations); API node 65 changed `resize` →
+`stretch` and its numeric seed was already the fixed `6912467726990`.  The
+seed `6912467726990` is now the same everywhere; the wrapper rejects any other
+seed, a randomise control, any other keep_proportion mode and any final size
+that differs from the source.  The API graph was checked node by node against
+the human graph: 25 of 25 logical nodes and all active links match, and the
+four `MarkdownNote` entries are UI-only.  The template's placeholder input is
+`frame_000.png`; a runner sets the real source frame path per job.
 
 ## The models used and their licences
 
@@ -105,10 +106,11 @@ uses the `minimax_i2i/` folder names as installed on that server.
    `area`; `GetImageSize` 50 feeds the actual width/height to conditioning 32.
    The workflow note says the effective range is about 4..20 MP and that
    dropping the pixel value to 4 MP gives a faster, smaller run.  The final
-   image is fitted into the source frame width×height box by `ImageResizeKJv2`
-   65 (width/height from `GetImageSize` 66 of the source 45), and the source
-   alpha mask 45.1 is reattached by `JoinImageWithAlpha` 68; the fitted size is
-   recorded in the state and may be a few pixels smaller on one side.
+   image is resized to the exact source frame width×height by `ImageResizeKJv2`
+   65 (`keep_proportion=stretch`, width/height from `GetImageSize` 66 of the
+   source 45), and the source alpha mask 45.1 is reattached by
+   `JoinImageWithAlpha` 68; padding and cropping are not used and the output
+   must equal the source dimensions.
 5. **Sampling settings are fixed by the checkpoint.**  KSampler 38 uses seed
    `6912467726990`, steps 6, cfg 1, sampler `euler`, scheduler `simple`, denoise
    1; the negative is `ConditioningZeroOut` 33.  The seed is always fixed in
@@ -145,7 +147,7 @@ the custom node pack <https://github.com/kijai/ComfyUI-KJNodes>.
   negative branch.
 * **Sampling/decoding:** `KSampler` 38 (model 29, positive 32, negative 33,
   latent 32.1) -> `VAEDecode` 42 (vae 31) -> `ImageResizeKJv2` 65
-  (`area`, `keep_proportion=resize`, `divisible_by=0`, device `gpu`, image 42,
+  (`area`, `keep_proportion=stretch`, `divisible_by=0`, device `gpu`, image 42,
   width/height from `GetImageSize` 66 of 45) -> `JoinImageWithAlpha` 68 (alpha
   45.1) -> `SaveImageAdvanced` 67 (prefix `ComfyUI`, PNG, 8-bit, sRGB,
   `format.channels=auto`).
@@ -185,23 +187,27 @@ final copies) were unlinked after the final downloads.  That is a receipt of
 the class/behaviour of the model on ACCEPT, not a benchmark of the exact new
 attachment seed `6912467726990`; the new `minimax_h3_i2i.json` /
 `minimax_h3_i2i_api.json` pair has 25 nodes and node 65 reads decoded image 42
-directly with `keep_proportion=resize`.  On 23.12.2026 this exact new pair was
-smoke-run through the wrapper on two first frames, both 8-bit RGBA, failed 0:
+directly with `keep_proportion=stretch` after the W43.19 correction.  The
+earlier W43.18 `resize` smoke produced smaller fitted frames (1112×792 → 1107×792
+and 704×480 → 704×477); the operator called that a serious error and ordered
+exact source dimensions without padding or cropping.  On 23.12.2026 the
+corrected `stretch` pair was smoke-run through the wrapper on the same two first
+frames, both 8-bit RGBA and exactly the source dimensions, failed 0:
 
-* `CPS/AK'SHEL.CPS/frame_000.png`: source 1112×792 → output 1107×792 RGBA,
-  1,348,614 B, sha256 `e93bb33f72637f63df3ea82c250dcbe4e962d2a9fab749594d8f66d7bc6db330`,
-  104.40 s;
-* `WSA/ACCEPT.WSA/frame_000.png`: source 704×480 → output 704×477 RGBA,
-  767,872 B, sha256 `e620903ded8b49d8669b96e7df3d5bf5e8baf15eafba0e06bf1fa915291a368e`,
-  116.28 s.
+* `CPS/AK'SHEL.CPS/frame_000.png`: source 1112×792 → output 1112×792 RGBA,
+  1,366,619 B, sha256 `3ef8adb977269a078f88f0fbffd30e0772d232e34054b6054d20f990a888d843`,
+  98.29 s;
+* `WSA/ACCEPT.WSA/frame_000.png`: source 704×480 → output 704×480 RGBA,
+  753,754 B, sha256 `f27fa6396206c05cbd74e71e4912b6af68cbb71b99c639c168ac597bd0c951c5`,
+  106.43 s.
 
-A resume dry run recognised both as `up_to_date`; server input and output
-leftovers were 0.  The output-pixel difference from the source box is the
-`resize` fit described above, not a failed job; the old companion graph's
-`pad_edge` branch produced exact 704×480 on ACCEPT but is not the new
-attachment.  The full 434-frame first-frame pack has not been run for this
-card.  No output picture, model file or game data is in this repository;
-output stays in a separate work directory outside git.
+A resume dry run recognised both as `up_to_date` (`total=434, work=432,
+up_to_date=2` when the smoke root was inspected); server input and output
+leftovers were 0.  The old companion graph's `pad_edge` branch also produced
+exact 704×480 on ACCEPT but is not this attachment.  The full 434-frame
+first-frame pack has not been run for this card.  No output picture, model file
+or game data is in this repository; output stays in a separate work directory
+outside git.
 
 The full-sequence constraint from the operator is the operative measurement
 for this stage: about 1 minute per frame on RTX 5090-class hardware, with many
@@ -248,19 +254,20 @@ The wrapper validates the API workflow before touching the server: exactly 25
 nodes (`29`..`68`), fixed seed `6912467726990` and a fixed `control_after_generate`
 when present, 6 steps, cfg 1, euler/simple, 16 MP
 resize chain, Qwen3.5 prompt enhancer, `JsonExtractString` key
-`expanded_caption`, node 65 reading 42 with `keep_proportion=resize`, node 68
+`expanded_caption`, node 65 reading 42 with `keep_proportion=stretch`, node 68
 alpha 45.1 and `SaveImageAdvanced` 67 PNG 8-bit sRGB auto.  It queries
 `/object_info/<Class>` for every graph class and checks the model files,
 requires an empty `/queue`, uploads each source via multipart `/upload/image`
 with overwrite, sets only node 45's input name and node 67's unique temporary
 output prefix, polls `/history/<prompt_id>`, downloads node 67 via `/view`,
-validates PNG magic, 8-bit RGBA channel type and width/height not exceeding the
-source box; then writes the target atomically and updates the TSV.  Server
-outputs for the job and the uploaded input are removed from
+validates PNG magic, 8-bit RGBA channel type and width/height exactly equal to
+the source frame; then writes the target atomically and updates the TSV.
+Server outputs for the job and the uploaded input are removed from
 `--comfy-output-dir` / `--comfy-input-dir`; a timeout cancels only this prompt
 (delete pending / interrupt if running) and retries are bounded; output
 validation errors are not retried.  On Ctrl-C the current job is cancelled.
-`--exact-size` rejects the fitted dimensions instead of recording them.
+Any mismatched final size is a validation error; padding, cropping and the
+former `resize` fit are rejected.
 
 The tests run without ComfyUI:
 

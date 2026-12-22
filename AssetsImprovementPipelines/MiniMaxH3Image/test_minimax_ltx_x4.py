@@ -36,10 +36,12 @@ class WorkflowTests(unittest.TestCase):
             minimax.validate_workflow(workflow)
 
     def test_tampered_resize_mode_is_rejected(self):
-        workflow = json.loads(json.dumps(self.workflow))
-        workflow["65"]["inputs"]["keep_proportion"] = "pad_edge"
-        with self.assertRaises(ValueError):
-            minimax.validate_workflow(workflow)
+        for mode in ("resize", "pad_edge", "crop"):
+            with self.subTest(mode=mode):
+                workflow = json.loads(json.dumps(self.workflow))
+                workflow["65"]["inputs"]["keep_proportion"] = mode
+                with self.assertRaises(ValueError):
+                    minimax.validate_workflow(workflow)
 
     def test_tampered_prompt_is_rejected(self):
         workflow = json.loads(json.dumps(self.workflow))
@@ -75,6 +77,11 @@ class WorkflowTests(unittest.TestCase):
                     "fixed")
                 self.assertEqual(node["widgets_values_named"]["seed"],
                                  self.workflow["38"]["inputs"]["seed"])
+            if node_id == 65:
+                self.assertEqual(node["widgets_values"][3], "stretch")
+                self.assertEqual(node["widgets_values_named"]["keep_proportion"],
+                                 "stretch")
+                self.assertEqual(api["inputs"]["keep_proportion"], "stretch")
             human_inputs = {item["name"]: item
                             for item in node.get("inputs", [])}
             for key, value in api["inputs"].items():
@@ -162,11 +169,10 @@ class PackAndStateTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             minimax.validate_final_png(fake_png_header(704, 480, colour=2),
                                        704, 480)
-        fit = minimax.validate_final_png(fake_png_header(704, 479), 704, 480)
-        self.assertEqual((fit.width, fit.height), (704, 479))
         with self.assertRaises(minimax.OutputValidationError):
-            minimax.validate_final_png(fake_png_header(704, 479), 704, 480,
-                                       exact_size=True)
+            minimax.validate_final_png(fake_png_header(704, 479), 704, 480)
+        with self.assertRaises(minimax.OutputValidationError):
+            minimax.validate_final_png(fake_png_header(705, 480), 704, 480)
 
     def test_state_roundtrip_and_plan(self):
         with tempfile.TemporaryDirectory() as root:
