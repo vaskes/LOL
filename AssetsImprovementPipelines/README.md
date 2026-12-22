@@ -16,6 +16,7 @@ build the port and to play it.
 | SeedVR2 | the upscale of the graphics of the pack: the pictures of the PNGs made bigger by a neural network | **production ready** — quality acceptable; the production pass of the factor 4 over CPS, WSA and SHP is done by the driver `SeedVR2/x4_pipeline.py`; the tiny marks of the SHP (the short side of 1..3 pixels) and the frames the model missed are upscaled by the nearest neighbour x4 | [`SeedVR2/`](SeedVR2/) |
 | ESRGAN | the direct pass of the ESRGAN models of the pixel art over the pack | **deprecated** — the results are unacceptable | [`ESRGAN/`](ESRGAN/) |
 | QwenImage21 | the Qwen Image 2.1 i2i edit stage over the SeedVR2 x4 frames: ordinary single-image edit and optical-guide edit | **experimental** — the workflows and the model card; research-licensed Qwen weights; the stage needed before the LTX propagate / MiniMax H3 ref2va workflows | [`QwenImage21/`](QwenImage21/) |
+| MiniMaxH3Image | the MiniMax H3 Image single-image edit stage: improvement of the **first frame** of a WSA sequence for the LTX propagation workflow | **experimental** — the workflow and the model card; community-licensed MiniMax-H3-Image weights with territorial/commercial conditions; full-sequence regeneration is extremely hardware consuming (~1 min/frame on RTX 5090-class hardware) and drifts in colours/lights per frame, so the intended use is only the first frame | [`MiniMaxH3Image/`](MiniMaxH3Image/) |
 
 The production pass is SeedVR2 with the factor 4
 (`--upscale_factor=4 --output=AssetsImproved` at the root of the port).  The
