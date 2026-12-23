@@ -71,12 +71,12 @@ Every other topic lives in its own guide.  Pick the one you need:
 1. **MiniMax M3**, in the agent framework **Mavis** — the developer of the
    code: the engine core, the host, the pipeline of the assets, the
    instruments of the gates and the diary of the work.
-2. **Qwen4-35B-A3B** — did all the dirty job with the WSA compositing.
-3. **DeepSeek-Flash-1214**, in the agent framework **Mavis** — the features of
-   the 15th and 16th of December: the debug of the intro and the prologue,
-   the 16:9 aspect ratio feature (the wide field of 428x200 and the frame of
-   416x234), the automap feature (the live panel of the atlas and of the
-   backpack).
+2. **DeepSeek-Flash-1214**, in the agent framework **Mavis** — did the rest of
+   the code-heavy lifting: the debug of the intro and the prologue, the 16:9
+   aspect ratio feature (the wide field of 428x200 and the frame of 416x234),
+   the automap feature (the live panel of the atlas and of the backpack).
+3. **Qwen4-35B-A3B** — assets regeneration and the dirty jobs: the WSA
+   compositing.
 4. **vaskes** — the human behind the project.
 
 Who did what, and who owns what, is in `NOTICE.md`.
