@@ -82,6 +82,41 @@ every file it built and the tool that built it.  The pipeline can check the
 tree against the manifest (`--check`) and can rebuild everything into a
 clean tree and compare it with the tree of the port (`--verify --work DIR`).
 
+## The pack of the factor 4 (the neural upscale, optional)
+
+The pack of the PNGs above is the factor 1 (the size of 1994).  A second tree
+of the same pictures, four times bigger, is `AssetsImproved/` at the root of
+the port — the factor 4.  It is optional: the port plays the factor-1 pack as
+it is.  It is made offline by the SeedVR2 pipeline in ComfyUI on a GPU (the
+pipeline, the models, the settings and the licences are in
+`AssetsImprovementPipelines/SeedVR2/README.md`; the rules of the upscale are
+in [Graphics](GRAPHICS.md#the-upscale-of-the-graphics-optional)).
+
+    python3 AssetsImprovementPipelines/SeedVR2/x4_pipeline.py \
+        --root "$PWD" --kind all --dry-run            # the plan: nothing is written
+    python3 AssetsImprovementPipelines/SeedVR2/x4_pipeline.py \
+        --root "$PWD" --kind all --log /tmp/x4.log    # the whole pass
+
+`AssetsImproved/` is **not in git** (`.gitignore` has `/AssetsImproved/`):
+it is the same pack four times bigger, and neither the tree of the port nor
+this repository carries it.  A fresh clone gets it in one of two ways: run
+the pipeline on your own copy of the pack (the servers of ComfyUI and the
+weights are listed in the SeedVR2 README), or copy the directory from the
+private Gitea directory `AssetsImproved` (Git LFS).  Without the directory
+nothing breaks: the step 11d of `tools/build_from_iso.sh` prints `the pack of
+the factor 4 needs AssetsImproved: skipped` and removes the link.
+
+With the directory in place, `tools/build_from_iso.sh` (step 11d) writes the
+manifest of the factor 4 (`game/graphics/png/manifest_x4.tsv`,
+`tools/make_x4_manifest.py`) and links `game/graphics/png_x4` to it:
+`game/graphics/png_x4 -> ../../AssetsImproved`.  The port takes the factor 4
+through `./run-x4.sh`; `./run-legacy.sh` stays on the factor 1.
+
+The pixel-art marks of the interface (the members `AUTOBUT.SHP` and
+`GAMESHP.SHP`), the tiny marks of the shapes and the map art are always the
+nearest neighbour x4, never the model; the exceptions and the state file of
+the pass are listed in the SeedVR2 README.
+
 ## The scripts of the game
 
 The scripts of the game (the members `.INF` of the packs of the CD) hold

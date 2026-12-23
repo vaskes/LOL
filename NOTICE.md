@@ -19,6 +19,9 @@ the corpus of the pixels (W26), the savegame of the port as a JSON document
 (W29).  The archive of the original delivery — the ISO of the game and the
 rights to it — is his, and it is not in this repository; he keeps the
 accounts of the publication, and he is the one who opens the repository.
+The copy is the GOG release of the game (the installer of GOG.com): the
+licence of that store permits the personal use of the copy, and the files
+of the copy stay on the kit — not a byte of them is published here.
 
 This project will never happen without ScummVM.
 

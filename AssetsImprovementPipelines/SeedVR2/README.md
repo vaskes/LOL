@@ -113,16 +113,25 @@ The upscaler is made of two models:
 
 The models of this workflow (the ones that are on the kit of the work):
 
-| the model | the file | the size | what it is |
-|---|---|---|---|
-| the DiT 7B (fp16) | `seedvr2_7b_fp16.safetensors` | 16 480 583 960 B (15.35 GiB) | the model of the workflow of this folder (the fattest of the kit) |
-| the DiT 7B (fp16, the name of the ema) | `seedvr2_ema_7b_fp16.safetensors` | 16 479 334 424 B (15.35 GiB) | the same weights, see the note below |
-| the DiT 7B sharp (fp16) | `seedvr2_ema_7b_sharp_fp16.safetensors` | 16 479 334 424 B (15.35 GiB) | the same, trained to keep the edges sharp |
-| the DiT 3B (fp16) | `seedvr2_ema_3b_fp16.safetensors` | 6 783 018 808 B (6.32 GiB) | the lighter and the faster model |
-| the DiT 3B (int8) | `seedvr2_3b_int8_convrot.safetensors` | 3 458 259 704 B (3.22 GiB) | the quantized model for the little memory |
-| the DiT 7B (GGUF Q8_0) | `seedvr2_ema_7b-Q8_0.gguf` | 8 835 170 080 B (8.23 GiB) | the quantized model of the pack |
-| the DiT 3B (GGUF Q8_0) | `seedvr2_ema_3b-Q8_0.gguf` | 3 660 613 984 B (3.41 GiB) | the quantized model of the pack |
-| the VAE | `ema_vae_fp16.safetensors` | 501 324 814 B (478 MiB) | the encoder and the decoder of the latents |
+| the model | the file | the size | what it is | the sha256 |
+|---|---|---|---|---|
+| the DiT 7B (fp16) | `seedvr2_7b_fp16.safetensors` | 16 480 583 960 B (15.35 GiB) | the model of the workflow of this folder (the fattest of the kit) | `2742ca6fee63bc5cc1773f426dd4b07b78cad27f51c9ea5cd42b035e6b592252` |
+| the DiT 7B (fp16, the name of the ema) | `seedvr2_ema_7b_fp16.safetensors` | 16 479 334 424 B (15.35 GiB) | the same weights, see the note below | `7b8241aa957606ab6cfb66edabc96d43234f9819c5392b44d2492d9f0b0bbe4a` |
+| the DiT 7B sharp (fp16) | `seedvr2_ema_7b_sharp_fp16.safetensors` | 16 479 334 424 B (15.35 GiB) | the same, trained to keep the edges sharp | `20a93e01ff24beaeebc5de4e4e5be924359606c356c9c51509fba245bd2d77dd` |
+| the DiT 3B (fp16) | `seedvr2_ema_3b_fp16.safetensors` | 6 783 018 808 B (6.32 GiB) | the lighter and the faster model | `2fd0e03a3dad24e07086750360727ca437de4ecd456f769856e960ae93e2b304` |
+| the DiT 3B (int8) | `seedvr2_3b_int8_convrot.safetensors` | 3 458 259 704 B (3.22 GiB) | the quantized model for the little memory | `c3dec8bcc5916843a8a858572970597462e1f2dc598d6dfd818f6cd40f53a157` |
+| the DiT 7B (GGUF Q8_0) | `seedvr2_ema_7b-Q8_0.gguf` | 8 835 170 080 B (8.23 GiB) | the quantized model of the pack | `669788655e8f15f306284f267a444e9766c8a421869577b16a961e43029c737b` |
+| the DiT 3B (GGUF Q8_0) | `seedvr2_ema_3b-Q8_0.gguf` | 3 660 613 984 B (3.41 GiB) | the quantized model of the pack | `be0d60083a2051a265eb4b77f28edf494e6db67ffc250216f32b72292e5cbd96` |
+| the VAE | `ema_vae_fp16.safetensors` | 501 324 814 B (478 MiB) | the encoder and the decoder of the latents | `20678548f420d98d26f11442d3528f8b8c94e57ee046ef93dbb7633da8612ca1` |
+
+**The digests** are the `sha256sum` of the files.  The same values are the LFS
+digests that the HuggingFace repositories name in the metadata of the files
+(`diffusion_models/` and `vae/` of <https://huggingface.co/Comfy-Org/SeedVR2>,
+the ema names of <https://huggingface.co/numz/SeedVR2_comfyUI>, the GGUF of
+<https://huggingface.co/cmeka/SeedVR2-GGUF>); they were checked against the
+files of the kit on 23.12.2026 — all 8 match.  To check a download:
+
+    sha256sum seedvr2_7b_fp16.safetensors ema_vae_fp16.safetensors
 
 (The `ema` in the name is the exponential moving average of the weights, the
 standard release of the model.)
