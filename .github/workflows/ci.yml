@@ -45,6 +45,12 @@ jobs:
           make -f lolcore/Makefile BUILD=build-ci progress-check
           make -f lolcore/Makefile BUILD=build-ci surface-rgba-check PNG=
 
+      - name: The self-tests of the Python tools (no game data)
+        run: |
+          python3 docs/port/acceptance/test_check_midi_manifest.py
+          python3 lol-fs/tests/test_lolfs.py
+          python3 AssetsImprovementPipelines/MiniMaxH3Image/test_minimax_ltx_x4.py
+
       - name: The smoke of lolcore without game data
         run: |
           set +e
