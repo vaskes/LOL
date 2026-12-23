@@ -19,10 +19,10 @@ A file of the CD (for example `LOLINTRO.DIP`) holds the text of the strings
 of a cinematic: the table of the offsets of the strings and the strings
 themselves.
 
-| часть | смысл |
+| part | meaning |
 |-------|-------|
-| 2 байта на строку | смещение строки от начала файла (16 бит, little endian) |
-| строки | текст, каждая строка закрыта нулевым байтом |
+| 2 bytes per line | line offset from the start of the file (16 bits, little endian) |
+| lines | text, each line terminated by a null byte |
 
 The first word of the table is the size of the table (two bytes per string),
 and it is the offset of the first string as well: the table of 1994 is read

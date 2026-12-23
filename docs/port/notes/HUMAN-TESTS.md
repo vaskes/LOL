@@ -142,14 +142,14 @@ operator and the build `build-asan`):
 
 The next report of the tester (18.12.2026, 00:34), as it came:
 
-    URBISH пройдены. все найденные баги тобой выходит закрыты.
+    URBISH passed. all bugs found by you appear to be closed.
 
 The mines of Urbish are completed by the tester (the level 13 of the mine,
 MINE LVL 1, and the level 14 below it; the saves of the pass are 137 and 144).
 The last report of the pass is the pit of the panel map (18.12 00:06, the save
 lol.167 SWAMPMISSINGHOLE); before it the operator confirmed the ground items
-after an in-game load: «Я пару раз оставил предметы вернулся были на месте,
-возможно починено».  The operator marks the bugs found in the pass as closed.
+after an in-game load: «I left items a couple of times and came back, they were still there,
+possibly fixed».  The operator marks the bugs found in the pass as closed.
 
 The bugs of the pass and the waves that closed them:
 

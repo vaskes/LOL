@@ -1,63 +1,62 @@
-# W9-VOICE-CLIPPING — откуда «речь клипает совсем чуть-чуть» (02.12.2026)
+# W9-VOICE-CLIPPING — where "speech clips just a tiny bit" comes from (02.12.2026)
 
-Отчёт оператора 02.12: «по звуку почти идеально, иногда речь клипает совсем
-чуть-чуть». Источников клиппинга два, и они разного рода.
+Operator report 02.12: "sound is almost perfect, sometimes speech clips just a
+tiny bit". There are two sources of clipping, and they are of different kinds.
 
-## 1. Сумма каналов микшера срезалась сверху — **починено**
+## 1. The sum of the mixer channels was clipped at the top — **fixed**
 
-Музыка и голос складываются в микшере, и их сумма не влезает в отсчёт
-`int16_t`. Жёсткий предел срезал верх: **18 отсчётов на пределе** в корпусе
-44100 Гц. Сейчас предел мягкий (колено 6% диапазона), сумма до предела не
-доходит, верх округляется. Прибор: `docs/port/acceptance/check_mixer_sum.py`,
-измерение — в `docs/port/notes/W9-MIXER-ACCEPTANCE.md`.
+Music and voice are summed in the mixer, and their sum does not fit into an
+`int16_t` sample. A hard limit clipped the top: **18 samples at the limit** in the
+44100 Hz corpus. Now the limit is soft (knee at 6% of the range), the sum does not
+reach the limit, and the top is rounded. Instrument: `docs/port/acceptance/check_mixer_sum.py`,
+measurement — in `docs/port/notes/W9-MIXER-ACCEPTANCE.md`.
 
-## 2. Сама запись 1994 года стоит на рельсе — **свойство источника, а не дефект порта**
+## 2. The 1994 recording itself sits on the rail — **a property of the source, not a port defect**
 
-Измерено по паку голосов (`game/audio/wav/voice/eng/**`, 123 файла,
-15 339 372 отсчёта, 44100 Гц):
+Measured over the voice pack (`game/audio/wav/voice/eng/**`, 123 files,
+15 339 372 samples, 44100 Hz):
 
 | | |
 |---|---|
-| отсчёты на пределе (`abs(x) >= 32767`) | **2857** (0,019%) |
-| серии по три и более отсчёта | 514 |
-| самая длинная серия | 17 отсчётов (385 мкс) |
-| файлы с наибольшим числом | PS_6B (300), PS_9H (223), PS_9F (200) |
+| samples at the limit (`abs(x) >= 32767`) | **2857** (0.019%) |
+| runs of three or more samples | 514 |
+| longest run | 17 samples (385 µs) |
+| files with the highest count | PS_6B (300), PS_9H (223), PS_9F (200) |
 
-**Откуда это.** Голоса 1994 года — 8-битные файлы Westwood VOC (22050 Гц) в
-`ENG/INTROVOC.PAK` и `VOC.PAK` CD. Декодер `tools/audio/prepare_audio.py`
-(`decode_voc`) читает байт как `(b - 128) << 8` — так же, как это делает
-декодер upstream (`audio/decoders/voc.cpp`: `(b << 8) ^ 0x8000`), — и байт
-`0x00` даёт ровно −32768, то есть рельс шкалы.
+**Where this comes from.** The 1994 voices are 8-bit Westwood VOC files (22050 Hz) in
+`ENG/INTROVOC.PAK` and `VOC.PAK` on the CD. The decoder `tools/audio/prepare_audio.py`
+(`decode_voc`) reads a byte as `(b - 128) << 8` — just as the upstream decoder does
+(`audio/decoders/voc.cpp`: `(b << 8) ^ 0x8000`), — and the byte
+`0x00` gives exactly −32768, i.e. the scale rail.
 
-В самих байтах CD серии нуля на рельсе есть. Пример (`PS_6B.VOC`, 22050 Гц,
-8 бит, байты вокруг самой длинной серии):
+In the CD bytes themselves there are runs of zero at the rail. Example (`PS_6B.VOC`, 22050 Hz,
+8 bit, bytes around the longest run):
 
     ... 220, 219, 224, 229, 230, 231, 232, 237, 239, 239, 224, 164, 42,
         0, 0, 0, 0, 0, 0, 0, 0, 0, 66, 116, 153, 206,
         255, 255, 255, 255, 255, 217, 200 ...
 
-Сигнал идёт вниз в рельс, стоит на нём девять байт и идёт вверх; вверху то
-же самое (пять байт `255`). **Запись 1994 года обрезана на рельсе** — так
-она и записана, и так её играла оригинальная игра на 8-битном звуке.
+The signal goes down into the rail, stays there for nine bytes, and goes up; at the top the
+same thing (five bytes of `255`). **The 1994 recording is clipped at the rail** — that is how
+it was recorded, and that is how the original game played it on 8-bit sound.
 
-**Почему серии в нашем WAV всегда нечётной длины.** Источник 22050 Гц, пак
-44100 Гц, интерполяция линейная: серия из k байт рельса даёт 2k−1 отсчётов
-рельса (1, 3, 5, … 17) — это и есть наблюдаемая картина, то есть серия
-источника размазана ресемплингом, а не придумана конвертацией.
+**Why runs in our WAV are always of odd length.** The source is 22050 Hz, the pack
+is 44100 Hz, interpolation is linear: a run of k rail bytes gives 2k−1 rail samples
+(1, 3, 5, … 17) — this is exactly the observed picture, i.e. the source run is
+smeared by resampling, not invented by conversion.
 
-## Что не сделано и почему
+## What was not done and why
 
-Верх записей 1994 года **не восстанавливается** (деклйипер): это было бы
-изменением звука игры, а решение о таком — за оператором. Порт играет тот
-звук, который записан на CD, и не прибавляет к нему ничего своего.
+The top of the 1994 recordings **is not restored** (declipper): that would be
+a change to the game's sound, and the decision on that belongs to the operator. The port plays the
+sound that is recorded on the CD, and adds nothing of its own to it.
 
-**Решение оператора (02.12): оставить как в оригинале.** Деклиппер не
-делается: порт играет ровно тот звук, который записан на CD, и обрезанность
-громких слогов 1994 года остаётся - она есть и в оригинале. Варианты, что
-были предложены (деклиппер в конвертации `tools/audio/prepare_audio.py` с
-пересборкой пака голосов и деклиппер на лету в микшере), отклонены.
+**Operator's decision (02.12): leave as in the original.** No declipper is
+done: the port plays exactly the sound recorded on the CD, and the clipping
+of loud syllables from 1994 remains — it is present in the original too. The options that
+were proposed (a declipper in the conversion `tools/audio/prepare_audio.py` with
+a rebuild of the voice pack, and an on-the-fly declipper in the mixer) were rejected.
 
-**Итог для оператора:** щелчки и срезанные вершины речи над музыкой (то, что
-было слышно) убраны - предел суммы стал мягким, отсчётов на пределе в
-корпусе теперь 0. Собственная обрезанность громких слогов 1994 года осталась
-(она есть и в оригинале) и по решению оператора остаётся.
+**Summary for the operator:** clicks and clipped speech peaks over the music (what
+was audible) are gone — the sum limit became soft, and there are now 0 samples at the limit in the corpus. The inherent clipping of loud syllables from 1994 remains
+(it is present in the original too) and by the operator's decision stays.

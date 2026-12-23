@@ -27,13 +27,13 @@ import socket, sys
 s = socket.create_connection(('127.0.0.1', $RFB), 3)
 print('RFB:', s.recv(12).decode(errors='replace').strip())
 s.close()"; then
-    echo "порт $RFB не слушает"
+    echo "port $RFB is not listening"
     kill "$VNC_PID" 2>/dev/null
     exit 1
 fi
 
-echo "дисплей $DISP, VNC на 127.0.0.1:$RFB"
-echo "оператор: ssh -L $RFB:127.0.0.1:$RFB workstation, затем VNC-клиент на localhost:$RFB"
+echo "display $DISP, VNC on 127.0.0.1:$RFB"
+echo "operator: ssh -L $RFB:127.0.0.1:$RFB workstation, then VNC client on localhost:$RFB"
 
 DISPLAY="$DISP" "$BIN" --path="$GAME" --lang=en --interactive ${FRAMES:+--quit-frames=$FRAMES} &
 GAME_PID=$!

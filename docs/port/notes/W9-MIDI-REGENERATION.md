@@ -1,7 +1,7 @@
 # W9-MIDI-REGENERATION — the music of the tree is regenerated from the CD and committed as ordinary files
 
-Date: 03.12.2026.  The task of the operator: «да давай перегенерируем музыку
-из миди и сделаем коммит».
+Date: 03.12.2026.  The task of the operator: «yes come on let's regenerate the music
+from midi and make a commit».
 
 ## What was wrong
 

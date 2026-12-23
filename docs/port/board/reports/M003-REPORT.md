@@ -265,7 +265,7 @@ D8. op24 (123 instructions) was initially "not modelled" — closed in T4: op24 
 - The 41 ambient (unclosed-truncated) windows: v2 passthrough by the task rule; the true
   scene length is not recoverable (the random continueLoop factor is modelled as 0).
 - Volume applied as a linear vol/255 scale; the exact mixer curve of voicePlay was not
-  measured (не мерил).
+  measured (not measured).
 - CPS composite frames are not composited over the scene background — the same WSA frame
   source as v1/v2 (a rendering concern of the engine, out of the clip scope).
 - $-voice (text voice) not modelled: 0 $-voices found in the intro/outro DIP scan; the

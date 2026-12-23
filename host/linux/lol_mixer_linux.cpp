@@ -191,7 +191,7 @@ public:
 		if (!_api.valid())
 			_api = loadAlsa();
 		if (!_api.valid()) {
-			error = "библиотека ALSA не найдена";
+			error = "ALSA library not found";
 			return false;
 		}
 
@@ -201,7 +201,7 @@ public:
 		// stopping the whole game.
 		if (_api.pcmOpen(&_pcm, "default", 0 /* playback */, 1 /* nonblock */) < 0) {
 			_pcm = nullptr;
-			error = "устройство default не открылось";
+			error = "default device failed to open";
 			return false;
 		}
 
@@ -214,7 +214,7 @@ public:
 		                      1, rate, 1, 250000) < 0) {
 			_api.pcmClose(_pcm);
 			_pcm = nullptr;
-			error = "параметры устройства не приняты";
+			error = "device parameters not accepted";
 			return false;
 		}
 		return true;
@@ -372,7 +372,7 @@ public:
 		if (!_api.valid())
 			_api = loadPulseAudio();
 		if (!_api.valid()) {
-			error = "библиотека PulseAudio не найдена";
+			error = "PulseAudio library not found";
 			return false;
 		}
 
@@ -403,7 +403,7 @@ public:
 			                         nullptr, "game", &spec, &map, &attr, &code);
 			if (_stream)
 				return true;
-			error = "устройство не открылось (код " + std::to_string(code) + ")";
+			error = "device failed to open (code " + std::to_string(code) + ")";
 		}
 		return false;
 	}
@@ -955,7 +955,7 @@ void LinuxMixer::mixLoop() {
 				if (!_dumpPath.empty() && !dumpOpen) {
 					dumpOpen = dump.open(_dumpPath, rate);
 					if (!dumpOpen)
-						fprintf(stderr, "lolcore: не открыть файл звука %s\n", _dumpPath.c_str());
+						fprintf(stderr, "lolcore: failed to open sound file %s\n", _dumpPath.c_str());
 				}
 				dump.write(_mixed.data(), block);
 				_frameIndex += block;
@@ -969,7 +969,7 @@ void LinuxMixer::mixLoop() {
 		if (!_dumpPath.empty() && !dumpOpen) {
 			dumpOpen = dump.open(_dumpPath, rate);
 			if (!dumpOpen)
-				fprintf(stderr, "lolcore: не открыть файл звука %s\n", _dumpPath.c_str());
+				fprintf(stderr, "lolcore: failed to open sound file %s\n", _dumpPath.c_str());
 		}
 		mixBlock(rate, frames, _frameIndex, false);
 
@@ -1000,12 +1000,12 @@ void LinuxMixer::mixLoop() {
 			if (!alsaOpen)
 				pulseOpen = pulse.open(rate, error);
 			if (alsaOpen)
-				fprintf(stderr, "lolcore: звук идёт через ALSA\n");
+				fprintf(stderr, "lolcore: sound goes through ALSA\n");
 			else if (pulseOpen)
-				fprintf(stderr, "lolcore: звук идёт через PulseAudio\n");
+				fprintf(stderr, "lolcore: sound goes through PulseAudio\n");
 			else if (!soundErrorShown) {
 				soundErrorShown = true;
-				fprintf(stderr, "lolcore: звука нет (%s), попытки продолжаются без сообщений\n", error.c_str());
+				fprintf(stderr, "lolcore: no sound (%s), retries continue without messages\n", error.c_str());
 			}
 			// The device that was lost is open again: the time it was
 			// closed is the hole that was heard.

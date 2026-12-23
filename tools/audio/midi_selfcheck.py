@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Self-check of the converted MIDI files (task W7b, step Ш1б).
+"""Self-check of the converted MIDI files (task W7b, step 1b).
 
 The task asks for a read-back of every MIDI file: the number of tracks, the
 number of notes, the duration in milliseconds, the tempo and the program

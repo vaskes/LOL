@@ -15,16 +15,16 @@ measured:
 
 ## The format
 
-The operator wrote about the files `.TLC` of the list: "тайлы уровня если
-графические - png".  The format is not the tiles of the level and it is not
+The operator wrote about the files `.TLC` of the list: "level tiles if
+graphical - png".  The format is not the tiles of the level and it is not
 graphic: it is the tables of the transparency of the level.
 
 A file `LEVELxx.TLC` of the CD holds:
 
-| часть | смысл |
+| part | meaning |
 |-------|-------|
-| 0..255 | таблица прозрачности цветов |
-| 256..5375 | таблица прозрачности фигур |
+| 0..255 | color transparency table |
+| 256..5375 | figure transparency table |
 
 The engine of the port reads the file when the game is the talkie edition
 (`LoLEngine::loadLevelGraphics`, the flag `isTalkie`), and the other editions

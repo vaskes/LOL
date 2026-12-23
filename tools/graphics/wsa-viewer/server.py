@@ -124,7 +124,7 @@ def detect_variants(root):
     """
     parent = os.path.dirname(root)
     base = os.path.basename(root)
-    variants = [{"id": "original", "label": "оригинал", "factor": 1, "root": root}]
+    variants = [{"id": "original", "label": "original", "factor": 1, "root": root}]
     try:
         names = sorted(os.listdir(parent))
     except OSError:
@@ -374,7 +374,7 @@ class Index:
 
     def __init__(self, root, extra=None):
         self.root = root
-        self.sources = [{"id": "pack", "label": "пак игры", "root": root}]
+        self.sources = [{"id": "pack", "label": "game pack", "root": root}]
         for item in (extra or []):
             name, _, path = item.partition("=")
             if not name or not path:
@@ -704,7 +704,7 @@ def main():
     tree = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../.."))
     default_root = os.path.join(tree, "game/graphics/png")
     maps = os.path.join(tree, "game/graphics/maps_x4")
-    default_extra = ["карты=" + maps] if os.path.isdir(maps) else []
+    default_extra = ["maps=" + maps] if os.path.isdir(maps) else []
     default_movies = os.path.join(tree, "AssetsImproved/movies-v6-x4")
     if not os.path.isdir(default_movies):
         sibling = os.path.normpath(os.path.join(tree, "..", "gitea",

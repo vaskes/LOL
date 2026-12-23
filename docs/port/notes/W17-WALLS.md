@@ -17,25 +17,25 @@ measured:
 
 A file `LEVELxx.WLL` of the CD is the table of the walls of the level:
 
-| часть | смысл |
+| part | meaning |
 |-------|-------|
-| голова | два байта: номер списка фигур уровня (список SHP и DAT уровня) |
-| тело | записи стен по 12 байт |
+| header | two bytes: number of the level's figure list (the level's SHP and DAT list) |
+| body | wall records of 12 bytes each |
 
 A record of the table (twelve bytes):
 
-| байты | смысл | читает ли движок |
+| bytes | meaning | does the engine read it |
 |-------|-------|------------------|
-| 0..1 | номер стены | да |
-| 2 | значение карты VMP | да |
-| 3 | — | нет |
-| 4..5 | фигура декорации (16 бит со знаком) | да |
-| 6 | особый тип стены | да |
-| 7 | — | нет |
-| 8 | флаги стены | да |
-| 9 | — | нет |
-| 10 | данные автокарты | да |
-| 11 | — | нет |
+| 0..1 | wall number | yes |
+| 2 | VMP map value | yes |
+| 3 | — | no |
+| 4..5 | decoration figure (16-bit signed) | yes |
+| 6 | special wall type | yes |
+| 7 | — | no |
+| 8 | wall flags | yes |
+| 9 | — | no |
+| 10 | automap data | yes |
+| 11 | — | no |
 
 The engine of the port reads the file (`LoLEngine::loadLevelWallData` in
 `lolcore/game/engine/scene_lol.cpp`) and puts the values into the arrays of

@@ -17,24 +17,24 @@ measured:
 
 The files `.VCN` and `.VMP` of the CD are Westwood bitmaps:
 
-| часть | смысл |
+| part | meaning |
 |-------|-------|
-| голова | десять байт: смещение данных, тип сжатия, размер картинки (32 бита), размер палитры (16 бит) |
-| тело | данные картинки, сжатые сжатием 4 (LCW Westwood) |
+| header | ten bytes: data offset, compression type, image size (32 bits), palette size (16 bits) |
+| body | image data compressed with compression 4 (LCW Westwood) |
 
 The engine of the port reads them as bitmaps (`Screen::loadBitmap`), and the
 decoded picture is the table of the map of the level
 (`LoLEngine::loadLevelGraphics`):
 
-| файл | часть | смысл |
+| file | part | meaning |
 |------|-------|-------|
-| `.VCN` | 0..1 | число байт таблицы сдвигов |
-| | 2.. | таблица сдвигов |
-| | | таблица цветов (128 байт) |
-| | | палитра (384 байта) |
-| | | блоки карты (число байт таблицы сдвигов умножить на 32) |
-| `.VMP` | 0..1 | число значений карты |
-| | 2.. | значения карты (16 бит каждое) |
+| `.VCN` | 0..1 | number of bytes in the offset table |
+| | 2.. | offset table |
+| | | color table (128 bytes) |
+| | | palette (384 bytes) |
+| | | map blocks (number of bytes in the offset table multiplied by 32) |
+| `.VMP` | 0..1 | number of map values |
+| | 2.. | map values (16 bits each) |
 
 The name of the member is the name of the data of the level
 (`KEEP.VCN`, `KEEP.VMP`), and the name comes from the script of the level

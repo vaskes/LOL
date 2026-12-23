@@ -1,33 +1,33 @@
-# Источники данных: что мы делаем и что только для справки
+# Data sources: what we do and what is only for reference
 
-**Решение оператора (11.11.2026).** Мы работаем **только с CD-версией игры (talkie),
-трёхязычной — eng / fre / ger**. **Флоппи-версия (DOS) остаётся в репозитории как
-дополнительный референсный контент**: для археологии и сравнений, но не как рабочие данные.
+**Operator's decision (11.11.2026).** We work **only with the CD version of the game (talkie),
+the three-language one — eng / fre / ger**. **The floppy version (DOS) stays in the repository as
+additional reference content**: for archaeology and comparisons, but not as working data.
 
-## Рабочие данные
+## Working data
 
-| что | где | из чего |
+| what | where | from what |
 |---|---|---|
-| CD-релиз (talkie), три языка | `extracted/data/` | распакованный `game/_iso/` (CD-образ 1994: `DATA/`, `DEMOS/`, `INSTALL.EXE`) |
-| языковые пакеты | `extracted/data/eng/`, `fre/`, `ger/` | `general.pak`, `intro2.pak`, `intro8.pak`, `finale2.pak`, `history.pak` — по языкам |
-| сценарные пакеты CD | `extracted/data/l01.pak … l29.pak`, `catwalk.pak`, `cave1.pak`, `forest1.pak`, `manor.pak`, `mine1.pak`, `monster.pak`, `music.pak`, `startup.pak`, `swamp.pak`, `tower1.pak`, `urbish.pak`, `voc.pak` | CD-уровни |
-| DOS-сценарии внутри CD | `extracted/data/o00a.pak … o29d.pak` | CD везёт DOS-набор сценариев с собой — это его собственная часть |
+| CD release (talkie), three languages | `extracted/data/` | unpacked `game/_iso/` (CD image 1994: `DATA/`, `DEMOS/`, `INSTALL.EXE`) |
+| language packs | `extracted/data/eng/`, `fre/`, `ger/` | `general.pak`, `intro2.pak`, `intro8.pak`, `finale2.pak`, `history.pak` — by language |
+| CD scenario packs | `extracted/data/l01.pak … l29.pak`, `catwalk.pak`, `cave1.pak`, `forest1.pak`, `manor.pak`, `mine1.pak`, `monster.pak`, `music.pak`, `startup.pak`, `swamp.pak`, `tower1.pak`, `urbish.pak`, `voc.pak` | CD levels |
+| DOS scenarios inside the CD | `extracted/data/o00a.pak … o29d.pak` | the CD carries the DOS scenario set with it — this is its own part |
 
-Отсюда: `flags.isTalkie = true` в лаунчере (`host/linux/lol_main.cpp`,
-`port/src/port/main.cpp`) **верен** — CD-релиз и есть talkie. Наличие DOS-сценариев
-(`o??x.pak`) рядом с CD-пакетами — не смесь и не дефект, а устройство CD-релиза.
+Hence: `flags.isTalkie = true` in the launcher (`host/linux/lol_main.cpp`,
+`port/src/port/main.cpp`) is **correct** — the CD release is the talkie. The presence of DOS scenarios
+(`o??x.pak`) next to the CD packs is not a mixture and not a defect, but the structure of the CD release.
 
-## Референс (не рабочие данные)
+## Reference (not working data)
 
-| что | где | зачем |
+| what | where | why |
 |---|---|---|
-| флоппи DOS | `game/data/` (`00.TLK … 29.TLK`, без `.pak`) | археология и сверка: скрипты, строки, ресурсы, проверка, что в CD ничего не потеряно |
-| CD-образ | `game/_iso/` | источник рабочего дерева |
+| floppy DOS | `game/data/` (`00.TLK … 29.TLK`, without `.pak`) | archaeology and verification: scripts, strings, resources, checking that nothing is lost in the CD |
+| CD image | `game/_iso/` | source of the working tree |
 
-## Правила
+## Rules
 
-1. Рабочий прогон игры — всегда по `extracted/` (CD, talkie, eng по умолчанию).
-2. `game/data/` (DOS) **не подкладывается** в рабочее дерево и **не участвует** в гейтах кадра.
-3. Правки извлечения обязаны сохранять состав CD целиком (включая DOS-сценарии внутри него)
-   и трёхязычность (eng/fre/ger).
-4. Референс не переписывается: DOS-набор — источник для сравнений, а не цель правки.
+1. The working run of the game is always over `extracted/` (CD, talkie, eng by default).
+2. `game/data/` (DOS) is **not placed** into the working tree and **does not participate** in the frame gates.
+3. Extraction edits must preserve the composition of the CD in full (including the DOS scenarios inside it)
+   and the three-language nature (eng/fre/ger).
+4. The reference is not rewritten: the DOS set is a source for comparisons, not a target of edits.

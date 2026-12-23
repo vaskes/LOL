@@ -187,29 +187,29 @@ them either:
 At every step the gate of the independence (`lolcore/tools/check_independence.py`)
 stays green: the core never names a framework, not even UE's.
 
-## Окно и ввод (волна W4)
+## Window and input (wave W4)
 
-Слой окна и ввода в Linux-хосте — `host/linux/lol_x11_linux.cpp`: окно
-X11, в котором показывается кадр игры, и перевод событий X11 в события
-контракта (`lolcore/host/lol_host.h`: `Event`, `KeyState`, `KeyCode`,
+The window and input layer in the Linux host is `host/linux/lol_x11_linux.cpp`: the X11
+window in which the game frame is displayed, and the translation of X11 events into contract
+events (`lolcore/host/lol_host.h`: `Event`, `KeyState`, `KeyCode`,
 `kEventKeyDown`/`kEventKeyUp`/`kEventMouseDown`/`kEventMouseUp`/
 `kEventMouseMove`).
 
-В UE 5.8 это тот же слой:
+In UE 5.8 this is the same layer:
 
-| Linux-хост (X11) | UE 5.8 |
+| Linux host (X11) | UE 5.8 |
 |---|---|
-| окно `X11Window` (320x200, nearest-neighbour) | `FViewport` (или `UTexture2D` + `FCanvas`) |
-| `XPutImage` кадра в окно | `FCanvas::DrawTile` / обновление `UTexture2D` |
-| `KeyPress`/`KeyRelease` ⇒ `kEventKeyDown`/`kEventKeyUp` | `FKeyEvent` (`IE_Pressed`/`IE_Released`) модуля `Input` |
-| `ButtonPress`/`ButtonRelease` ⇒ `kEventMouseDown`/`kEventMouseUp` | `FInputEvent` с типом `IE_Pressed` и `GetEffectingButton()` |
-| `MotionNotify` ⇒ `kEventMouseMove` | `FInputEvent` типа `IE_MouseMove` / `IE_AxisMove` |
-| таблица XK_* ⇒ `KeyCode` | `EKeys` (та же таблица, что у `FKey`) |
-| координаты мыши в системе 320x200 | координаты в системе viewport, `FViewport::GetMousePos` |
+| `X11Window` window (320x200, nearest-neighbour) | `FViewport` (or `UTexture2D` + `FCanvas`) |
+| `XPutImage` of the frame into the window | `FCanvas::DrawTile` / updating `UTexture2D` |
+| `KeyPress`/`KeyRelease` ⇒ `kEventKeyDown`/`kEventKeyUp` | `FKeyEvent` (`IE_Pressed`/`IE_Released`) of the `Input` module |
+| `ButtonPress`/`ButtonRelease` ⇒ `kEventMouseDown`/`kEventMouseUp` | `FInputEvent` with type `IE_Pressed` and `GetEffectingButton()` |
+| `MotionNotify` ⇒ `kEventMouseMove` | `FInputEvent` of type `IE_MouseMove` / `IE_AxisMove` |
+| XK_* table ⇒ `KeyCode` | `EKeys` (the same table as `FKey`) |
+| mouse coordinates in the 320x200 system | coordinates in the viewport system, `FViewport::GetMousePos` |
 
-Ключи: контракт `KeyCode` повторяет `EKeys` по значениям (буквы и цифры —
-коды ASCII, стрелки и F-клавиши — 0x100 и выше), поэтому отображение
-`XK_*` ⇒ `KeyCode` переносится в UE как `EKey` ⇒ `EKeys`.
+Keys: the `KeyCode` contract mirrors `EKeys` in values (letters and digits are
+ASCII codes, arrows and F-keys are 0x100 and above), so the mapping
+`XK_*` ⇒ `KeyCode` transfers to UE as `EKey` ⇒ `EKeys`.
 
-Подробности сборки, запуска, VNC-доступа и полная таблица соответствия
-клавиш — `docs/port/INTERACTIVE.md`.
+Details of building, running, VNC access, and the full key mapping table
+are in `docs/port/INTERACTIVE.md`.

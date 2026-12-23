@@ -12,9 +12,9 @@ Date: 2026-12-17 (both runs)
 
 ### The clarification (the operator, 17.12)
 
-«объекты на карте (ямы или порталы или стены) могут быть динамическими (т.е. появлятся
-или исчезать от нажатий кнопок, панелей на полу и т.п.). И вот эти самые динамические
-объекты в атласе показываются. а на миникарте нет. т.е. миникарта не обновляется.»
+"objects on the map (pits or portals or walls) can be dynamic (i.e. appear
+or disappear from button presses, floor panels, etc.). And these very dynamic
+objects are shown in the atlas. but not on the minimap. i.e. the minimap does not update."
 
 The first run measured the static scenario (lol.114, the portal mark on both pages). The
 dynamic case was the card: a map object that appears or disappears at runtime must be on
@@ -131,7 +131,7 @@ is ALWAYS seen by the panel hash (the flags and the walls of the 1024 blocks are
 and the overlay rebuilds on the changed iteration — but when the changed block is outside
 the 9x9 window the rebuilt picture is identical (the block is not drawn). The operator's
 dynamic object outside the window: on the atlas (the whole seen map), NOT on the minimap
-(the 9x9 window) — «миникарта не обновляется» from the operator's side. It is not a stale
+(the 9x9 window) — "the minimap does not update" from the operator's side. It is not a stale
 cache, not the hash, not the legend, not the formulas: the block skip rules (flags & 7,
 the 0xC0 walls), the wall indexing (b0/b1/b2/b3, w02/w13/w20/w31) and the mark formula
 (11 + (l << 2) + direction) are the same in both loops (drawMapShape vs drawMapShapeP —

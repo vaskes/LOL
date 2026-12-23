@@ -12,7 +12,7 @@ architect after repair #2 (branch `card/M006` `4f30fbc9a`). This report covers
 Phase B: the one-pass build (T2), the frozen batch acceptance (T3) and the
 reports/tools/commit/push (T4).
 
-Every line below carries a measured number or is marked **не мерил** (not measured).
+Every line below carries a measured number or is marked **not measured**.
 Nothing is claimed from structure; the operator's listening is the final arbiter.
 
 ---
@@ -127,7 +127,7 @@ Rebuilt twice, sha256 identical (3 type-samples):
 - scene-indoor **BRIDGE1**: `41cbc16b1b98e976997d97fb239c62db…`
 - ambient-silent **DOM**: `ed474e049d0036842c801f5b9f48e4db…`
 (the bitexact flags make the whole pipeline deterministic; 3 type-samples measured,
-the remaining 9 types **не мерил** individually — same `render_member` path).
+the remaining 9 types **not measured** individually — same `render_member` path).
 
 ### 3.6 ffprobe totals (card gate)
 - **296 / 296 mp4 ffprobe-clean**: every file has an `h264` video + `aac` audio
@@ -279,16 +279,16 @@ Full text in `docs/port/board/reports/M006-SOURCE-MODEL.md` §6. Summary:
 
 ---
 
-## 10. What was not measured (the honest list — «не мерил»)
-- Determinism of the 9 member types other than ACCEPT / BRIDGE1 / DOM: **не мерил**
+## 10. What was not measured (the honest list — «not measured»)
+- Determinism of the 9 member types other than ACCEPT / BRIDGE1 / DOM: **not measured**
   individually (same bitexact `render_member` path; 3 type-samples measured).
-- Per-event residual correlation as a defect criterion: **не мерил** (it is a
+- Per-event residual correlation as a defect criterion: **not measured** (it is a
   diagnostic only; overlap + AAC deflate it for present events — §4.3.1).
-- Whether FIRE / DRA_HAND / HAG2 *should* carry audio: **не мерил** (T1 domain;
+- Whether FIRE / DRA_HAND / HAG2 *should* carry audio: **not measured** (T1 domain;
   architect-flagged, listed, not edited).
-- The operator's listening verdict: **не мерил** (the LISTEN-V6.tsv is for it).
+- The operator's listening verdict: **not measured** (the LISTEN-V6.tsv is for it).
 - Exact TIM-chain display schedule vs the WSA native delay for tim-op2-bound members:
-  **не мерил** per-frame (the native window is used; the TIM chain schedule is
+  **not measured** per-frame (the native window is used; the TIM chain schedule is
   documented in the source model, not re-simulated per frame).
 
 ---

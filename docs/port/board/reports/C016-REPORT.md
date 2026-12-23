@@ -55,9 +55,9 @@ before the frame was composed. Three links, all measured in the first run:
 
 What the operator saw followed from the two layers that survived: the text
 that survived only in the layer of the indices composed through
-`palette[page index]` at the size of the CELL (quarter size — «обрезки
-букв»), and when the palette of the scene took over entry 240 (measured
-(1,0,0) at 2500) the same cells composed dark («не показываются»).
+`palette[page index]` at the size of the CELL (quarter size — "letter
+fragments"), and when the scene's palette took over entry 240 (measured
+(1,0,0) at 2500) the same cells composed dark ("not showing").
 
 ## The fix (implemented, commit `5bc9a383`)
 

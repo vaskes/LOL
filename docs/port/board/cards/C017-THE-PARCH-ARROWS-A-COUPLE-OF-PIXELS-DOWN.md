@@ -7,8 +7,8 @@ Card date: 2026-12-17, base: main 7a11585
 
 ## The report
 
-The operator (17.12.2026): "в PARCH.CPS теперь правильные кнопки, но их надо
-опустить на пару пикселей, кривенько наложились" + the screenshot of the
+The operator (17.12.2026): "in PARCH.CPS the buttons are now correct, but they need
+lowering by a couple of pixels, they overlapped crookedly" + the screenshot of the
 two arrows on the parchment tiles (the pages of the map). C007
 (`docs/port/notes/W42.79-THE-NEURAL-BACKGROUND-AND-THE-NEAREST-CONTROLS.md`)
 overlaid the two AUTOBUT.SHP frames over the PARCH.CPS picture:

@@ -1,19 +1,19 @@
-# W9-VOICE-TLK-SHIFT — корень «король называет героя чужим именем»: сдвиг на одну запись при сборке пака
+# W9-VOICE-TLK-SHIFT — root of "the king calls the hero by a foreign name": a one-entry shift when building the pack
 
-Отчёт оператора (21.11.2026), пункты 5, 6, 8: «гвард в кипе продолжает называть меня Akshel»,
-«гварды перед тронным залом произносят совсем другой текст, не по сценарию»,
-«король называет меня Акшел, и потом Киеран».
+Operator report (21.11.2026), items 5, 6, 8: "the guard in the keep keeps calling me Akshel",
+"the guards before the throne room speak completely different text, not according to the script",
+"the king calls me Akshel, and then Kieran".
 
-**Корень найден, доказан и измерен.** Это не дефект движка и не дефект статики: это **сдвиг на
-одну запись при разборе контейнера `.TLK` в сборщике пака**. Каждый голос в поставленном паке
-содержит запись **следующего** члена контейнера, а не своего.
+**Root cause found, proven and measured.** This is not an engine defect and not a static defect: it is a **one-entry
+shift when parsing the `.TLK` container in the pack builder**. Every voice in the shipped pack
+contains the entry of the **next** container member, not its own.
 
-## Где именно
+## Where exactly
 
-`tools/audio/extract_voice.py`, функция `talk_members()` (строки 67–100), слой исполнителя.
+`tools/audio/extract_voice.py`, function `talk_members()` (lines 67–100), the executor layer.
 
 ```python
-entries.append((name, offset))     # offset = u32 СРАЗУ ПОСЛЕ имени
+entries.append((name, offset))     # offset = u32 IMMEDIATELY AFTER the name
 ...
 bounds = sorted(offset for _, offset in entries)
 for name, offset in entries:
@@ -22,32 +22,32 @@ for name, offset in entries:
     out.append((name, offset, end - offset, data[offset:end]))
 ```
 
-Сборщик считает, что u32 после имени — это **начало** данных члена, а конец — следующий offset.
-Upstream считает наоборот.
+The builder assumes that the u32 after the name is the **start** of the member's data, and the end is the next offset.
+Upstream assumes the opposite.
 
-## Что делает upstream (оракул)
+## What upstream does (oracle)
 
-ScummVM 2026.4.0, `engines/kyra/resource/resource_intern.cpp`, `ResLoaderPak::load` (строки
+ScummVM 2026.4.0, `engines/kyra/resource/resource_intern.cpp`, `ResLoaderPak::load` (lines
 292–355):
 
 ```
 layout:  [u32 first][name0 NUL][u32 e0][name1 NUL][u32 e1] ...
-member(name_i) = [e_{i-1}, e_i)          e_{-1} = ведущий u32
-член с пустым диапазоном не сохраняется
-две записи с одним именем: побеждает ПОСЛЕДНЯЯ   (_files[name] = entry, строки 75–77)
+member(name_i) = [e_{i-1}, e_i)          e_{-1} = leading u32
+a member with an empty range is not stored
+two entries with the same name: the LAST one wins   (_files[name] = entry, lines 75–77)
 ```
 
-То есть u32 после имени — это **конец** члена; начало члена — конец предыдущего.
+That is, the u32 after the name is the **end** of the member; the start of the member is the end of the previous one.
 
-Правильный разбор в репозитории **уже есть**: `tools/pak_parse.py` (`parse_pak_bytes`) — это
-дословный порт `ResLoaderPak::load`, и он разбирает `.TLK` правильно. Ошибка только в том, что
-`extract_voice.py` для talk-файлов пользуется **своим вторым** разбором `talk_members()`.
-PAK-контейнеры (`voc.pak`, `introvoc.pak`, `general.pak`, …) идут через `pak_parse` и потому
-корректны.
+The correct parsing **already exists** in the repository: `tools/pak_parse.py` (`parse_pak_bytes`) — it is a
+verbatim port of `ResLoaderPak::load`, and it parses `.TLK` correctly. The only error is that
+`extract_voice.py` uses **its own second** parser `talk_members()` for talk files.
+PAK containers (`voc.pak`, `introvoc.pak`, `general.pak`, …) go through `pak_parse` and are therefore
+correct.
 
-## Доказательства (измерения, не рассуждения)
+## Evidence (measurements, not reasoning)
 
-### D1. Правило A (upstream) покрывает данные контейнера без единой дыры; правило B (сборщика) — нет
+### D1. Rule A (upstream) covers the container data without a single gap; rule B (builder's) does not
 
 ```
 === TLK 01.tlk ===
@@ -58,10 +58,10 @@ shifted   rule B : sum of range lengths = 26355877 ; ORPHANED audio at the start
   => B orphans 44115 bytes of audio that no name can reach
 ```
 
-По всем 30 контейнерам: **30/30** покрытие точное по правилу A; по правилу B в каждом
-контейнере осиротело **44115 байт** (= 1 323 450 байт суммарно) и последний член пустой.
+Across all 30 containers: **30/30** exact coverage under rule A; under rule B, in each
+container **44115 bytes** were orphaned (= 1 323 450 bytes total) and the last member is empty.
 
-### D2. Магия Creative Voice File стоит в начале **каждого** члена только по правилу A
+### D2. The Creative Voice File magic sits at the start of **every** member only under rule A
 
 ```
 container            members  A-magic  B-magic
@@ -71,19 +71,19 @@ container            members  A-magic  B-magic
 TOTAL                  4912     4912     4882
 ```
 
-По правилу A: **4912/4912** членов начинаются с `"Creative Voice File"`. По правилу B — 4882,
-и 30 членов (последний в каждом контейнере) пустые.
+Under rule A: **4912/4912** members start with `"Creative Voice File"`. Under rule B — 4882,
+and 30 members (the last in each container) are empty.
 
-### D3. Манифест пака совпадает с **сдвинутым** правилом, а не с upstream
+### D3. The pack manifest matches the **shifted** rule, not upstream
 
 ```
 manifest sha256_source == upstream rule A: 7 ; == builder rule B: 4883
 ```
 
-Из 4883 различных пар (контейнер, имя) **7** совпали с upstream — это ровно те случаи, где
-соседние члены оказались одинаковыми байтами. Остальные 4876 — сдвинуты.
+Of 4883 distinct pairs (container, name), **7** matched upstream — these are exactly the cases where
+adjacent members turned out to be identical bytes. The remaining 4876 are shifted.
 
-### D4. Доставленный WAV несёт запись **следующего** члена
+### D4. The delivered WAV carries the recording of the **next** member
 
 ```
 member asked by the game | upstream member whose audio it carries
@@ -94,15 +94,15 @@ member asked by the game | upstream member whose audio it carries
   076M0.01     -> 077A0.01   (delivered file == upstream 077A0.01 : True)
 ```
 
-Сводно по всем 30 контейнерам:
+Summary across all 30 containers:
 
 ```
 TOTAL members=4912   own-A=7   next-B=4846   empty=59   no-row=0
 ```
 
-То есть **4846 из 4883** членов (99,2 %) несут чужую запись.
+That is, **4846 of 4883** members (99.2 %) carry someone else's recording.
 
-### D5. Доставленный файл в дереве оператора — именно этот
+### D5. The delivered file in the operator's tree is exactly this one
 
 ```
 076C0.01  manifest sha256_wav 307330301f27d269  file 307330301f27d269  MATCH
@@ -110,16 +110,16 @@ TOTAL members=4912   own-A=7   next-B=4846   empty=59   no-row=0
 076K0.01  manifest sha256_wav 19a6bce89ffc0277  file 19a6bce89ffc0277  MATCH
 ```
 
-И md5 доставленного файла в дереве исполнителя и в дереве оператора совпадают
-(`f21ca243cdcb0ec7952df18d462eb6ce`) ⇒ дефект дошёл до поставки.
+And the md5 of the delivered file in the executor's tree and in the operator's tree match
+(`f21ca243cdcb0ec7952df18d462eb6ce`) ⇒ the defect made it into the delivery.
 
-## Как это объясняет симптомы оператора
+## How this explains the operator's symptoms
 
-В talk-файле рядом лежат **четыре записи одной реплики** — по одной на каждого героя: `A`
-(Akshel), `C` (Conrad), `K` (Kieran), `M` (Michael). Буква — первая буква имени героя
+In the talk file, **four recordings of one line** sit next to each other — one for each hero: `A`
+(Akshel), `C` (Conrad), `K` (Kieran), `M` (Michael). The letter is the first letter of the hero's name
 (`sound/sound_lol.cpp:34-43`: `speaker = _characters[speaker].name[0]`).
 
-В **28 из 30** контейнеров эти четыре записи лежат **подряд**:
+In **28 of 30** containers these four recordings sit **consecutively**:
 
 ```
 203 075_0.01 10561536
@@ -129,40 +129,40 @@ TOTAL members=4912   own-A=7   next-B=4846   empty=59   no-row=0
 207 076M0.01 10693879
 ```
 
-Сдвиг на одну запись даёт ровно то, что описал оператор:
+A shift by one recording gives exactly what the operator described:
 
-| что просит игра | что лежит в паке | что слышит игрок |
+| what the game requests | what is in the pak | what the player hears |
 |---|---|---|
-| `076C0.01` (герой Conrad) | запись `076K0.01` | «…Киеран» |
-| `076K0.01` (герой Kieran) | запись `076M0.01` | «…Майкл» |
-| `076M0.01` (герой Michael, последний в группе) | запись `077A0.01` | **совсем другой текст** — первая запись следующей реплики |
+| `076C0.01` (hero Conrad) | entry `076K0.01` | "…Kieran" |
+| `076K0.01` (hero Kieran) | entry `076M0.01` | "…Michael" |
+| `076M0.01` (hero Michael, last in the group) | entry `077A0.01` | **completely different text** — the first entry of the next line |
 
-Это симптом 8 («король называет меня Акшел, и потом Киеран»), симптом 5 («гвард в кипе
-называет меня Akshel») и симптом 6 («гварды произносят совсем другой текст» — это последний
-член группы, сдвиг перескакивает на следующую реплику). Симптом 7 (анимация рта не идёт за
-звуком) объясняется тем же: звучит чужая реплика другой длины.
+This is symptom 8 ("the king calls me Akshel, and then Kieran"), symptom 5 ("the guard in the kip
+calls me Akshel") and symptom 6 ("the guards say completely different text" — this is the last
+member of the group, the shift jumps to the next line). Symptom 7 (mouth animation does not follow
+the sound) is explained by the same thing: someone else's line of a different length is playing.
 
-## Что НЕ является корнем (проверено и снято)
+## What is NOT the root cause (checked and ruled out)
 
-* **Код движка.** Путь выбора буквы, `%n`-подстановка, `characterSays`, `addCharacter`,
-  `selectIds[]` — в порте символ в символ совпадают с upstream (`sound/sound_lol.cpp:34-130`,
+* **Engine code.** The letter selection path, `%n` substitution, `characterSays`, `addCharacter`,
+  `selectIds[]` — in the port they match upstream character for character (`sound/sound_lol.cpp:34-130`,
   `text/text_lol.cpp:312`, `engine/lol.cpp:920-923, 1181, 1266, 1895-1909`).
-* **Статика.** 9/9 совпадений, `_charDefsKieran`/`_charDefsAkshel` — без расхождений.
-* **PAK-контейнеры.** Разбираются через `pak_parse` (upstream-порт) ⇒ совпадают с upstream:
-  524 строки манифеста, 0 расхождений (в `common/general.pak` 42/42 против `DATA/GENERAL.PAK`).
-* **Запасной путь с `_`.** Это поведение upstream, а не дефект: имя `000C0.01` **не существует**
-  в контейнере `01.tlk` и там тоже есть только `000_0.01`; upstream пробует `file1` (с буквой) и
-  затем `file2` (с `_`) так же. Поэтому критерий «число откатов на `_` равно нулю» из плана
-  `TASK-W9-AUDIO-DEFECTS.md` (строка 14) недостижим даже для правильного пака и должен быть
-  снят.
-* **Смешиватель.** Мой слой (A1: конец голоса по часам игры, `108211e2`) к этому дефекту
-  отношения не имеет.
+* **Statics.** 9/9 matches, `_charDefsKieran`/`_charDefsAkshel` — no discrepancies.
+* **PAK containers.** Parsed via `pak_parse` (upstream port) ⇒ match upstream:
+  524 manifest lines, 0 discrepancies (in `common/general.pak` 42/42 against `DATA/GENERAL.PAK`).
+* **Fallback path with `_`.** This is upstream behavior, not a defect: the name `000C0.01` **does not exist**
+  in the `01.tlk` container and there is only `000_0.01` there too; upstream tries `file1` (with a letter) and
+  then `file2` (with `_`) the same way. Therefore the criterion "number of fallbacks to `_` equals zero" from the plan
+  `TASK-W9-AUDIO-DEFECTS.md` (line 14) is unattainable even for a correct pak and must be
+  removed.
+* **Mixer.** My layer (A1: voice end by game clock, `108211e2`) has nothing
+  to do with this defect.
 
-## Прибор приёмки
+## Acceptance instrument
 
-`docs/port/acceptance/check_tlk_members.py` (слой Mavis). Оракул — `tools/pak_parse.py`
-(upstream-порт), а не второй разбор того же автора: сверка «манифест ↔ мой парсер» была бы
-циклической.
+`docs/port/acceptance/check_tlk_members.py` (Mavis layer). The oracle is `tools/pak_parse.py`
+(upstream port), not a second parse by the same author: comparing "manifest ↔ my parser" would be
+circular.
 
 ```
 containers=30  members=4883  empty=0
@@ -175,5 +175,5 @@ C5 the index points the name to that WAV        : 7 ok / 0 bad
 FAIL: 4876 problems
 ```
 
-Скрипт имеет предмет (4883 члена) и сейчас **красный**; после пересборки пака он должен
-стать зелёным.
+The script has a subject (4883 members) and is currently **red**; after rebuilding the pak it should
+become green.

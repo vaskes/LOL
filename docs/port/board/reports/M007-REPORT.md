@@ -131,7 +131,7 @@ Examples (px_x1 → px_x4, clip, bytes, sha256 prefix; final yuv444p CRF10):
 - ACCEPT rebuilt twice: sha256
   `ad00d34b2cd26be4868e51518c1ee5b5e1473403f202b01c4fbb09406e37d94d` both times
   (`cmp` rc 0). Other 295 members not individually rebuilt — same bitexact
-  `render_member_x4` path — «не мерил».
+  `render_member_x4` path — «not measured».
 - Audio spot-check ACCEPT x4 decoded vs source `sfx/voc.pak/ACCEPT2.wav` at
   0 ms: correlation **0.99983** (same as v6). All 296 audio-v6 masters are
   44100 Hz mono s16le; 0 resampling exceptions (inherited from v6).
@@ -149,11 +149,11 @@ Examples (px_x1 → px_x4, clip, bytes, sha256 prefix; final yuv444p CRF10):
       run/movies-v6-x4/BARRIER.mp4
     # h264 High 4:4:4 Predictive yuv444p 125/2 540 frames (8640/16)
 
-## What was not measured (не мерил)
+## What was not measured (not measured)
 
 - The operator's manual watch of all 296 x4 clips — not measured; the 30
   LISTEN-V6-X4 rows are the starting list.
-- Determinism of the other 295 members individually — «не мерил» (ACCEPT twice,
+- Determinism of the other 295 members individually — «not measured» (ACCEPT twice,
   same code path).
 - Frame-by-frame A/B of every frame x4 vs factor-1 — sampled hidden-heavy/red
   frames measured (above); the operator reviews.

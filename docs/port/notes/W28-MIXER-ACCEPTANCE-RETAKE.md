@@ -83,7 +83,7 @@ The run is on the wall clock (`lolcore --input=docs/port/playthrough/level1_clic
 device is not opened at all.
 
     lolcore: the mixer plays at 44100 Hz
-    lolcore: звук идёт через ALSA
+    lolcore: sound goes through ALSA
     lolcore: the device was recovered (code -32) at 47740 ms
     lolcore: the device did not take 1 frames of the sound
     lolcore: the mixer was late 0 times, the longest delay 0 ms

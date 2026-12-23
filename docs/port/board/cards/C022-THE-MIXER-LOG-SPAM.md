@@ -7,7 +7,7 @@ Card date: 2026-12-17, base: main 485a4e2
 
 ## The report
 
-The operator (17.12.2026): "в логах спам на fps" + the screenshot of the
+The operator (17.12.2026): "in the logs spam about fps" + the screenshot of the
 terminal: `lolcore: the device did not take 46 frames of the sound` repeated
 ~50 times, then `lolcore: the device was recovered (code -32) at 3701005 ms`,
 then the same line with 47 repeated.

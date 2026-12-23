@@ -159,8 +159,8 @@ first message is docs/port/board/ARCHITECT-START.md.
   its worktree (31d2dccb, ba6a77cd)
 
 - W42.84 — the money box of the factor 4 (C024, the architect's fix, merged
-  4bf8cf65): the operator's report of 17.12 — «При обновлении суммы денег
-  вылез88 кусок кривого UI после загрузки игры пропало» (the red stone of
+  4bf8cf65): the operator's report of 17.12 — «When updating the money sum
+  a piece of crooked UI popped up after loading the game it disappeared» (the red stone of
   INVENT and «5192» in the money box). The cause: gui_displayCharInventory
   (gui_lol.cpp:194-215) stores the inventory art on the scratch page 6 (label
   2, 112..319 x 0..119, the box 292..316 x 97..118 inside it); giveCredits /
@@ -257,7 +257,7 @@ first message is docs/port/board/ARCHITECT-START.md.
 
 - W42.87 — the black window of the new binary (the fix 2884aa2, merged as main
   2884aa2 and the Gitea sync aba6518d): the operator's report of 17.12 21:37 MSK
-  «запустил — черный экран. только музыка играет». Reproduced on the kit
+  «launched — black screen. only music plays». Reproduced on the kit
   under Xvfb :79 (1664x936x24, MIT-SHM available): the rolled out binary
   f74540c1 gives 60 nonblack px (the white cursor only) at 5 s and 8 s, the
   14:10 backup 34df462d gives 42295 px, the fixed clean build 02a0b05a gives
@@ -306,9 +306,9 @@ first message is docs/port/board/ARCHITECT-START.md.
   files of game/, extracted/, audio not in the GitHub history.
 
 - W42.89 — the keys of the save name were lost every other time (the fix
-  14f22a3): the operator's report of 17.12 19:12 UTC — «Игра тормозить
-  перестала, но все равно наблюдается задержка клавиатуры. проверка - открыть
-  save game menu и попробовать ввести буквы, клавиши срабатывают через раз».
+  14f22a3): the operator's report of 17.12 19:12 UTC — «The game stopped
+  lagging, but keyboard delay is still observed. check - open
+  save game menu and try to enter letters, keys trigger every other time».
   Reproduced on the kit under Xvfb :79 (the 320x200 window): the menu Load a
   game -> PORTAL (lol.114 as lol.000) -> Escape -> Save the game -> Empty Slot
   -> the name dialog; xdotool keydown, 100 ms, keyup, 130 ms gap: typed q w e
@@ -336,10 +336,10 @@ first message is docs/port/board/ARCHITECT-START.md.
 
 
 - W42.90 — the ground items of the level vanish after an in-game load (the
-  operator 17.12, 19:41 UTC: «проблема с предметами которые спавнятся игрой по
-  умолчанию на полу не решена … Сабля «Wolf», булава «Puma» на полу … я их
-  видел сам но сделал load, теперь вернулся а тут пусто … Ключа в нише где он
-  должен быть так же нет»). Reproduced on the kit (headless, the input script):
+  operator 17.12, 19:41 UTC: «the problem with items that the game spawns by
+  default on the floor is not solved … Saber «Wolf», mace «Puma» on the floor … I
+  saw them myself but did a load, now I came back and here it's empty … The key in the niche where it
+  should be is also missing»). Reproduced on the kit (headless, the input script):
   the save lol.144 (level 14 block 260; the eight items of LEVEL13.INI level 13
   blocks 293/369/246/378/379, h38 prop 175 block 379 the key) -> the startup
   load, 8 steps up to the level 13 (the chains of the blocks hold the items),
@@ -372,8 +372,8 @@ first message is docs/port/board/ARCHITECT-START.md.
   continuation is from 144 (or 137). The note W42.90.
 
 - W42.91 — the pit of the block is erased on the panel map by the floor of the
-  block (the operator 18.12 00:06: «ямы нет на мини карте (яма постоянная)
-  на атласе есть. swampmissinghole - save»). The save lol.167
+  block (the operator 18.12 00:06: «there is no pit on the mini map (the pit is permanent)
+  it is on the atlas. swampmissinghole - save»). The save lol.167
   «SWAMPMISSINGHOLE»: level 11, block 611 (col 3, row 19), play 26475, 263 seen
   blocks (cols 1..31, rows 2..22), the window of the panel 9x9 cols 1..9 rows
   14..22. LEVEL11.WLL wall 61 = automap 11 (the default legend entry «Pit»,
@@ -406,8 +406,8 @@ first message is docs/port/board/ARCHITECT-START.md.
   blocks stays (C018). The note W42.91.
 
 - W42.92 — the spots of blood on the floor are white at the content scale of 4
-  (the operator 18.12 00:43: «все лужи крови после убийства монстра на полу
-  белые»). The spot is the effect of the block flag 0x80: the figure 3 of
+  (the operator 18.12 00:43: «all blood puddles after killing a monster on the floor
+  are white»). The spot is the effect of the block flag 0x80: the figure 3 of
   ICE.SHP (56x8) drawn with the plot 33 (flags 0x2124), the table of the
   background = _grayOverlay. The pack picture of the frame is a flat grey —
   (170,170,170) at the factor 1 (the index 255 of the pack palette of ICE.SHP),
@@ -431,19 +431,19 @@ first message is docs/port/board/ARCHITECT-START.md.
   to clean9 b4c4281e1d71f6956288b92840c3e86420a11acf9ff3fffac513100f7807c0ba
   (the backup .before-w4292 d96883e3...). The note W42.92.
 
-- W42.93 — «стар игры в легаси 320*200 начинает рендерить с панелью для
-  миникарты» (оператор 18.12 02:24): не воспроизводится на main. Скриншот —
-  рамка поля (поле слева, панель атласа справа) серым ((60,60,60), (72,72,72),
-  (80,80,80), (52,52,52), (97,97,97), гравировка (48,28,4)) с логотипом Virgin
-  в поле слева (ячейки 77..244, строки 0..137). Это старый бинарь кита
-  build100/bin/lolcore (16.12 03:19, sha256 335cdda0..., до W42.75): его кадр 30
-  на --content-scale=1 совпадает со скриншотом — средняя |разница| 3.72 из 255
-  в области рамки и панели (470,40)-(595,430), у текущего build-x4 (b4c4281e)
-  там же 69.36; логотип 9.47 против 71.06. Текущий бинарь на ×1: headless кадр
-  30 416x234 — поле по центру (48,17)-(367,216), в паддинге 0 не-чёрных
-  пикселей; интерактив --content-scale=1 --window=600x450 (Xvfb :79) — то же,
-  чёрные паддинги. Контроль: сборка clean10 с хуком LOL_TEST_FIELD_FRAME=1
-  (setFrameCinematic(false) после init) даёт ту же серую рамку поля — т.е.
-  скриншот = текущий код без W42.75. Кода не меняли; легаси-запуск на текущем
-  бинаре: build-x4/bin/lolcore --content-scale=1. build100 устарел с 16.12 —
-  удалять/пересобирать по слову оператора. The note W42.93.
+- W42.93 — «start of the game in legacy 320*200 begins rendering with a panel for
+  the minimap» (operator 18.12 02:24): not reproducible on main. Screenshot —
+  field frame (field on the left, atlas panel on the right) in gray ((60,60,60), (72,72,72),
+  (80,80,80), (52,52,52), (97,97,97), engraving (48,28,4)) with the Virgin logo
+  in the field on the left (cells 77..244, rows 0..137). This is the old kit binary
+  build100/bin/lolcore (16.12 03:19, sha256 335cdda0..., before W42.75): its frame 30
+  on --content-scale=1 matches the screenshot — mean |difference| 3.72 out of 255
+  in the frame and panel area (470,40)-(595,430), for the current build-x4 (b4c4281e)
+  there it is 69.36; logo 9.47 versus 71.06. Current binary at ×1: headless frame
+  30 416x234 — field centered (48,17)-(367,216), in padding 0 non-black
+  pixels; interactive --content-scale=1 --window=600x450 (Xvfb :79) — the same,
+  black paddings. Control: clean10 build with hook LOL_TEST_FIELD_FRAME=1
+  (setFrameCinematic(false) after init) gives the same gray field frame — i.e.
+  screenshot = current code without W42.75. Code was not changed; legacy launch on the current
+  binary: build-x4/bin/lolcore --content-scale=1. build100 is outdated since 16.12 —
+  delete/rebuild per the operator's word. The note W42.93.

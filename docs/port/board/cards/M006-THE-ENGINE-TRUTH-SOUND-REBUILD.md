@@ -368,7 +368,7 @@ Rules:
   WRITE2E, LYNN1, RICHARD1, HIST01 and the 4 dead as silent) with member, type, clip_ms,
   events, fingerprint result, listen_for.
 - Final report fields: Step/Done/Gate/Not done/Next; numbers every line; discrepancies
-  D1..Dn; assumptions; what was not measured ("не мерил"). Commit tools + docs on
+  D1..Dn; assumptions; what was not measured ("did not measure"). Commit tools + docs on
   `card/M006`, push `gitea`, attempt origin (refusal → say in report, do not rewrite
   history), final message 10 lines pointing to the report. Never push main, never merge,
   never touch BOARD.md.

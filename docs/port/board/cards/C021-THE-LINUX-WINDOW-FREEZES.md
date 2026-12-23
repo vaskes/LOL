@@ -7,12 +7,12 @@ Card date: 2026-12-17, base: main 485a4e2
 
 ## The report
 
-The operator (17.12.2026 ~18:45 local): "повтор бага при выкладывании предмета
-из инвентаря, он сейчас не пропал, лежит на земле - если его взять то курсор
-мыши превратится в иконку предмета, но положить обратно в инвентарь нельзя, и
-выложить на землю нельзя, сделать load game нельзя, т.е. игра не висит - музыку
-играет но по факту только killprocess просто закрыть окно тоже нельзя. в логах
-спам на fps" + two screenshots:
+The operator (17.12.2026 ~18:45 local): "repro of the bug when dropping an item
+from the inventory, it hasn't disappeared now, it lies on the ground - if you take it the mouse
+cursor turns into the item icon, but you can't put it back into the inventory, and
+you can't drop it on the ground, you can't do load game, i.e. the game isn't hung - music
+plays but in fact only killprocess, you can't just close the window either. in the logs
+spam about fps" + two screenshots:
 1) the game window: the field of the dungeon, the message "Ginseng taken.", the
    leaf cursor on the field, the inventory bar with 7 items, the atlas panel with
    the legend; the picture looks normal, but nothing answers;

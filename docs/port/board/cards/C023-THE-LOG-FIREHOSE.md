@@ -15,8 +15,8 @@ the terminal is flooded with
     ...
 
 flag 293 toggles every 6-12 iterations (flag 130 once); the operator's words:
-"причина лютых лагов игры возможно вот в этом. постоянно так спамит. я
-запустил игру заново и лаги вроде прекратились. продолжаю наблюдать."
+"the cause of the fierce lags of the game is possibly this. it spams like this constantly. I
+restarted the game and the lags seem to have stopped. I continue to observe."
 
 ## The facts (main 0187478)
 

@@ -1,113 +1,113 @@
-# W9-MIXER-RATE — миксер на 44100 Гц (A4)
+# W9-MIXER-RATE — mixer at 44100 Hz (A4)
 
-**Mavis, 02.12.2026.** Решение оператора: «A4 — 44100 конечно». Эта заметка —
-решение, правка и приёмка. Слой — мой (`host/linux/**`), как и было указано
-в таблице дефектов.
+**Mavis, 02.12.2026.** Operator's decision: "A4 — 44100 of course". This note is the
+decision, the fix, and the acceptance. The layer is mine (`host/linux/**`), as was specified
+in the defect table.
 
-## Что было и что стало
+## What was and what became
 
-Миксер хоста играл на 22050 Гц, а музыка пака нарисована в 44100 Гц: миксер
-читал каждый второй отсчёт, и полоса выше 11 кГц сворачивалась вниз (тон
-15 кГц звучал как 7,05 кГц).
+The host mixer played at 22050 Hz, while the pack's music is drawn at 44100 Hz: the mixer
+read every second sample, and the band above 11 kHz folded down (the 15 kHz tone
+sounded like 7.05 kHz).
 
-Правка — одна строка: дефолт `mixerRate()` в `host/linux/lol_mixer_linux.cpp`
-**22050 → 44100**. `LOL_MIXER_RATE` остаётся как переопределение окружения
-(диапазон 8000…96000).
+The fix is one line: the default `mixerRate()` in `host/linux/lol_mixer_linux.cpp`
+**22050 → 44100**. `LOL_MIXER_RATE` remains as an environment override
+(range 8000…96000).
 
-Почему в миксере, а не перерендериванием пака:
+Why in the mixer and not by re-rendering the pack:
 
-* музыка пака — 44100 Гц, миксер — 44100 Гц ⇒ 1:1, без интерполяции и без
-  потери полосы;
-* голоса 1994 года — 22050 Гц (`source_rate=22050` в манифесте) ⇒ миксер
-  интерполирует их (шаг 0,5, линейная интерполяция), высота тона та же;
-* длительности не меняются: шаг миксера — `rate_файла / rate_микшера`, время
-  звука то же (измерено ниже);
-* пак не трогаем: 286 WAV музыки лежат в LFS, перерисовка пака — это шум в
-  дереве, а дефект лечится в миксере.
+* pack music — 44100 Hz, mixer — 44100 Hz ⇒ 1:1, without interpolation and without
+  band loss;
+* 1994 voices — 22050 Hz (`source_rate=22050` in the manifest) ⇒ the mixer
+  interpolates them (step 0.5, linear interpolation), the pitch is the same;
+* durations do not change: the mixer step is `file_rate / mixer_rate`, the sound
+  time is the same (measured below);
+* we do not touch the pack: 286 music WAVs are in LFS, re-rendering the pack is noise in
+  the tree, and the defect is cured in the mixer.
 
-## Приборы (мои, в дереве)
+## Instruments (mine, in the tree)
 
-* `host/linux/tests/mixer_tone_probe.cpp` — проба: играет тон через
-  **настоящий** миксер хоста и оставляет дамп миксера (`--dump-audio`).
-  Источник тона задаётся отдельно от его частоты: `--src-rate` и `--freq`.
-* `docs/port/acceptance/check_mixer_rate.py` — пик спектра дампа (FFT с
-  окном Ханна, уточнение пика параболой).
-* `docs/port/acceptance/check_mixer_rate.sh` — прогон трёх проб (музыка,
-  голос, контроль) и вердикт.
-* `docs/port/acceptance/check_mixer_durations.py` — время звука: огибающие
-  двух дампов (блок 20 мс) сопоставляются, ищется сдвиг и корреляция;
-  встроенный отрицательный контроль — огибающая, растянутая вдвое.
-* `docs/port/acceptance/check_at_limit.py` — отсчёты на пределе `int16_t`:
-  печатает их соседей (кламп это или разрыв).
+* `host/linux/tests/mixer_tone_probe.cpp` — probe: plays a tone through
+  the **real** host mixer and leaves a mixer dump (`--dump-audio`).
+  The tone source is set separately from its frequency: `--src-rate` and `--freq`.
+* `docs/port/acceptance/check_mixer_rate.py` — spectral peak of the dump (FFT with
+  a Hann window, parabolic peak refinement).
+* `docs/port/acceptance/check_mixer_rate.sh` — runs three probes (music,
+  voice, control) and gives a verdict.
+* `docs/port/acceptance/check_mixer_durations.py` — sound timing: envelopes
+  of two dumps (20 ms blocks) are matched, a shift and correlation are searched for;
+  built-in negative control — an envelope stretched by a factor of two.
+* `docs/port/acceptance/check_at_limit.py` — samples at the `int16_t` limit:
+  prints their neighbors (whether it is clamping or a discontinuity).
 
-## Измерения (стенд workstation, 02.12.2026)
+## Measurements (workstation bench, 02.12.2026)
 
-Сборка: `build/bin/lolcore` из дерева `0d0161de` + правка A4. Пользователь
-`vaskes`, `XDG_RUNTIME_DIR=/run/user/1000`, тот же сценарий, что и в приёмке
-A3 (`docs/port/playthrough/level1.txt`, виртуальные часы).
+Build: `build/bin/lolcore` from tree `0d0161de` + A4 fix. User
+`vaskes`, `XDG_RUNTIME_DIR=/run/user/1000`, the same scenario as in A3 acceptance
+(`docs/port/playthrough/level1.txt`, virtual clock).
 
-### Полоса: музыка (источник 44100 Гц, тон 15 кГц)
+### Band: music (source 44100 Hz, tone 15 kHz)
 
-| | частота в дампе миксера | вердикт |
+| | frequency in the mixer dump | verdict |
 ||---|---|---|
-| дефолт (миксер 44100 Гц) | **15000,1 Гц** | полоса на месте |
-| контроль: тот же бинарь, `LOL_MIXER_RATE=22050` | **7050,0 Гц** | свёртка видна |
+| default (mixer 44100 Hz) | **15000.1 Hz** | band is intact |
+| control: same binary, `LOL_MIXER_RATE=22050` | **7050.0 Hz** | aliasing is visible |
 
-Контроль — это тот же бинарь и та же проба: отличается только частота миксера.
-Детектор, который не видит свёртку, не может ничего сказать и о первом
-прогоне.
+The control is the same binary and the same probe: only the mixer rate differs.
+A detector that does not see aliasing cannot say anything about the first
+run either.
 
-### Полоса и высота: голос (источник 22050 Гц, тон 5 кГц)
+### Band and pitch: voice (source 22050 Hz, tone 5 kHz)
 
-При миксере 44100 Гц тон остаётся **5000,1 Гц**: интерполяция не удваивает
-высоту голоса.
+With a 44100 Hz mixer the tone stays at **5000.1 Hz**: interpolation does not double
+the pitch of the voice.
 
-### Время звука
+### Sound timing
 
-Два прогона одного сценария: дефолт (44100 Гц) и контроль
-(`LOL_MIXER_RATE=22050`, тот же бинарь, тот же день).
+Two runs of the same scenario: default (44100 Hz) and control
+(`LOL_MIXER_RATE=22050`, same binary, same day).
 
-| | 44100 Гц | контроль 22050 Гц |
+| | 44100 Hz | control 22050 Hz |
 ||---|---|---|
-| длина дампа | 258,30 с | 259,23 с |
-| паузы в звуке (≥ 0,3 с) | 47 | 47 |
-| первые паузы | 4,02 / 8,16 / 10,90 / 18,12 / 24,22 / 29,56 с | 4,06 / 8,18 / 10,90 / 18,14 / 24,24 / 29,62 с |
+| dump length | 258.30 s | 259.23 s |
+| pauses in sound (≥ 0.3 s) | 47 | 47 |
+| first pauses | 4.02 / 8.16 / 10.90 / 18.12 / 24.22 / 29.56 s | 4.06 / 8.18 / 10.90 / 18.14 / 24.24 / 29.62 s |
 
-Корреляция огибающих двух дампов — **0,9968**, сдвиг — 20 мс (один блок
-прибора). Отрицательный контроль (огибающая, растянутая вдвое) — **0,38**:
-прибор видит изменение скорости.
+The envelope correlation of the two dumps is **0.9968**, with a shift of 20 ms (one device
+block). Negative control (envelope stretched twofold) — **0.38**:
+the device sees the speed change.
 
-Вывод: смена частоты миксера не двигает время игры и не меняет длительности
-голоса и музыки.
+Conclusion: changing the mixer frequency does not move game time and does not change the durations
+of voice and music.
 
-### Корпус миксера переснят на 44100 Гц (A1, A2, A3)
+### Mixer body re-recorded at 44100 Hz (A1, A2, A3)
 
-| пункт | критерий | измерено | вердикт |
+| item | criterion | measured | verdict |
 ||---|---|---|---|
-| A1 | нет перехода через ноль | **0** переходов из 8 789 994 отсчётов; на пределе `int16_t` 18 отсчётов — кламп, не разрыв | закрыт (0,4 мс клиппинга) |
-| A2 | громкость звука = громкость игры | 64 → 2500, 128 → 5000, 256 → 10000 | закрыт |
-| A3 | устройство не теряет кадры и не закрывается | сольный прогон 199,3 с: устройство открыто **1 раз**, 8 underrun'ов восстановлено на месте, 0 отказов, 0 слепых окон, миксер опоздал 0 раз | закрыт |
+| A1 | no zero crossing | **0** crossings out of 8 789 994 samples; at the `int16_t` limit, 18 samples — clamp, not a break | closed (0.4 ms of clipping) |
+| A2 | sound volume = game volume | 64 → 2500, 128 → 5000, 256 → 10000 | closed |
+| A3 | device does not drop frames and does not close | solo run 199.3 s: device opened **1 time**, 8 underruns recovered in place, 0 failures, 0 blind windows, mixer late 0 times | closed |
 
-Честно о 18 отсчётах на пределе: это сумма музыки и голоса, которая не
-влезла в `int16_t` (миксер клипает, как и upstream). На 22050 Гц их было 7
-из 1 980 394; на 44100 Гц — 18 из 8 789 994: музыка больше не прореживается
-и её пики не занижены вдвое, поэтому сумма чаще упирается в предел. Клик
-(переход через ноль) — **ноль**, то есть предмет дефекта A1 не вернулся.
+Honestly about the 18 samples at the limit: this is the sum of music and voice that did not
+fit into `int16_t` (the mixer clips, as upstream does). At 22050 Hz there were 7
+out of 1 980 394; at 44100 Hz — 18 out of 8 789 994: music is no longer decimated
+and its peaks are not halved, so the sum hits the limit more often. Click
+(zero crossing) — **zero**, that is, the subject of defect A1 has not returned.
 
-Соседи этих отсчётов показывают, что это кламп, а не разрыв (плавный подъём
-и сход): `-14386, -19867, -25550, -31186, -32768 ×5, -29701, -25945,
+The neighbors of these samples show that this is a clamp, not a break (smooth rise
+and fall): `-14386, -19867, -25550, -31186, -32768 ×5, -29701, -25945,
 -20167, -14375`.
 
-## Граница приёмки
+## Acceptance boundary
 
-* Измерение — на дампе миксера (то, что миксер смешал), а не на записи
-  устройства: на этом хосте USB-выход выключен, запись молчит даже на
-  пробный тон (см. `docs/port/acceptance/check_audio_playback.sh`).
-* Тон измерен на 15 кГц: выше половины полосы миксера на 22050 Гц
-  (11,025 кГц) слышать нечего по определению, поэтому измеряется именно
-  то, что раньше сворачивалось.
-* Продвижение по времени не измерялось: тема игры не менялась.
+* The measurement is on the mixer dump (what the mixer mixed), not on the device
+  recording: on this host the USB output is off, the recording is silent even on
+  a test tone (see `docs/port/acceptance/check_audio_playback.sh`).
+* The tone was measured at 15 kHz: above half the mixer band at 22050 Hz
+  (11.025 kHz) there is nothing to hear by definition, so what is measured is exactly
+  what used to be folded down.
+* Time advancement was not measured: the game theme did not change.
 
-## Что дальше
+## What next
 
-A4 закрыт. В таблице дефектов строка A4 — «closed (02.12)».
+A4 is closed. In the defect table the A4 row is «closed (02.12)».

@@ -1,93 +1,93 @@
-# W6 — Сценарий прохождения: порт играет сам
+# W6 — Playthrough scenario: the port plays by itself
 
-Волны W3 (извлечение кода), W4 (интерактивный хост) и W5 (палитра) закрыты. Теперь порт
-рисует правильные цвета и принимает мышь и клавиатуру. Следующий шаг — **порт проходит игру
-сам, по записанному сценарию ввода**, и это прохождение живёт в репозитории как артефакт.
+Waves W3 (code extraction), W4 (interactive host) and W5 (palette) are closed. Now the port
+renders the correct colors and accepts mouse and keyboard. The next step is — **the port plays the game
+by itself, following a recorded input scenario**, and this playthrough lives in the repository as an artifact.
 
-Зачем это нужно (цель волны W2b, поставленная оператором): «тест-дерево для прохождения от
-начала до конца». Сценарий ввода — это и есть тест-дерево: воспроизводимый, проверяемый
-побайтово, годный и как регрессия, и как основание для порта в UE5.8.
+Why this is needed (the goal of wave W2b, set by the operator): «a test tree for a playthrough from
+start to finish». The input scenario is exactly that test tree: reproducible, verifiable
+byte-by-byte, suitable both as a regression and as a basis for the port to UE5.8.
 
-## Что уже есть (не переделывать)
+## What already exists (do not redo)
 
 - `lolcore --path=DIR [--lang=en|fr|de] [--quit-frames=N] [--key=CODE] [--window=WxH]
-  [--trace-input] [--dump-palette=PATH]` — интерфейс сейчас такой (`host/linux/lol_main.cpp`).
-- Виртуальные часы `--virtual-clock` — гейт кадра считается по ним (`make -f lolcore/Makefile
+  [--trace-input] [--dump-palette=PATH]` — the interface is currently like this (`host/linux/lol_main.cpp`).
+- Virtual clock `--virtual-clock` — the frame gate is counted by it (`make -f lolcore/Makefile
   frame-gate FRAMES=N`).
-- Гейт палитры: `lolcore/tools/check_palette.py`.
-- Стол оператора: `lolcore/tools/vnc_session.sh` (VNC на 127.0.0.1:5901).
+- Palette gate: `lolcore/tools/check_palette.py`.
+- Operator's desk: `lolcore/tools/vnc_session.sh` (VNC on 127.0.0.1:5901).
 
-## Задача
+## Task
 
-**Часть 1 — порт читает сценарий.**
+**Part 1 — the port reads the scenario.**
 
-- Формат сценария: текстовый, по строке на событие, с комментариями `#`. События: движение
-  мыши в координатах окна (`mouse move X Y`), нажатие и отпускание кнопки (`mouse down`,
-  `mouse up`), нажатие клавиши (`key CODE`), и **пауза** (`wait N`).
-- **Таймлайн сценария — по ИТЕРАЦИЯМ движка, а не по нарисованным кадрам** (решение арбитра,
-  11.11.2026). Причина: пока игра ждёт игрока, она не рисует ничего, и счётчик кадров стоит —
-  сценарий, привязанный к кадрам, в этом месте встаёт. Итерации детерминированы, кадры — нет.
-  Значит: `wait N` = N итераций движка; хост считает итерации **рядом** со счётчиком кадров и
-  **не трогает** счётчик кадров.
-- **Счётчик кадров хоста не менять.** На нём держится паритет с оракулом (гейт кадра). Вводить
-  «кадр ожидания» нельзя: счётчик разойдётся с оракулом ровно в точке ожидания, и главный гейт
-  перестанет быть главным.
-- В журнале прохождения пишутся **обе величины** — итерация и кадр, — чтобы было видно, где
-  сценарий стоял.
-- Ключ запуска: `--input=FILE` (путь к сценарию). Действующие `--key=CODE` и `--trace-input`
-  не ломаются.
-- Детерминизм: один и тот же сценарий + один и тот же `--virtual-clock` ⇒ одна и та же картинка
-  на той же итерации (и на том же кадре). Это и есть гейт.
+- Scenario format: text, one line per event, with `#` comments. Events: mouse
+  movement in window coordinates (`mouse move X Y`), button press and release (`mouse down`,
+  `mouse up`), key press (`key CODE`), and a **pause** (`wait N`).
+- **The scenario timeline is by ENGINE ITERATIONS, not by rendered frames** (arbiter's decision,
+  11.11.2026). Reason: while the game waits for the player, it renders nothing, and the frame counter stalls —
+  a scenario tied to frames gets stuck at this point. Iterations are deterministic, frames are not.
+  Therefore: `wait N` = N engine iterations; the host counts iterations **alongside** the frame counter and
+  **does not touch** the frame counter.
+- **Do not change the host's frame counter.** The parity with the oracle (frame gate) rests on it. Introducing
+  a "wait frame" is not allowed: the counter will diverge from the oracle exactly at the wait point, and the main gate
+  will cease to be the main gate.
+- The playthrough log records **both quantities** — iteration and frame — so it is visible where
+  the scenario stalled.
+- Launch key: `--input=FILE` (path to the scenario). Existing `--key=CODE` and `--trace-input`
+  are not broken.
+- Determinism: the same scenario + the same `--virtual-clock` ⇒ the same picture
+  on the same iteration (and on the same frame). This is the gate.
 
-**Часть 2 — записанное прохождение.**
+**Part 2 — the recorded playthrough.**
 
-- Сценарий, который проходит игру от титульного экрана до первого игрового достижения:
-  титул → «Start» → выбор персонажа (Конрад) → вход в первый уровень (Гластстоун/Замок) →
-  первый осмотр комнаты.
-- Сценарий и кадры-артефакты лежат в репозитории: `docs/port/playthrough/` (сценарий) и
-  `docs/port/images/` (кадры). Формат сценария — текстовый, версионируется в git.
+- A scenario that plays the game from the title screen to the first in-game achievement:
+  title → «Start» → character selection (Conrad) → entering the first level (Gladstone/Castle) →
+  first room inspection.
+- The scenario and artifact frames live in the repository: `docs/port/playthrough/` (scenario) and
+  `docs/port/images/` (frames). The scenario format is text, versioned in git.
 
-**Часть 3 — метрики прохождения.**
+**Part 3 — playthrough metrics.**
 
-- Порту нужен способ сказать, **где** он оказался: номер текущей комнаты/сцены, имя
-  локации, число взятых предметов, число установленных флагов. Выводить в журнал (и в
-  `--dump-progress=FILE`, если так удобнее) построчно, чтобы по журналу можно было судить о
-  прохождении, а не только по картинке.
-- Отчёт: сколько комнат пройдено, какие предметы взяты, какие флаги встали, где встали.
+- The port needs a way to say **where** it ended up: the number of the current room/scene, the name
+  of the location, the number of items taken, the number of flags set. Output to the log (and to
+  `--dump-progress=FILE`, if that is more convenient) line by line, so that the playthrough can be judged from the log,
+  not only from the picture.
+- Report: how many rooms passed, which items were taken, which flags were set, where they were set.
 
-## Гейты
+## Gates
 
-- **Г1** — сценарий исполняется: один и тот же файл + `--virtual-clock` даёт одну и ту же
-  картинку на том же кадре (два прогона, побайтово равно). Скриншот после каждого события
-  пишется по `--quit-frames` либо отдельным ключом.
-- **Г2** — прохождение записано: сценарий в `docs/port/playthrough/`, кадры ключевых точек
-  (титул, меню, выбор персонажа, первая комната) приложены в `docs/port/images/`.
-- **Г3** — метрики: журнал прохождения показывает номер комнаты, предметы, флаги; в отчёте
-  числа (сколько комнат, сколько предметов, сколько флагов).
-- **Г4** — регресс: `make -f lolcore/Makefile frame-gate FRAMES=600` зелёный (побайтово),
-  `git diff <до W6>..HEAD -- lolcore/game/script lolcore/game/engine port/src/engines` пуст.
-  Правило W4 «не трогать игровую логику» снова в силе: в W6 разрешены хост, сценарий,
-  инструменты и вывод метрик; скрипты и сцены игры не трогать.
-- **Г5** — палитра не сломалась: `lolcore/tools/check_palette.py` зелёный, в окне цвета
-  нормальные (проверить снимком).
+- **G1** — the scenario runs: the same file + `--virtual-clock` produces the same
+  picture on the same frame (two runs, byte-for-byte equal). A screenshot after each event
+  is written via `--quit-frames` or a separate key.
+- **G2** — the playthrough is recorded: the scenario is in `docs/port/playthrough/`, frames of key points
+  (title, menu, character selection, first room) are attached in `docs/port/images/`.
+- **G3** — metrics: the playthrough log shows the room number, items, flags; the report
+  contains numbers (how many rooms, how many items, how many flags).
+- **G4** — regression: `make -f lolcore/Makefile frame-gate FRAMES=600` is green (byte-for-byte),
+  `git diff <before W6>..HEAD -- lolcore/game/script lolcore/game/engine port/src/engines` is empty.
+  The W4 rule "don't touch game logic" is back in force: in W6 the host, scenario,
+  tools and metrics output are allowed; don't touch the game's scripts and scenes.
+- **G5** — the palette isn't broken: `lolcore/tools/check_palette.py` is green, the colors in the window
+  are normal (verify with a snapshot).
 
-## Подсказки (проверено, не перепроверять без нужды)
+## Hints (verified, don't re-verify without need)
 
-- Окно игры 320×200; первый пункт титульного меню — **(170,31) в координатах окна**.
-- Без оконного менеджера фокус окну не даётся ⇒ окно само вызывает `XSetInputFocus` при
-  открытии (`host/linux/lol_x11_linux.cpp`); первый клик после этого доходит до игры.
-- В реальном времени интро идёт ~30–40 с, в `--virtual-clock` пролетает мгновенно ⇒ для
-  сценария используй `--virtual-clock` и `wait N` в итерациях движка, а не «клик и
-  надеяться».
-- Палитра: экран разворачивает 6→8 бит сам (`Screen::setScreenPalette`), хост разворачивать
-  **не должен** — это и был дефект W5.
-- Эталон-ScummVM на наших данных не запускается (нет `SDL.h` для пересборки; пропатченный
-  бинарник поднимается, но игра не идёт) ⇒ эталоном кадра остаётся оракул самого порта.
+- The game window is 320×200; the first item of the title menu is **(170,31) in window coordinates**.
+- Without a window manager the window isn't given focus ⇒ the window itself calls `XSetInputFocus` on
+  open (`host/linux/lol_x11_linux.cpp`); the first click after that reaches the game.
+- In real time the intro takes ~30–40 s, in `--virtual-clock` it flies by instantly ⇒ for the
+  scenario use `--virtual-clock` and `wait N` in engine iterations, not "click and
+  hope".
+- Palette: the screen expands 6→8 bits itself (`Screen::setScreenPalette`), the host **must not**
+  expand — that was the W5 defect.
+- The ScummVM reference doesn't run on our data (no `SDL.h` for rebuilding; the patched
+  binary starts up, but the game doesn't run) ⇒ the port's own oracle remains the frame reference.
 
-## Правила
+## Rules
 
-Вопросов оператору не задавать. Факты — числами и кадрами. Откат — патчем (`git apply -R`),
-не `checkout --` и не `reset --hard`. Субагентов не запускать. Каждый шаг — отдельный коммит,
-push в `origin main` (креды и git-идентичность только в контейнере). `/tmp` в песочнице
-`noexec` — бинарники оттуда не запускать. Шлюз не убивать. Если за ход не закрываешь — зафиксируй
-факты и остановись.
+Don't ask the operator questions. Facts — as numbers and frames. Rollback — with a patch (`git apply -R`),
+not `checkout --` and not `reset --hard`. Don't launch subagents. Each step — a separate commit,
+push to `origin main` (credentials and git identity only in the container). `/tmp` in the sandbox is
+`noexec` — don't run binaries from there. Don't kill the gateway. If you don't finish within the turn — record
+the facts and stop.

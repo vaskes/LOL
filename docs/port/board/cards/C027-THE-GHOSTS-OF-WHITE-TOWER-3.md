@@ -13,9 +13,9 @@ is visible as in the 1994 path (--no-pack). One goal.
 
 ## Report of the operator (18.12.2026, 02:24, BLOCKER)
 
-"монстры призраки на уровне wite tower level 3 не отображаются на экране вообще.
-пустой экран. урон по ним проходит они есть и наносят урон тоже но их не видно.
-скрин лог приложены - блокер. save wtlvl3 monster."
+"ghost monsters on the level wite tower level 3 are not displayed on the screen at all.
+empty screen. damage to them works, they are there and deal damage too but they are not visible.
+screenshot log attached - blocker. save wtlvl3 monster."
 
 ## Facts (measured on 765f5d4 / ecc0dbea, 18.12)
 

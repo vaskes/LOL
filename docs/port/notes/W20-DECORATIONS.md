@@ -19,15 +19,15 @@ A file of the CD (for example `KEEP.DAT`) holds the data of the decorations
 of the level: the number of the decorations and the record of every
 decoration (72 bytes):
 
-| часть | смысл |
+| part | meaning |
 |-------|-------|
-| 0..1 | число декораций |
-| 20 байт | номера десяти фигур декорации (16 бит каждое) |
-| 10 байт | флаги масштаба (байт каждый) |
-| 20 байт | позиции фигур по x (16 бит со знаком каждое) |
-| 20 байт | позиции фигур по y (16 бит со знаком каждое) |
-| 1 байт | номер следующей декорации в цепочке (байт со знаком) |
-| 1 байт | флаги декорации |
+| 0..1 | number of decorations |
+| 20 bytes | numbers of the ten decoration figures (16 bits each) |
+| 10 bytes | scale flags (one byte each) |
+| 20 bytes | figure x positions (16-bit signed each) |
+| 20 bytes | figure y positions (16-bit signed each) |
+| 1 byte | number of the next decoration in the chain (signed byte) |
+| 1 byte | decoration flags |
 
 The engine of the port reads the file (`LoLEngine::loadLevelShpDat`) and puts
 the records into the table of the decorations of the level.  The name of the

@@ -98,7 +98,7 @@ public:
 
 		const MMRESULT opened = waveOutOpen(&_handle, WAVE_MAPPER, &wfx, 0, 0, CALLBACK_NULL);
 		if (opened != MMSYSERR_NOERROR) {
-			error = "устройство waveOut не открылось (код " + std::to_string((int)opened) + ")";
+			error = "waveOut device failed to open (code " + std::to_string((int)opened) + ")";
 			return false;
 		}
 
@@ -114,7 +114,7 @@ public:
 					waveOutUnprepareHeader(_handle, &_headers[j], sizeof(WAVEHDR));
 				waveOutClose(_handle);
 				_handle = nullptr;
-				error = "буферы устройства не приняты";
+				error = "device buffers not accepted";
 				return false;
 			}
 			_prepared[i] = true;
@@ -717,7 +717,7 @@ void WindowsMixer::startThread() {
 					if (!_dumpPath.empty() && !dumpOpen) {
 						dumpOpen = dump.open(_dumpPath, rate);
 						if (!dumpOpen)
-							fprintf(stderr, "lolcore: не открыть файл звука %s\n", _dumpPath.c_str());
+							fprintf(stderr, "lolcore: failed to open sound file %s\n", _dumpPath.c_str());
 					}
 					dump.write(g_mixed.data(), block);
 					_frameIndex += block;
@@ -730,7 +730,7 @@ void WindowsMixer::startThread() {
 			if (!_dumpPath.empty() && !dumpOpen) {
 				dumpOpen = dump.open(_dumpPath, rate);
 				if (!dumpOpen)
-					fprintf(stderr, "lolcore: не открыть файл звука %s\n", _dumpPath.c_str());
+					fprintf(stderr, "lolcore: failed to open sound file %s\n", _dumpPath.c_str());
 			}
 			mixBlock(rate, frames, _frameIndex, false);
 
@@ -758,10 +758,10 @@ void WindowsMixer::startThread() {
 				std::string error;
 				waveOpen = wave.open(rate, error);
 				if (waveOpen)
-					fprintf(stderr, "lolcore: звук идёт через waveOut\n");
+					fprintf(stderr, "lolcore: sound goes through waveOut\n");
 				else if (!soundErrorShown) {
 					soundErrorShown = true;
-					fprintf(stderr, "lolcore: звука нет (%s), попытки продолжаются без сообщений\n", error.c_str());
+					fprintf(stderr, "lolcore: no sound (%s), retries continue without messages\n", error.c_str());
 				}
 				// The device that was lost is open again: the time it was
 				// closed is the hole that was heard.

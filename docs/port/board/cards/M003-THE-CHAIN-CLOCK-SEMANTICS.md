@@ -25,105 +25,103 @@
 
 ## Appendix: original ticket (RU)
 
-Ты — Worker M003 (медиа-проект WSA→видео, версия v3: полноразмерное исследование
-семантики звука игры + пересборка). Это НЕ LoL-порт.
+You are Worker M003 (media project WSA→video, version v3: full-scale study of
+game sound semantics + rebuild). This is NOT the LoL port.
 
-Доступ: `ssh llmhost1` → ROOT=/home/vaskes/loltest/LOL.new; исходники движка —
-/workspace/wt-ARCH/lolcore в ТВОЕЙ песочнице (script_tim.cpp, script_lol.cpp,
-animator_tim.cpp, sound.cpp, lol.cpp — ground truth). Артефакты v1/v2 — read-only
-(run/movies, run/movies-v2, export/*, run/audio-v2, run/json-v2). Своё — в v3-каталоги
+Access: `ssh llmhost1` → ROOT=/home/vaskes/loltest/LOL.new; engine sources —
+/workspace/wt-ARCH/lolcore in YOUR sandbox (script_tim.cpp, script_lol.cpp,
+animator_tim.cpp, sound.cpp, lol.cpp — ground truth). v1/v2 artifacts — read-only
+(run/movies, run/movies-v2, export/*, run/audio-v2, run/json-v2). Own stuff — in v3 directories
 (run/movies-v3, run/audio-v3, run/json-v3, export/neural-v3, run/*-V3-*.tsv/md).
 
-ПЕРВОЕ ДЕЙСТВИЕ: `ssh llmhost1 'echo OK'` — нет доступа: доклад и стоп.
-После каждого тикета — отчёт оператору: Step / Done / Gate / Not done / Next, числа.
-Гейт не провален — стоп и доклад. Не мерил — так и пиши.
+FIRST ACTION: `ssh llmhost1 'echo OK'` — no access: report and stop.
+After each ticket — report to the operator: Step / Done / Gate / Not done / Next, numbers.
+Gate not failed — stop and report. Didn't measure — write it that way.
 
-== ДЕФЕКТЫ, ПОДТВЕРЖДЁННЫЕ АРХИТЕКТОРОМ (воспроизведи сам, потом чини) ==
+== DEFECTS CONFIRMED BY THE ARCHITECT (reproduce yourself, then fix) ==
 
-1. BRIDGE.WSA (оператор: «звуки за секунды, дальше тишина, нет синхронизации»):
-   Играет BRIDGE из LOLINTRO.TIM chain0 (tim.json → tim → LOLINTRO.TIM):
+1. BRIDGE.WSA (operator: "sounds for seconds, then silence, no synchronization"):
+   Plays BRIDGE from LOLINTRO.TIM chain0 (tim.json → tim → LOLINTRO.TIM):
    - instr234: op2 INIT-WSA slot=1, strIdx=19 («BRIDGE»), instr352: op3 UNINIT;
-   - окно = 118 инструкций × 1 тик × 16 мс = **1888 мс**; op6 DISPLAY-FRAME = **94
-     шт = ровно 1 на кадр** (кадры идут по 16 мс, НЕ по собственным 160 мс!);
-   - 22 события op10 PLAY-VOC на instr 238..349 → window-relative **64..1840 мс**
-     (равномерно по всему окну: 238,244,250,256,262,268,273,274,275,276,277,288,299,
+   - window = 118 instructions × 1 tick × 16 ms = **1888 ms**; op6 DISPLAY-FRAME = **94
+     pcs = exactly 1 per frame** (frames advance every 16 ms, NOT their own 160 ms!);
+   - 22 op10 PLAY-VOC events at instr 238..349 → window-relative **64..1840 ms**
+     (evenly across the whole window: 238,244,250,256,262,268,273,274,275,276,277,288,299,
      310,318,319,321,327,333,339,345,349);
    - slot→string: 28=frank6.voc, 22=MESNGR, 23=RICH3, 29=pick1, 27=frank8, 25=frank11,
      26=frank3 (strings[LOLINTRO.TIM]);
-   - v2 построил клип 15.04 с (94×160 мс собственная задержка — в 10 раз дольше игрового
-     окна) и разложил аудио по АБСОЛЮТНОМУ часовому времени цепочки (instr×16 = 3808..
-     5584 мс, без вычета начала окна 234×16=3744 мс) → звук скучен в первых секундах
-     клипа, хвост 9.5 с — тишина, синхронизации с картинкой нет.
-2. BOAT.WSA: v2-файл аудио-корректен (OCEAN2@48 мс, корреляция архитектора 0.997,
-   звук по всем 9.34 с: −14…−16 dB) — вероятно, оператор слушал v1 (run/movies/,
-   2.72 с, тишина). Тем не менее в v3 проверьsemантику окна BOAT.TIM сама (chain:
-   [24],[2,slot,...,112,169],[23],[25,0,1,14,47],[6,8,1,0,N]… — посчитай op6, найди
-   op3, построй окно иRelative-таймлайн).
-3. ГЛАВНЫЙ ПРОЦЕССНЫЙ ВЫВОД: v2 смоделировал только размещение событий, но не
-   часовую модель игры. Видео кинематографических членов должно идти по темпу цепочки
-   (op6 × tick), аудио — по window-relative времени тех же событий. Одна и та же цепочка
-   — один час для видео и звука.
+   - v2 built a 15.04 s clip (94×160 ms own delay — 10 times longer than the game
+     window) and laid out audio by ABSOLUTE chain time (instr×16 = 3808..
+     5584 ms, without subtracting the window start 234×16=3744 ms) → sound is packed into the first seconds
+     of the clip, the 9.5 s tail is silence, no synchronization with the picture.
+2. BOAT.WSA: the v2 file's audio is correct (OCEAN2@48 ms, architect correlation 0.997,
+   sound across all 9.34 s: −14…−16 dB) — the operator probably listened to v1 (run/movies/,
+   2.72 s, silence). Nevertheless, in v3 verify the semantics of the BOAT.TIM window itself (chain:
+   [24],[2,slot,...,112,169],[23],[25,0,1,14,47],[6,8,1,0,N]… — count op6, find op3, build the window and a relative timeline).
+3. MAIN PROCESS CONCLUSION: v2 modeled only event placement, but not the game's
+   clock model. Video of cinematic members must follow the chain tempo
+   (op6 × tick), audio — by the window-relative time of the same events. The same chain
+   — one clock for video and sound.
 
-== T0. ПОЛНОЕ ИССЛЕДОВАНИЕ СЕМАНТИКИ (гейт; «полноразмерное исследование») ==
-Прочитать ВЕЗДЕ (не по диагонали): script_tim.cpp (1460 строк) целиком — exec()
-(383–447: реальное время `cur.nextTime <= getMillis()`, `nextTime += ip[1]*tickLength`,
-return −1/−2/−3/22), таблица команд (1161–1201), ВСЕ cmd_* реализации (initWSA 886:
-slot,x,y,offscreen,flags + text-офсет имени; uninitWSA; wsaDisplayFrame 990:
+== T0. FULL SEMANTICS INVESTIGATION (gate; "full-scale investigation") ==
+Read EVERYWHERE (not diagonally): script_tim.cpp (1460 lines) in full — exec()
+(383–447: real time `cur.nextTime <= getMillis()`, `nextTime += ip[1]*tickLength`,
+return −1/−2/−3/22), command table (1161–1201), ALL cmd_* implementations (initWSA 886:
+slot,x,y,offscreen,flags + text-offset of the name; uninitWSA; wsaDisplayFrame 990:
 displayFrame(param[0],drawPage2,param[1]); loadVocFile; playVocFile 1045: volume=
 param[1]*255/100; setLoopIp 1074 / continueLoop 1079 / resetLoopIp 1097; execOpcode
-1110 → внешние таблицы; resetAllRuntimes 23; processDialogue 28 / dialogueBox 29;
-stopAllFuncs 1), script_lol.cpp 3252–3325 (внешние opcode-таблицы intro/outro/ingame;
+1110 → external tables; resetAllRuntimes 23; processDialogue 28 / dialogueBox 29;
+stopAllFuncs 1), script_lol.cpp 3252–3325 (external opcode tables intro/outro/ingame;
 ext14 playSoundEffect → kLoLIngameSfxIndex[i].soundIndex → kLoLIngameSfxFiles → wav),
-animator_tim.cpp + lol.cpp (1648,1666,1902 — шаг кадра/тика), sound.cpp (voicePlay/
-wavFileOf 220–276 — языковой выбор wav).
-Отвечать письменно (SEMANTICS-V3.md, run/): часовая модель цепочки (реальное время vs
-инструкции); окно фильма = op2..op3 (слоты, несколько цепочек/func, kCountFuncs);
-темп кадров в кинематографике (op6×tick) vs собственная задержка WSA (script-режим);
-время событий = window-relative; циклы op20/21/22 (итерации по накопленной задержке
-до reset/uninit); диалог op28/29 (pause? return −3 → default — что реально происходит
-с часами цепочки); ext-opcode'ы (какие играют звук: ext14 и др.); громкость param;
-жизненный цикл слотов voc (op8/op9/op10).
-Acceptance: таблица opcode→поведение+время со ссылками строки; BRIDGE воспроизведён
-цифрами из дефекта №1; BOAT окно построено.
+animator_tim.cpp + lol.cpp (1648,1666,1902 — frame/tick step), sound.cpp (voicePlay/
+wavFileOf 220–276 — language selection of wav).
+Answer in writing (SEMANTICS-V3.md, run/): chain clock model (real time vs
+instructions); movie window = op2..op3 (slots, multiple chains/func, kCountFuncs);
+frame tempo in cinematics (op6×tick) vs WSA's own delay (script mode);
+event time = window-relative; op20/21/22 loops (iterations by accumulated delay
+until reset/uninit); dialogue op28/29 (pause? return −3 → default — what actually happens
+with the chain clock); ext-opcodes (which play sound: ext14 and others); volume param;
+lifecycle of voc slots (op8/op9/op10).
+Acceptance: opcode→behavior+time table with line references; BRIDGE reproduced
+with the numbers from defect #1; BOAT window built.
 
-== T1. СИМУЛЯТОР ЦЕПОЧКИ ==
-Модель, воспроизводящая exec(): инструкции со задержками в тиках (×16 мс), реальная
-последовательность, op6-кадры, op10/ext14-события (absolute→window-relative), циклы
-полной итерации, op2/op3-окна фильмов. Самопроверки: BRIDGE (окно 118 тиков/1888 мс,
-94 кадра, 22 события @64..1840 мс), BOAT, SUNRISE (34 звука), WESTWOOD, DEATH, PIGGY.
-Выход на члена: {window_start_ms, window_dur_ms, frames, frame_times[], events[(t_rel_ms,
+== T1. CHAIN SIMULATOR ==
+A model reproducing exec(): instructions with delays in ticks (×16 ms), real
+sequence, op6 frames, op10/ext14 events (absolute→window-relative), full-iteration loops, op2/op3 movie windows. Self-checks: BRIDGE (window 118 ticks/1888 ms,
+94 frames, 22 events @64..1840 ms), BOAT, SUNRISE (34 sounds), WESTWOOD, DEATH, PIGGY.
+Output per member: {window_start_ms, window_dur_ms, frames, frame_times[], events[(t_rel_ms,
 slot, wav, volume, evidence)], video_pace_ms_per_frame}.
 
-== T2. ПЕРАТРИЦЕВКА ВСЕХ 296 ==
-Кинематографические: окно+события+видео по цепочке (видео = кадры × темп цепочки);
-script-driven: собственная задержка (поведение v2, не ломать); циклы — полная итерация;
-аудио и видео из одного часа. Каждому звуку — evidence (file:line/TIM:chain:instr:op);
-каждой тишине — negative evidence.
+== T2. RE-RENDER ALL 296 ==
+Cinematic: window+events+video by chain (video = frames × chain tempo);
+script-driven: own delay (v2 behavior, do not break); loops — full iteration;
+audio and video from one clock. For each sound — evidence (file:line/TIM:chain:instr:op);
+for each silence — negative evidence.
 
-== T3. ПЕРЕЗАПЕЧЬ/ПЕРЕСОБРАТЬ ВСЕ 296 В v3 ==
+== T3. RE-ENCODE/REBUILD ALL 296 IN v3 ==
 run/audio-v3 + MANIFEST (start_ms window-relative + evidence), run/movies-v3 (H.264
-CRF16 preset slow, yuv420p, native res pad-to-even, AAC 192k 44.1k mono, длина =
-max(видео,аудио)), run/json-v3, export/neural-v3/<M>/{clip.mp4,audio_16k.wav,frames/}.
+CRF16 preset slow, yuv420p, native res pad-to-even, AAC 192k 44.1k mono, length =
+max(video,audio)), run/json-v3, export/neural-v3/<M>/{clip.mp4,audio_16k.wav,frames/}.
 
-== T4. ПРИЁМКА (контентная, не структурная) ==
-- BRIDGE.WSA: клип ≈1888 мс (±1 кадр), 22 звука, первый ≤100 мс, последний ≥
-  (окно−200 мс), разрывов тишины >500 мс внутри окна НЕТ;
-- BOAT.WSA: звук есть по всей длине (OCEAN2), окно задокументировано;
-- КАЖДЫЙ клип со звуком: последнее событие + его длительность ≥ 80% длины клипа,
-  ИЛИ документированная причина (склейка/окно); скученность «секунды звука → тишина»
-  = ПРОВАЛ приёмки;
-- видео-длина кинематографических членов == окно цепочки (±1 кадр);
-- fingerprint ≥8 клипов (своя корреляция на expected start, контроль ≈0);
-- v1/v2 нетронуты (md5-выборка), git: ноль коммитов.
-Acceptance: всё выше числами; провалы — список с причинами.
+== T4. ACCEPTANCE (content-based, not structural) ==
+- BRIDGE.WSA: clip ≈1888 ms (±1 frame), 22 sounds, first ≤100 ms, last ≥
+  (window−200 ms), NO silence gaps >500 ms inside the window;
+- BOAT.WSA: sound present across the entire length (OCEAN2), window documented;
+- EVERY clip with sound: last event + its duration ≥ 80% of clip length,
+  OR a documented reason (splice/window); clustering "seconds of sound → silence"
+  = ACCEPTANCE FAILURE;
+- video length of cinematic members == chain window (±1 frame);
+- fingerprint ≥8 clips (own correlation at expected start, control ≈0);
+- v1/v2 untouched (md5 sample), git: zero commits.
+Acceptance: all of the above in numbers; failures — list with reasons.
 
-== T5. ОТЧЁТ + СПИСОК ПРОСЛУШИВАНИЯ ==
-run/REPORT-M003.md (Step/Done/Gate/Not done/Next, числа, расхождения — честно) +
-run/LISTEN-V3.tsv: 15 членов по категориям (ОБЯЗАТЕЛЬНО BRIDGE, BOAT, SUNRISE, PIGGY,
-DEATH, TOADY, CHIEF2, DROEK1C, DRA_FACE, PUMP4, TAUNT, DAWN +3 на выбор) с путями
+== T5. REPORT + LISTENING LIST ==
+run/REPORT-M003.md (Step/Done/Gate/Not done/Next, numbers, discrepancies — honestly) +
+run/LISTEN-V3.tsv: 15 members by category (MANDATORY BRIDGE, BOAT, SUNRISE, PIGGY,
+DEATH, TOADY, CHIEF2, DROEK1C, DRA_FACE, PUMP4, TAUNT, DAWN +3 of choice) with paths
 run/movies-v3/*.mp4.
 
-== ЗАПРЕТЫ ==
-extracted/, game/audio/wav (мастера), артефакты v1/v2 — read-only. Basalt :8082 и
-/opt/*-сервисы — прод. Никаких git commit/push. Гейт не прошёл — стоп. Не выдавать
-структуру за качество: каждый звук — с доказательством, каждый клип — с распределением.
+== PROHIBITIONS ==
+extracted/, game/audio/wav (masters), v1/v2 artifacts — read-only. Basalt :8082 and
+/opt/*-services — prod. No git commit/push. Gate failed — stop. Do not pass off
+structure as quality: every sound — with evidence, every clip — with distribution.

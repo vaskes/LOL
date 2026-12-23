@@ -1,95 +1,95 @@
-# INTERACTIVE — окно, мышь и клавиатура
+# INTERACTIVE — window, mouse and keyboard
 
-`lolcore` умеет показывать игру в окне и принимать оттуда мышь и
-клавиатуру. Окно — X11 (Xlib), ввод — тот же контракт, который уже был
-в `lolcore/host/lol_host.h` (`EventManager`, `Event`, `Keymap`, `KeyCode`,
+`lolcore` can show the game in a window and accept mouse and
+keyboard from it. The window is X11 (Xlib), input is the same contract that was already
+in `lolcore/host/lol_host.h` (`EventManager`, `Event`, `Keymap`, `KeyCode`,
 `kEventKeyDown`/`kEventKeyUp`/`kEventMouseDown`/`kEventMouseUp`/`kEventMouseMove`).
 
-Режим по умолчанию не изменился: без `--interactive` хоста нет окна, кадр
-пишется в файл, и побайтовый гейт кадра остаётся зелёным.
+The default mode has not changed: without `--interactive` the host has no window, the frame
+is written to a file, and the byte-by-byte frame gate remains green.
 
-## Сборка
+## Build
 
-X11 нужен только если он есть в системе: `pkg-config x11` решает, и
-сборка без него работает (тогда `--interactive` скажет, что X11 нет).
+X11 is needed only if it is present in the system: `pkg-config x11` decides, and
+the build works without it (then `--interactive` will say there is no X11).
 
 ```bash
-make -f lolcore/Makefile            # или BUILD=/workspace/vbuild
+make -f lolcore/Makefile            # or BUILD=/workspace/vbuild
 ```
 
-## Запуск
+## Run
 
 ```bash
-# в окне 320x200, с частотой кадров игры
+# in a 320x200 window, at the game's frame rate
 DISPLAY=:99 ./build/bin/lolcore --path=/workspace/lol --lang=en --interactive
 
-# окно другого размера: кадр 320x200 вписывается в него nearest-neighbour
+# window of a different size: the 320x200 frame is fitted into it nearest-neighbour
 DISPLAY=:99 ./build/bin/lolcore --path=/workspace/lol --lang=en \
     --interactive --window=640x400
 
-# трасса ввода: каждое событие, дошедшее до игры, пишется в stderr
+# input trace: every event that reaches the game is written to stderr
 DISPLAY=:99 ./build/bin/lolcore --path=/workspace/lol --lang=en \
     --interactive --trace-input
 ```
 
-В окно копируется каждый показанный кадр; цвета берутся из палитры игры
-так же, как в дампе `--screenshot`, поэтому окно и файл показывают одну
-и ту же картинку.
+Every displayed frame is copied into the window; colors are taken from the game's palette
+just as in the `--screenshot` dump, so the window and the file show the same
+picture.
 
-## Доступ снаружи (VNC)
+## External access (VNC)
 
-В песочнице:
+In the sandbox:
 
 ```bash
-# свой X-сервер с VNC на 5901 (Xtigervnc сам поднимает X-сервер)
+# own X server with VNC on 5901 (Xtigervnc starts the X server itself)
 Xtigervnc :77 -geometry 640x480 -rfbport 5901 -localhost \
     -SecurityTypes None -AlwaysShared -desktop lolcore
 
-# игра в этом дисплее
+# the game on this display
 DISPLAY=:77 ./build/bin/lolcore --path=/workspace/lol --lang=en --interactive
 ```
 
-Проверка порта:
+Port check:
 
 ```bash
 python3 -c "import socket; s=socket.create_connection(('127.0.0.1',5901),3); print(s.recv(12)); s.close()"
 # b'RFB 003.008\n'
 ```
 
-Для оператора:
+For the operator:
 
 ```bash
 ssh -L 5901:127.0.0.1:5901 workstation
 ```
 
-и дальше VNC-клиент на `localhost:5901`. Если VNC-клиента нет — мост
-noVNC/websockify (в песочнице их нет, ставить нужно отдельно), URL будет
-через тот же туннель.
+and then a VNC client on `localhost:5901`. If there is no VNC client — a noVNC/websockify
+bridge (they are not in the sandbox, must be installed separately), the URL will be
+through the same tunnel.
 
-Скриншот экрана с игрой: `docs/port/images/interactive-x11.png`
-(дисплей 640x480, окно игры 320x200 в левом верхнем углу).
+Screenshot of the screen with the game: `docs/port/images/interactive-x11.png`
+(640x480 display, 320x200 game window in the top-left corner).
 
-## Клавиши и кнопки
+## Keys and buttons
 
-Событие X11 превращается в событие игры так:
+An X11 event is converted into a game event like this:
 
-| X11 | событие игры | что значит |
+| X11 | game event | meaning |
 |---|---|---|
-| `KeyPress` | `kEventKeyDown` | клавиша нажата |
-| `KeyRelease` | `kEventKeyUp` | клавиша отпущена |
-| `ButtonPress` (левая) | `kEventMouseDown` | клик |
-| `ButtonRelease` (левая) | `kEventMouseUp` | отпускание |
-| `ButtonPress` (правая) | `kEventRightMouseDown` | правая кнопка |
-| `ButtonPress` (средняя) | `kEventMiddleMouseDown` | средняя кнопка |
-| `MotionNotify` | `kEventMouseMove` | мышь идёт |
-| `ClientMessage` | `kEventQuit` | окно закрыли |
+| `KeyPress` | `kEventKeyDown` | key pressed |
+| `KeyRelease` | `kEventKeyUp` | key released |
+| `ButtonPress` (left) | `kEventMouseDown` | click |
+| `ButtonRelease` (left) | `kEventMouseUp` | release |
+| `ButtonPress` (right) | `kEventRightMouseDown` | right button |
+| `ButtonPress` (middle) | `kEventMiddleMouseDown` | middle button |
+| `MotionNotify` | `kEventMouseMove` | mouse moving |
+| `ClientMessage` | `kEventQuit` | window closed |
 
-Координаты мыши — в системе кадра 320x200 (окно любого размера
-пересчитывается в неё).
+Mouse coordinates are in the 320x200 frame system (a window of any size
+is recalculated into it).
 
-### Таблица XK_* ⇒ KeyCode
+### Table XK_* ⇒ KeyCode
 
-| X11 | KeyCode | значение |
+| X11 | KeyCode | value |
 |---|---|---|
 | `XK_BackSpace` | `kKeyBackspace` | 8 |
 | `XK_Tab` | `kKeyTab` | 9 |
@@ -102,7 +102,7 @@ noVNC/websockify (в песочнице их нет, ставить нужно �
 | `XK_comma` | `kKeyComma` | 44 |
 | `XK_slash` | `kKeySlash` | 47 |
 | `XK_minus` | `kKeyMinus` | 45 |
-| `XK_equal` | `kKeyPlus` | 43 (игра связывает `+`, а не `=`) |
+| `XK_equal` | `kKeyPlus` | 43 (the game binds `+`, not `=`) |
 | `XK_semicolon` | `kKeySemicolon` | 59 |
 | `XK_period` + Shift | `kKeyGreater` | 62 (`>`) |
 | `XK_comma` + Shift | `kKeyLess` | 60 (`<`) |
@@ -120,11 +120,11 @@ noVNC/websockify (в песочнице их нет, ставить нужно �
 | `XK_KP_Subtract` | `kKeyKpMinus` | 0x12A |
 | `XK_KP_Add` | `kKeyKpPlus` | 0x12B |
 
-Буквы и цифры сохраняют свой код при любом Shift (игра связывает их по
-коду символа); у знаков, которые даёт только Shift, свой код. Модификаторы
-(Shift, Ctrl, Alt, Meta) едут вместе с клавишей в `KeyState::flags`.
+Letters and digits keep their code under any Shift (the game binds them by
+character code); signs that only Shift produces have their own code. Modifiers
+(Shift, Ctrl, Alt, Meta) travel with the key in `KeyState::flags`.
 
-Проверка ввода (трасса):
+Input check (trace):
 
 ```
 input: mouse move to 160,100
@@ -134,14 +134,14 @@ input: mouse down at 30,30
 input: mouse up at 30,30
 ```
 
-## Ограничения
+## Limitations
 
-* Окно — только X11; SDL2 в песочнице нет (`pkg-config sdl2` пусто).
-* Курсор мыши в кадр не рисуется: игра рисует свой курсор через
-  `replaceCursor`, а хост его пока не рисует (позиция мыши при этом
-  доходит до игры верно).
-* Звука в песочнице нет: микшер хоста — `NullMixer`, игра слышит только
-  длительность звука.
-* Игра в этом порту замирает во вступлении (это не окно и не ввод:
-  те же прогоны без окна замирают так же) — поэтому клик по пункту меню
-  в этом порту довести до смены кадра не удалось.
+* Window — X11 only; there is no SDL2 in the sandbox (`pkg-config sdl2` is empty).
+* The mouse cursor is not drawn in the frame: the game draws its own cursor via
+  `replaceCursor`, and the host does not draw it yet (the mouse position still
+  reaches the game correctly).
+* There is no sound in the sandbox: the host mixer is `NullMixer`, the game only hears
+  the sound duration.
+* The game freezes in the intro in this port (this is not the window or input:
+  the same runs without a window freeze the same way) — so a click on a menu item
+  in this port could not be brought to a frame change.

@@ -7,8 +7,8 @@ Card date: 2026-12-17, base: main 55bd71f
 
 ## The report
 
-The operator (17.12.2026, ~16:30 UTC / 19:30 MSK): «При обновлении суммы денег
-вылез88 кусок кривого UI после загрузки игры пропало.» The screenshot (630x523,
+The operator (17.12.2026, ~16:30 UTC / 19:30 MSK): «When updating the money sum
+a crooked UI piece popped out88 after loading the game it disappeared.» The screenshot (630x523,
 a crop of the wide field): in the place of the money box is a red stone inside a
 black plate with the white digits «5192» — a piece of the character inventory.
 

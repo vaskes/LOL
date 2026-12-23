@@ -113,8 +113,8 @@ copy: the sha256 is not the key ("Never key on a digest").
 
 The game image of this copy (`GAME.DAT`, ISO 9660, volume `LOL_V102`,
 306751488 bytes, sha256 `ac718d8a5f485fc71f6e6a53be5e9ac6cf8174a457764ecae4de4f68a6f38040`)
-was checked against our original EU CD ISO (`cd.iso`, volume `LOL_CD`,
-316833792 bytes, sha256 `80f5c0d5eb08db4b9a0b2225335c4a4932b5d3849baf114724aa308fa30cced1`)
+was checked against our reference EU CD image (volume `LOL_CD`,
+316833792 bytes, the digest is in the W42.65 note)
 (the wave W42.65): the game data is the same — `DATA/` is 199 files,
 303054826 bytes, byte-identical, the digest of the list `bc3de21ed4dcc3fd`
 on both; the differences are the wrapper: the GOG image has no `DEMOS/`
@@ -282,7 +282,7 @@ permission to distribute derivative, neuro-generated assets for this 1994
 game.  No answer was expected and none came.
 
 The date of the send is not recorded in the kit.  The operator's decision of
-16.12.2026: the module does GOG keying only («делаем только GOG ключевание»)
+16.12.2026: the module does GOG keying only ("we do only GOG keying")
 — the date is not chased; the outreach stands as the legal posture it is.
 
 ## Distribution & posture
@@ -326,11 +326,11 @@ unanswered.  The risk is named here, not hidden.
 - [x] Rebuild script triggered on GOG installer change — `lolfs.py rebuild`,
       the gate against the old pin is the trigger (W43.2).
 - [ ] External hosting (archive.org + torrent/IPFS); repo link — prepared:
-      the checklist above; deprioritized by the operator (16.12.2026: «это не
-      приоритет — главное доделать модуль»), pending the artifact.
+      the checklist above; deprioritized by the operator (16.12.2026: "this is not a
+      priority — the main thing is to finish the module"), pending the artifact.
 - [x] Document good-faith EA outreach — closed by the operator decision of
-      16.12.2026: the module does GOG keying only («делаем только GOG
-      ключевание»); the date is not chased.
+      16.12.2026: the module does GOG keying only («we do only GOG
+      keying»); the date is not chased.
 - [x] Keep repo free of EA bytes and derivative art — the standing rule: the
       tests are synthetic, the artifacts live on the stand, the repo is
       code-only.

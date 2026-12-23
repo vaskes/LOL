@@ -1044,7 +1044,7 @@ class ReviewRegressionTest(unittest.TestCase):
 
 
 class IndependentReviewTest(unittest.TestCase):
-    """The regressions for the independent reviewer's (the «большой Квен»
+    """The regressions for the independent reviewer's (the «Big Qwen»
     review) findings that survived the 1.0.1 hardening — each verified against
     the current code as a real bug: dir-extract collision data loss, symlink
     following, corrupt ISO directory records, a NUL in an identifier, the

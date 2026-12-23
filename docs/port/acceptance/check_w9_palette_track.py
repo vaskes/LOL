@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
-"""Приёмка corr43: траектория публикаций палитры (шаг фейда).
+"""Acceptance corr43: trajectory of palette publications (fade step).
 
-Критерий волны: фейд true-colour пути должен стоять на том же шаге, что и
-фейд 8-битного пути.  Число публикаций (PALPUB) само по себе не доказывает
-это: публикация идёт в обоих путях одинаково (fadePalStep -> setScreenPalette
--> publishPalette).  Доказывает это СОДЕРЖАНИЕ палитр и их порядок.
+Wave criterion: the fade of the true-colour path must be at the same step as the
+fade of the 8-bit path.  The number of publications (PALPUB) by itself does not prove
+this: publication occurs identically in both paths (fadePalStep -> setScreenPalette
+-> publishPalette).  What proves it is the CONTENT of the palettes and their order.
 
-Скрипт сравнивает два лога прогона:
-  --old  лог пути 8 бит  (корпус волны W9)
-  --new  лог пути true colour
+The script compares two run logs:
+  --old  log of the 8-bit path  (W9 wave corpus)
+  --new  log of the true colour path
 
-Выход: 0 — траектории совпали, 1 — расхождение (и печать разницы).
+Output: 0 — trajectories match, 1 — mismatch (and prints the difference).
 """
 import argparse
 import re
@@ -20,7 +20,7 @@ PUB = re.compile(r"PALPUB:\s*pub\s+(\d+)\s+count\s+(\d+)\s+start\s+(\d+)\s+pal\s
 
 
 def read_track(path):
-    """Список (pub, hash) публикаций палитры по порядку появления."""
+    """List of (pub, hash) palette publications in order of appearance."""
     track = []
     with open(path, "r", errors="replace") as fh:
         for line in fh:
@@ -31,7 +31,7 @@ def read_track(path):
 
 
 def first_divergence(old, new):
-    """Индекс первого расхождения по содержанию палитр (без учёта номера pub)."""
+    """Index of the first mismatch by palette content (ignoring the pub number)."""
     n = min(len(old), len(new))
     for i in range(n):
         if old[i][1] != new[i][1]:
@@ -50,9 +50,9 @@ def main():
     old = read_track(args.old)
     new = read_track(args.new)
 
-    print("публикаций палитры: 8-битный %d, true colour %d" % (len(old), len(new)))
+    print("palette publications: 8-bit %d, true colour %d" % (len(old), len(new)))
     if not old or not new:
-        print("ПРОБЛЕМА: в логе нет ни одной публикации палитры")
+        print("PROBLEM: there is not a single palette publication in the log")
         return 1
 
     div = first_divergence(old, new)
@@ -60,20 +60,20 @@ def main():
     new_hashes = set(h for _, h in new)
 
     if div is None:
-        print("траектории совпали: публикация %d = публикация %d" % (len(old), len(new)))
-        print("ПРОБЛЕМ: 0")
+        print("trajectories match: publication %d = publication %d" % (len(old), len(new)))
+        print("PROBLEMS: 0")
         return 0
 
-    print("первое расхождение по порядку: позиция %d" % div)
+    print("first divergence in order: position %d" % div)
     lo = max(0, div - 2)
-    print("  8-битный:   " + " ".join("%d:%s" % (i, h) for i, h in old[lo:div + 4]))
+    print("  8-bit:   " + " ".join("%d:%s" % (i, h) for i, h in old[lo:div + 4]))
     print("  true colour:" + " ".join("%d:%s" % (i, h) for i, h in new[lo:div + 4]))
     only_old = [h for h in (x[1] for x in old) if h not in new_hashes]
     only_new = [h for h in (x[1] for x in new) if h not in old_hashes]
-    print("только в 8-битном (%d): %s" % (len(only_old), " ".join(only_old[:12])))
-    print("только в true colour (%d): %s" % (len(only_new), " ".join(only_new[:12])))
-    print("последняя палитра: 8-битный %s, true colour %s" % (old[-1][1], new[-1][1]))
-    print("ПРОБЛЕМ: траектория палитр не совпадает (позиция %d)" % div)
+    print("only in 8-bit (%d): %s" % (len(only_old), " ".join(only_old[:12])))
+    print("only in true colour (%d): %s" % (len(only_new), " ".join(only_new[:12])))
+    print("last palette: 8-bit %s, true colour %s" % (old[-1][1], new[-1][1]))
+    print("PROBLEM: palette trajectory does not match (position %d)" % div)
     return 1
 
 

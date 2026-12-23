@@ -18,11 +18,11 @@ measured:
 The file `FILEDATA.FDT` holds the list of the files of the disc: the name of
 every file of the game, in the order of the disc.
 
-| часть | смысл |
+| part | meaning |
 |-------|-------|
-| 4 байта | смещение имени файла от начала файла (32 бита, little endian) |
-| 16 байт | резерв записи (движок их не читает) |
-| хвост файла | имена файлов, каждое закрыто нулевым байтом |
+| 4 bytes | offset of the file name from the start of the file (32 bits, little endian) |
+| 16 bytes | record reserved (the engine does not read them) |
+| file tail | file names, each terminated by a null byte |
 
 Every record is 20 bytes long, and the list ends with a word of zero.  The
 names themselves lie at the end of the file, one after another, and the record

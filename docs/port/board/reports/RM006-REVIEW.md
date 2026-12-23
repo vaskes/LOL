@@ -67,7 +67,7 @@ F4, F5). No code edits, no media re-encode, no merge rewrites.
   animation 62 frames × 8 ticks × 16 = 7936 ms (not cut to the voice 1849 ms).
   Determinism: 3/3 type-samples (ACCEPT, BRIDGE1, DOM) sha256 identical on
   rebuild — measured; the other 9 types not individually measured (same
-  bitexact render path) — «не мерил».
+  bitexact render path) — «not measured».
 - **T3** `AUDIT-V6.tsv`: owner re-check of the file: 296 rows, a/b/c/e all OK
   296, d OK 266 + DOC 30 (engine-tail cases), status column post-pass
   **OK 296 / DEFECT 0**; `b_worst` minimum **0.941**, `b_mix_corr` minimum

@@ -7,8 +7,8 @@ Card date: 2026-12-17, base: main 7a11585
 
 ## The report
 
-The operator (17.12.2026): "Мелкий баг субтитры в prologue не показываются,
-а где появляются — то обрезки букв". The prologue is the TIM
+The operator (17.12.2026): "Minor bug: subtitles in prologue are not shown,
+and where they do appear — letters are clipped". The prologue is the TIM
 `LOLINTRO.TIM` / `LoLEngine::showIntro` (the storybook, the camp of the tent
 `TENT.WSA`, `PIGGY.WSA`; the frame of the cinematic W42.75) and the title
 of `processPrologue`.

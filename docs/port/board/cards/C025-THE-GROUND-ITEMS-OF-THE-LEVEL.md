@@ -7,14 +7,14 @@ Card date: 2026-12-17, base: main 55dab1e
 
 ## The report
 
-The operator (17.12.2026, ~17:07 UTC): «После покидания уровня предметы на
-земле на уровнях исчезают (это важно можно оставить на кнопке предмет чтобы
-включить телепорт) а потом вернутся а предмета больше нет и кнопка не нажата.
-так же ВОЗМОЖНО лежащие на земле предметы по сюжету которые должны быть
-подняты исчезают если уровень был покинут до их подъема. блокер тестирование
-остановлено. в нише должен лежать mining key #2 он там отсутствует в
-инвентаре его нет. надо или заспавнить мне его в инвентарь или мне надо
-заново пройти всю Urbish mine savegame - key missing.»
+The operator (17.12.2026, ~17:07 UTC): «After leaving the level, items on
+the ground on levels disappear (this is important, you can leave an item on the button to
+enable teleport) and then they come back and the item is no longer there and the button is not pressed.
+also POSSIBLY items lying on the ground by the plot that must be
+picked up disappear if the level was left before they were picked up. blocker testing
+stopped. in the niche there should be mining key #2, it is absent there, it is not in
+the inventory. either spawn it into my inventory or I need to
+replay the whole Urbish mine savegame - key missing.»
 
 ## The cause
 

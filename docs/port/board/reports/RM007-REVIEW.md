@@ -72,7 +72,7 @@ DRA_HAND, HAG2, 1.0%) and HIST18B-E pre-roll clamp (F5 of RM006) are unchanged;
 operator decision.
 
 **F4 (scope of evidence).** Determinism measured for ACCEPT only (1 sample
-rebuilt twice); the other 295 not individually rebuilt — «не мерил»; same
+rebuilt twice); the other 295 not individually rebuilt — «not measured»; same
 bitexact path. Visual A/B (x4 vs factor-1) not measured by the tool; the
 operator's manual watch is the arbiter; no per-member hand polishing.
 

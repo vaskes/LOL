@@ -1,84 +1,83 @@
-# TASK-W9-FADE-PIXEL — затемнение фейда без палитры (true-colour путь)
+# TASK-W9-FADE-PIXEL — fade darkening without a palette (true-colour path)
 
-Приказ оператора (20.11.2026, ~17:00 MSK): «механизм затемнения (fadeout) сделан через палитру.
-надо от этого уйти, и затемнять не палитрами а современными методами. этой технике натурально
-40 лет — зачем нам этот артефакт?»
+Order of the operator (20.11.2026, ~17:00 MSK): "the fadeout mechanism is done through the palette.
+we need to get away from that, and darken not with palettes but with modern methods. this technique is naturally
+40 years old — why do we need this artifact?"
 
-Слой исполнителя: `lolcore/game/graphics/screen.cpp`. Слой Mavis: `host/linux/**`, `lolcore/data/**`,
-`docs/port/**`. Пуш — дело Mavis.
+Executor layer: `lolcore/game/graphics/screen.cpp`. Mavis layer: `host/linux/**`, `lolcore/data/**`,
+`docs/port/**`. Push is Mavis's business.
 
-## Что сейчас (проверено в коде и в логах, 20.11)
+## What is there now (verified in the code and in the logs, 20.11)
 
-Фейды в игре — **палитра → палитра**, а не «в чёрный»:
+Fades in the game are **palette → palette**, not "to black":
 
 ```
 FADEIN: seq 1 screen f59c39c5 target 6f4c8191 delay 30 tc 0
 ```
 (`work/lamp/long/log/old_base25000.log:9`)
 
-Механизм: `Screen::fadePalette` (`lolcore/game/graphics/screen.cpp:1602`) в цикле вызывает
-`fadePalStep` (`:1714`), который двигает **каждую запись палитры** к своей цели на `diff`
-за шаг. Кадр true-colour пути собирается **рампированной** палитрой:
-`composeTrueColour` (`:974`), `framePal = _screenPalette8` (`:979`) — фигуры пака (`:995-1020`)
-и фон (`:1022-1035`). То есть затемнение делает палитра. Это и есть артефакт 1994 года.
+Mechanism: `Screen::fadePalette` (`lolcore/game/graphics/screen.cpp:1602`) in a loop calls
+`fadePalStep` (`:1714`), which moves **each palette entry** toward its target by `diff`
+per step. The frame of the true-colour path is assembled with a **ramped** palette:
+`composeTrueColour` (`:974`), `framePal = _screenPalette8` (`:979`) — the figures of the pack (`:995-1020`)
+and the background (`:1022-1035`). That is, the darkening is done by the palette. This is the artifact of 1994.
 
-## Что требуется (одно требование — механизм)
+## What is required (one requirement — the mechanism)
 
-В **true-colour пути** затемнение фейда — **попиксельное**:
+In the **true-colour path** the fade darkening is **per-pixel**:
 
-* кадр на шаге `k` = попиксельный переход между кадром, собранным с **исходной** палитры фейда,
-  и кадром, собранным с **целевой** палитрой, с долей `s(k) = k/N`;
-  для фейда в чёрный целевой кадр = чёрный ⇒ это умножение кадра на один коэффициент
-  (R, G, B — одним и тем же);
-* палитра в true-colour пути **не рампируется**: публикация палитры во время фейда постоянна
-  (палитра сцены), затемняется только кадр;
-* число шагов `N` и тайминг — как в 8-битном пути (счётчик кадров не смещается: тот же момент
-  игры = тот же номер кадра).
+* the frame at step `k` = a per-pixel transition between the frame assembled with the **source** palette of the fade,
+  and the frame assembled with the **target** palette, with the fraction `s(k) = k/N`;
+  for a fade to black the target frame = black ⇒ this is multiplying the frame by one coefficient
+  (R, G, B — by the same one);
+* the palette in the true-colour path is **not ramped**: the publication of the palette during the fade is constant
+  (the palette of the scene), only the frame is darkened;
+* the number of steps `N` and the timing — as in the 8-bit path (the frame counter does not shift: the same moment
+  of the game = the same frame number).
 
-8-битный путь (корпус 1994 года) не трогаем: там рампа палитры остаётся.
+We don't touch the 8-bit path (1994 corpus): there the palette ramp stays.
 
-## Критерии приёмки (Mavis проверяет независимо)
+## Acceptance criteria (Mavis verifies independently)
 
-* **C1 — механизм.** В true-colour пути все публикации палитры (`PALPUB`) в пределах одного
-  фейда имеют **один и тот же** хеш (сейчас — новый на каждом шаге). В 8-битном пути палитра
-  рампируется (там артефакт остаётся).
-* **C2 — траектория.** Число кадров фейда и их тайминг в true-colour пути = как в 8-битном
-  (счётчик кадров не смещается).
-* **C3 — результат.** Кадр на шаге `k` = `lerp(кадр с исходной палитрой, кадр с целевой палитрой, s(k))`,
-  допуск **±2 на канал**. Положительный контроль: текущий код (рампа палитры) эту проверку
-  **не проходит** — расхождение с идеальным lerp достигает десятков на канал — измерено на корпусе: **60.5…62.5 на канал**
-  (`docs/port/acceptance/check_fade_ramp.py`, первые четыре фейда 8-битного пути: рампа
-  двигает каждую запись на постоянную величину за шаг, поэтому записи с малой разницей
-  доходят до своей цели раньше и стоят ⇒ промежуточная палитра далека от lerp концов).
-  Запас критерия тридцатикратный ⇒ C3 отличает механизмы сама по себе, C1 остаётся
-  проверкой самого механизма.
+* **C1 — mechanism.** In the true-colour path all palette publications (`PALPUB`) within one
+  fade have **the same** hash (currently — a new one on every step). In the 8-bit path the palette
+  is ramped (the artifact remains there).
+* **C2 — trajectory.** The number of fade frames and their timing in the true-colour path = as in the 8-bit
+  one (the frame counter does not shift).
+* **C3 — result.** The frame at step `k` = `lerp(frame with source palette, frame with target palette, s(k))`,
+  tolerance **±2 per channel**. Positive control: the current code (palette ramp) **does not pass** this check — the deviation from the ideal lerp reaches tens per channel — measured on the corpus: **60.5…62.5 per channel**
+  (`docs/port/acceptance/check_fade_ramp.py`, the first four fades of the 8-bit path: the ramp
+  moves each entry by a constant amount per step, so entries with a small difference
+  reach their target earlier and stand still ⇒ the intermediate palette is far from the lerp of the endpoints).
+  The criterion's margin is thirtyfold ⇒ C3 distinguishes the mechanisms on its own, C1 remains
+  a check of the mechanism itself.
 
-## Рецепт (номера строк — на 20.11, проверь свои)
+## Recipe (line numbers — as of 20.11, check yours)
 
-1. `screen.cpp:1602` `fadePalette`, ветка `_trueColour` (сейчас `:1626-1642`): **не** рампировать
-   палитру. Снять два буфера 8-битного вида: `srcPal8` = `_screenPalette8` на момент старта фейда,
-   `tgtPal8` = развёрнутая целевая палитра `pal` (как в `setScreenPalette`, `:1783-1790`:
-   `(v * 0xFF) / 0x3F`). `N` = число шагов 8-битного пути (maxDiff из `getFadeParams`, `:1692-1712`),
+1. `screen.cpp:1602` `fadePalette`, branch `_trueColour` (currently `:1626-1642`): **do not** ramp
+   the palette. Take two 8-bit-view buffers: `srcPal8` = `_screenPalette8` at the moment the fade starts,
+   `tgtPal8` = the expanded target palette `pal` (as in `setScreenPalette`, `:1783-1790`:
+   `(v * 0xFF) / 0x3F`). `N` = number of steps of the 8-bit path (maxDiff from `getFadeParams`, `:1692-1712`),
    `s(k) = k/N`.
-2. `screen.cpp:974` `composeTrueColour`: собирать кадр с `srcPal8` и `tgtPal8` и смешивать
-   **per-pixel**: `out = src + (tgt - src) * s` (округление — как у соседей, без переполнения).
-3. `screen.cpp:1714` `fadePalStep`: в true-colour пути рампу палитры не применять (публикация
-   палитры не меняется), но число шагов и задержки оставить как у 8-битного пути.
-4. Фигуры «со своей палитрой» (маска ≠ 1, ветка `:1013-1022`, счётчик `_tcFiguresNoEntry`):
-   оставить нынешнюю числовую рампу `rampFigure` (`:1008-1012`) и **привести их число в отчёт**.
-5. Дамп для приёмки (в слое исполнителя): для каждого true-colour фейда писать PPM-кадры
-   `fade_<seq>_<step>.ppm`: шаг `0` (исходный кадр, `s=0`), шаги `1..N`, шаг `N` (целевой кадр,
-   `s=1`), и строку на stderr
-   `FADEPIX: seq=%u step=%d of %d mix=%d/%d` (доля `s` как дробь).
-   PPM — без зависимостей (`P6`, 320×200, RGB).
+2. `screen.cpp:974` `composeTrueColour`: compose the frame with `srcPal8` and `tgtPal8` and blend
+   **per-pixel**: `out = src + (tgt - src) * s` (rounding — like the neighbours, without overflow).
+3. `screen.cpp:1714` `fadePalStep`: in the true-colour path do not apply the palette ramp (palette
+   publication does not change), but leave the number of steps and delays as in the 8-bit path.
+4. Figures "with their own palette" (mask ≠ 1, branch `:1013-1022`, counter `_tcFiguresNoEntry`):
+   keep the current numeric ramp `rampFigure` (`:1008-1012`) and **report their number**.
+5. Dump for acceptance (in the executor's layer): for each true-colour fade write PPM frames
+   `fade_<seq>_<step>.ppm`: step `0` (source frame, `s=0`), steps `1..N`, step `N` (target frame,
+   `s=1`), and a line to stderr
+   `FADEPIX: seq=%u step=%d of %d mix=%d/%d` (the fraction `s` as a ratio).
+   PPM — without dependencies (`P6`, 320×200, RGB).
 
-## Отчёт исполнителя (по-русски, коротко, по числам)
+## Executor's report (in Russian, brief, by the numbers)
 
-* свой коммит (`git commit -F`, identity `hermes-bot <mavis-agent@llmhost2.local>`), пуш не делать;
-* число фигур «со своей палитрой» (`_tcFiguresNoEntry`);
-* для первого фейда прогона: `N`, число шагов, максимум |Δ| на канал между кадром шага и
-  идеальным lerp (до и после правки);
-* путь к каталогу с PPM-дампами.
+* your own commit (`git commit -F`, identity `hermes-bot <mavis-agent@llmhost2.local>`), do not push;
+* the number of figures "with their own palette" (`_tcFiguresNoEntry`);
+* for the first fade of the run: `N`, number of steps, maximum |Δ| per channel between the step frame and
+  the ideal lerp (before and after the fix);
+* the path to the directory with the PPM dumps.
 docs(port): the criterion of the fade is measured on the corpus
 
 The ramp of the palette of 1994 deviates from the lerp of the two ends by 60.5 to 62.5 on

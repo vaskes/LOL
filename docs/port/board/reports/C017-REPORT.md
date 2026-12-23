@@ -7,7 +7,7 @@ Date: 2026-12-17
 ## What was done
 
 The operator's report of 17.12: the buttons of PARCH.CPS are the right ones
-now, but they sit a couple of pixels too high ("кривенько наложились").
+now, but they sit a couple of pixels too high ("crookedly overlaid").
 The two AUTOBUT.SHP overlays of the map page (the card C007, the correction
 of 17.12) were measured on the factor 1 art and lowered by the measured
 delta.

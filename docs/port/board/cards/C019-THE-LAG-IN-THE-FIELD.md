@@ -7,8 +7,8 @@ Card date: 2026-12-17, base: main 7a11585
 
 ## The report
 
-The operator (17.12.2026): "Есть регрессия — игра стала тормозить нереально,
-очень laggy отзывается на контролы и клики мышкой, не было такого вчера".
+The operator (17.12.2026): "There is a regression — the game has become unrealistically slow,
+very laggy in responding to controls and mouse clicks, it wasn't like that yesterday".
 Asked where: **the Linux build on the kit (build-x4)**, and **only in the game**
 (the field, the map, the inventory) — the intro, the prologue and the menu are
 not laggy.

@@ -7,8 +7,8 @@ Card date: 2026-12-17, base: main 7a11585
 
 ## The report
 
-The operator (17.12.2026): "Динамический портал не показывается на
-миникарте. в атласе он есть, когда нажимаешь кнопки, чтоб он появился" +
+The operator (17.12.2026): "The dynamic portal is not shown on the
+minimap. in the atlas it is there when you press the buttons so that it appears" +
 the screenshot (Mines Level 1): the atlas page on the left shows the
 teleporter mark (the purple star) on the map and in the legend, the
 minimap in the panel on the right (the frame overlay) has no such mark.

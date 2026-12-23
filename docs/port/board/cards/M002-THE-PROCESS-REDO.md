@@ -15,115 +15,114 @@
 
 ## Appendix: original ticket (RU)
 
-# ТИКЕТЫ V2: WSA → видеоролики — ПЕРЕДЕЛКА ПРОЦЕССА
+# TICKETS V2: WSA → videos — PROCESS REDO
 
-**Исполнитель**: Worker M002 (Hermes gateway-сессия, dispatch_new.py на workstation),
-провайдер QwenFlash@llmhost1. **Архитектор**: lands-of-lore-port. **Дата**: 2026-12-18 ~11:00 UTC.
-**Основание**: оператор прослушал сборку v1 — BIGVIC.WSA.mp4 «неверная звуковая
-дорожка», BOAT.WSA.mp4 «нет звуковой дорожки»; выборка по алфавиту → «вся сборка
-косячная». Диагноз архитектора ниже — корневые причины процесса, не двух файлов.
-**Правило v1→v2**: структура ≠ содержание. Приёмка v2 — по семантике (правильный
-звук в правильное время, с доказательством), не по «mp4 валиден».
+**Executor**: Worker M002 (Hermes gateway session, dispatch_new.py on workstation),
+provider QwenFlash@llmhost1. **Architect**: lands-of-lore-port. **Date**: 2026-12-18 ~11:00 UTC.
+**Basis**: operator listened to v1 build — BIGVIC.WSA.mp4 "wrong audio
+track", BOAT.WSA.mp4 "no audio track"; alphabetical sampling → "the whole build
+is broken". Architect's diagnosis below — root causes of the process, not of two files.
+**Rule v1→v2**: structure ≠ content. v2 acceptance — by semantics (correct
+audio at correct time, with proof), not by "mp4 is valid".
 
-## 0. Измеренные корневые причины (все числа — мой замер 18.12, diag1-3)
+## 0. Measured root causes (all numbers — my measurement 18.12, diag1-3)
 
-1. **Неполное покрытие TIM-opcode'ов (главная причина «нет звука»)**: tim_voices.py
-   v1 шёл только по opcode 0x02/0x03/0x08/0x09/0x0A/0x15. Реальные цепочки tim.json
-   содержат и другие: BOAT.TIM (port/data/tim.json, offset ~6800) =
+1. **Incomplete coverage of TIM opcodes (main cause of "no sound")**: tim_voices.py
+   v1 only walked opcode 0x02/0x03/0x08/0x09/0x0A/0x15. Real tim.json chains
+   contain others too: BOAT.TIM (port/data/tim.json, offset ~6800) =
    `[24,0,1],[2,0,1,0,0,112,0,0,169],[23,0,1],[25,0,1,14,47],[6,8,1,0,0]…[6,8,1,0,9]`
-   — opcode'ы 24/23/25/6 не декодированы вообще. Итог: BOAT → категория E «тишина в
-   данных игры», хотя в игре он звучит (уши оператора) и в дереве есть кандидат
-   ROWBOAT1.wav (game/audio/wav/sfx/voc.pak/ROWBOAT1.wav). Радиус: **69 кинематографических
-   членов, из них 56 в категории E** — подозрение на массовую ложную «тишину».
-2. **Склейка вместо тайминга (причина «неверная дорожка»)**: tools/kyra/bake_movies.py,
-   build_audio (строки 47–94): звуки без at_frame клеятся последовательно (seq_cursor).
-   BIGVIC: 5 привязок (DORSTNCL 808ms, BEZEL 2889ms, 1BOLTC **file=""**, 2BOLTC 1724ms,
-   GOOD1 947ms) → mp4-аудио = ровно 6368ms = сумма четвёрки = последовательная склейка.
-   При этом в json есть per-frame список tracks=[38,38,38,38,38,73,73,88,87,94,…] —
-   тайминг игры в нём есть, а сборщик его игнорирует. Итог: все звуки не на своих
-   местах = «неверная дорожка».
-3. **Битые метаданные без гейта**: **41/296** json с duration_ms=0 И frame_delay_ticks=0
-   (BIGVIC, BRUCLIFF, BRUFRANK, BRUSAM, BUCK1/3/4, COUNC1–4, DARK, …) → видео-тайминг
-   достраивался fallback'ом; BIGVIC.mp4 = 9 кадров на 6.368s (кадры растянуты).
-4. **Пустые привязки без гейта**: **6 членов** со звуками file="" — BIGVIC:1BOLTC,
-   GUARD, OPEN, PGAS, PUMP5, YID2OPN. При этом 1BOLTC.wav СУЩЕСТВУЕТ
-   (sfx/voc.pak/1BOLTC.wav) — экспорт потерял путь (баг резолва), а сборщик
-   промолчал (continue вместо ошибки).
-5. **Контентная валидация отсутствовала**: приёмка v1 = структура (ffprobe, существование
-   файлов, −91dB у «тихих»). Семантика (правильный ли звук, во сколько мс) не проверялась
-   ничем. Структурная валидация PASSED при семантически бракованной сборке.
+   — opcodes 24/23/25/6 not decoded at all. Result: BOAT → category E "silence in
+game data", although it sounds in the game (operator's ears) and the tree has a candidate
+ROWBOAT1.wav (game/audio/wav/sfx/voc.pak/ROWBOAT1.wav). Radius: **69 cinematic
+members, of which 56 in category E** — suspicion of mass false "silence".
+2. **Concatenation instead of timing (cause of "wrong track")**: tools/kyra/bake_movies.py,
+   build_audio (lines 47–94): sounds without at_frame are concatenated sequentially (seq_cursor).
+   BIGVIC: 5 bindings (DORSTNCL 808ms, BEZEL 2889ms, 1BOLTC **file=""**, 2BOLTC 1724ms,
+   GOOD1 947ms) → mp4 audio = exactly 6368ms = sum of the four = sequential concatenation.
+   Meanwhile json has per-frame list tracks=[38,38,38,38,38,73,73,88,87,94,…] —
+   the game's timing is in it, but the builder ignores it. Result: all sounds not in their
+   places = "wrong track".
+3. **Broken metadata without a gate**: **41/296** json with duration_ms=0 AND frame_delay_ticks=0
+   (BIGVIC, BRUCLIFF, BRUFRANK, BRUSAM, BUCK1/3/4, COUNC1–4, DARK, …) → video timing
+   was filled in by fallback; BIGVIC.mp4 = 9 frames over 6.368s (frames stretched).
+4. **Empty bindings without a gate**: **6 members** with sounds file="" — BIGVIC:1BOLTC,
+   GUARD, OPEN, PGAS, PUMP5, YID2OPN. Meanwhile 1BOLTC.wav EXISTS
+   (sfx/voc.pak/1BOLTC.wav) — export lost the path (resolve bug), and the builder
+   stayed silent (continue instead of error).
+5. **Content validation was absent**: v1 acceptance = structure (ffprobe, file existence, −91dB for "quiet").
+   Semantics (is the sound correct, at what ms) was not checked
+   by anything. Structural validation PASSED on a semantically broken build.
 
-## 1. Требования V2 (что переделать)
+## 1. V2 requirements (what to redo)
 
-### T0. Полная семантика TIM (гейт)
-- Прочитать рантайм `lolcore/game/script/script_tim.cpp` (TIMInterpreter::cmd_*) —
-  полная таблица opcode → поведение: какие играют VOC, какие SFX-треки, какие музыку,
-  какие кадры/слоты, что такое 6/23/24/25 (opcode'ы из BOAT.TIM).
-- Гистограмма opcode'ов ВСЕХ цепочек port/data/tim.json → отчёт «что v1 упустил»
-  (числа: сколько событий звука на декодированные vs нет).
-- **Deliverable**: run/T0-TIM-SEMANTICS.md. **Acceptance**: письменная таблица
-  opcode → поведение со ссылками на строки script_tim.cpp.
+### T0. Full TIM semantics (gate)
+- Read runtime `lolcore/game/script/script_tim.cpp` (TIMInterpreter::cmd_*) —
+  full opcode → behavior table: which play VOC, which SFX tracks, which music,
+  which frames/slots, what 6/23/24/25 are (opcodes from BOAT.TIM).
+- Opcode histogram of ALL chains in port/data/tim.json → report "what v1 missed"
+  (numbers: how many sound events decoded vs not).
+- **Deliverable**: run/T0-TIM-SEMANTICS.md. **Acceptance**: written table
+  opcode → behavior with references to script_tim.cpp lines.
 
-### T1. Ператрицевка всех 296 членов с полными семантиками
-- Кинематографические (69): полный проход цепочек tim.json, ВСЕ звуковые события
-  (любые opcode из T0), тайминг каждого события (задержки цепочки → мс), атрибуция
-  к фильму по жизненному циклу слотов (0x02 инициализация / 0x03 освобождение),
-  циклы — корректно (не «один линейный проход»).
-- Скриптовые: НАСТОЯЩИЕ call sites (string index → функция-использование, а не таблица
-  M.strings!), звуковые события с frame-таймингом (семантика tracks[] — per-frame
-  назначение; сверить с кодом wsa_metadata.py), доказательство file:line.
-- **Доказательство для каждого звука**: sounds[] entry = {name, wav, start_ms,
-  evidence: "file:line" | "TIM:<chain>:<offset>:<opcode>"}. Тишина = negative
-  evidence (что именно проверено и не найдено). Категория E делится: E1 = «тишина
-  проверена» / E2 = «кандидаты есть, не разрешены».
-- Именованные кандидаты (BOAT→ROWBOAT1 и т.п.) — отдельным списком, НЕ привязывать
-  автоматически без доказательства из цепочки/скрипта.
-- **Deliverable**: run/AUDIO-V2-TRACE.tsv (296 строк: member, category, n_sounds,
-  evidences, silent_reason/negative_evidence). **Acceptance**: у BOAT и BIGVIC есть
-  трассировка с opcode/file:line; 0 пустых file; 0 привязок без evidence.
+### T1. Per-attribution of all 296 members with full semantics
+- Cinematic (69): full traversal of tim.json chains, ALL sound events
+  (any opcode from T0), timing of each event (chain delays → ms), attribution
+  to the movie by slot lifecycle (0x02 init / 0x03 release),
+  loops — correctly (not "one linear pass").
+- Scripted: REAL call sites (string index → function-use, not the
+  M.strings table!), sound events with frame timing (semantics of tracks[] — per-frame
+  assignment; verify against wsa_metadata.py code), file:line proof.
+- **Proof for each sound**: sounds[] entry = {name, wav, start_ms,
+  evidence: "file:line" | "TIM:<chain>:<offset>:<opcode>"}. Silence = negative
+  evidence (what exactly was checked and not found). Category E is split: E1 = "silence verified" / E2 = "candidates exist, unresolved".
+- Named candidates (BOAT→ROWBOAT1 etc.) — in a separate list, DO NOT bind
+  automatically without proof from the chain/script.
+- **Deliverable**: run/AUDIO-V2-TRACE.tsv (296 rows: member, category, n_sounds,
+  evidences, silent_reason/negative_evidence). **Acceptance**: BOAT and BIGVIC have
+  a trace with opcode/file:line; 0 empty file; 0 bindings without evidence.
 
-### T2. Ремонт метаданных (41 член)
-- Для каждого из 41 (duration_ms=0 И delay_ticks=0): восстановить делейт из скрипта
-  (delay_source «the script» → тики из данных скрипта) или census; невозможно →
-  флаг video-only (без достраивания!). Fallback'ы — только явные, все в отчёт.
-- **Acceptance**: 41/41 задокументированы (восстановлен / video-only), 0 тихих fallback.
+### T2. Metadata repair (41 members)
+- For each of the 41 (duration_ms=0 AND delay_ticks=0): restore the delay from the script
+  (delay_source "the script" → ticks from script data) or census; impossible →
+  video-only flag (without padding!). Fallbacks — only explicit, all in the report.
+- **Acceptance**: 41/41 documented (restored / video-only), 0 silent fallbacks.
 
-### T3. Асемблинг v2
-- Placement по start_ms из T1 (НИКАКОЙ последовательной склейки); отсутствующий wav =
-  ОШИБКА в отчёт (не skip); stereo→mono = sum/2 (не decimation samples[::2]);
-  клип-длина = max(видео, аудио) с дополнением.
+### T3. v2 assembly
+- Placement by start_ms from T1 (NO sequential concatenation); missing wav =
+  ERROR in the report (not skip); stereo→mono = sum/2 (not decimation samples[::2]);
+  clip length = max(video, audio) with padding.
 - **Deliverable**: tools/kyra/bake_movies_v2.py + run/audio-v2/<MEMBER>.wav +
   manifest (member → [(start_ms, wav, evidence)]).
 
-### T4. Пересборка всех 296 в v2-каталоги
+### T4. Rebuild all 296 into v2 directories
 - run/movies-v2/*.mp4 + export/neural-v2/<MEMBER>/ (clip.mp4, audio_16k.wav, frames/).
-- **run/movies, run/export, game/graphics/wsa/*.json v1 — НЕ ТРОГАТЬ** (сравнение);
-  свои json — run/json-v2/. Видео: реальный делейт члена; video-only члены — без
-  аудиодорожки ИЛИ с silent-дорожкой + флаг в tsv (решение задокументировать).
-- **Acceptance**: 296/296 собрано или документированно пропущено; ffprobe-прогон
-  0 битых; sum duration ≈ v1 ±10% (видео-часть).
+- **run/movies, run/export, game/graphics/wsa/*.json v1 — DO NOT TOUCH** (comparison);
+  own json — run/json-v2/. Video: real member delay; video-only members — without
+  an audio track OR with a silent track + flag in tsv (document the decision).
+- **Acceptance**: 296/296 built or documented as skipped; ffprobe run
+  0 broken; sum duration ≈ v1 ±10% (video part).
 
-### T5. Самоаудит и регресс (контентный!)
-- Регресс-кейсы: **BIGVIC** (1BOLTC присутствует, звуки на своих start_ms, не склейка)
-  и **BOAT** (звук из цепочки есть ИЛИ negative-evidence; ROWBOAT1 — в кандидатах).
-- Fingerprint-выборка ≥10 клипов (разные категории A/B/E1/E2/cinematic): корреляция
-  аудио клипа с ожидаемым wav (скрипт + числа в отчёт).
-- **Список для прослушивания оператором**: 10–15 членов по категориям (пути mp4).
-- **Acceptance**: регресс-кейсы пройдены или расхождение задокументировано;
-  fingerprint-таблица есть; список прослушивания выдан.
+### T5. Self-audit and regression (content!)
+- Regression cases: **BIGVIC** (1BOLTC present, sounds at their start_ms, not concatenation)
+  and **BOAT** (sound from the chain exists OR negative-evidence; ROWBOAT1 — in candidates).
+- Fingerprint sample ≥10 clips (different categories A/B/E1/E2/cinematic): correlation
+  of clip audio with the expected wav (script + numbers in the report).
+- **List for operator listening**: 10–15 members by category (mp4 paths).
+- **Acceptance**: regression cases passed or discrepancy documented;
+  fingerprint table present; listening list issued.
 
-## 2. Запреты (наследуются из v1 + новые)
+## 2. Prohibitions (inherited from v1 + new)
 
-- Basalt :8082 — прод, не трогать. /opt/*-сервисы, Mikrotik — не трогать.
-- extracted/, game/audio/wav, game/graphics/png, run/movies, run/export, живые json v1 —
-  read-only. Своё — в run/*-v2/ и export/neural-v2/.
-- Никаких git commit/push.
-- Гейт не прошёл — стоп и доклад. Не мерил — так и писать. Числа — только замеренные.
-- **Новое**: не выдавать структуру за качество. Каждый звук — с доказательством;
-  каждая тишина — с negative evidence. Сомнение — в отчёт, не в клип.
+- Basalt :8082 — prod, do not touch. /opt/* services, Mikrotik — do not touch.
+- extracted/, game/audio/wav, game/graphics/png, run/movies, run/export, live json v1 —
+  read-only. Own stuff — in run/*-v2/ and export/neural-v2/.
+- No git commit/push.
+- Gate failed — stop and report. Didn't measure — write it that way. Numbers — only measured.
+- **New**: do not pass off structure as quality. Every sound — with proof;
+  every silence — with negative evidence. Doubt — in the report, not in the clip.
 
-## 3. Отчётность
+## 3. Reporting
 
-После каждого тикета — оператору: Step / Done / Gate / Not done / Next, числа.
-Итог: run/REPORT-M002.md + tsv-файлы. Архитектор проведёт независимую контентную
-валидацию приёмки (повторная трассировка выборки + fingerprint + сравнение v1/v2).
+After each ticket — to the operator: Step / Done / Gate / Not done / Next, numbers.
+Summary: run/REPORT-M002.md + tsv files. The architect will perform independent content
+validation of acceptance (re-trace of a sample + fingerprint + v1/v2 comparison).

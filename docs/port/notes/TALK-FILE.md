@@ -481,7 +481,7 @@ for it: the thread of the mixer stopped in the middle of the sound, the
 position of the channel stayed at 0, and the game waited for a voice that
 was never played to the end.
 
-Measured with the device open (`lolcore: звук идёт через ALSA`): the mixer
+Measured with the device open (`lolcore: sound goes through ALSA`): the mixer
 made 30 steps and stopped; the position of the channel stayed at 0.  With the
 device closed (the test switch of the measurement): the same run, and the
 position grew (pos=2048 and further) - the device was the obstacle.

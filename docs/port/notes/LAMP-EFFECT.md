@@ -1,84 +1,83 @@
-# ЛАМПА — пожертвованный функционал и способ его вернуть
+# LAMP — sacrificed functionality and how to bring it back
 
-17.11.2026. Решение оператора: эффект лампы для конечных целей порта не
-важен, но он пожертвован **не навсегда** — его можно вернуть позже, без
-палитры. Этот файл — запись о пожертвовании и о трюке восстановления.
+17.11.2026. Operator's decision: the lamp effect for the port's end goals is not
+important, but it is sacrificed **not forever** — it can be brought back later, without
+a palette. This file is a record of the sacrifice and of the restoration trick.
 
-## 1. Что пожертвовано
+## 1. What was sacrificed
 
-Эффект лампы — затемнение сцены (пещеры, болото, места без света) — в
-волне W9 отключён. В этих сценах картинка в порте ярче оригинала.
+The lamp effect — darkening of the scene (caves, swamp, places without light) — in
+the W9 wave is disabled. In these scenes the picture in the port is brighter than the original.
 
-## 2. Почему именно это пришлось отдать
+## 2. Why exactly this had to be given up
 
-Палитра — часть модели 256 цветов при 320×200. Оператор решил, что порт
-переходит на truecolor, и в паке палитр нет (решения от 17.11.2026,
-21:40 и 22:00 MSK, зафиксированы в `docs/port/TASK-W9-graphics.md`).
+The palette is part of the 256-color model at 320×200. The operator decided that the port
+is moving to truecolor, and there is no palette in the pack (decisions of 17.11.2026,
+21:40 and 22:00 MSK, recorded in `docs/port/TASK-W9-graphics.md`).
 
-Эффект лампы в исходном виде сделан **через палитру**: это равномерный
-множитель всех 384 байт палитры экрана. Отказ от палитры ⇒ эффект не
-переносится сам собой. Держать ради одного эффекта всю палитровую
-модель не стали: эффект временно отключён, а его формула сохранена в коде
-и в этом файле.
+The lamp effect in its original form is made **through the palette**: it is a uniform
+multiplier of all 384 bytes of the screen palette. Dropping the palette ⇒ the effect is not
+carried over by itself. They did not keep the whole palette model for the sake of one effect:
+the effect is temporarily disabled, and its formula is preserved in the code
+and in this file.
 
-## 3. Где в коде (чтобы вернуть)
+## 3. Where in the code (to bring it back)
 
 ```
-состояние сцены:   LoLEngine::_lampEffect (int8), _brightness (int)
+scene state:   LoLEngine::_lampEffect (int8), _brightness (int)
                    lolcore/game/engine/lol.h:953-954
-применение:        LoLEngine::setPaletteBrightness      lolcore/game/engine/lol.cpp:1809
+application:        LoLEngine::setPaletteBrightness      lolcore/game/engine/lol.cpp:1809
                    LoLEngine::generateBrightnessPalette  lolcore/game/engine/lol.cpp:1815
-формула:           brightness = (8 - brightness) << 5            lol.cpp:1833
-                   поправка на modifier                           lol.cpp:1835
-                   dst[i] = (dst[i] * brightness) >> 8            lol.cpp:1841-1842   (все 384 байта)
-вызовы из скрипта: script_lol.cpp:611, :878, :893, :1454
-вызовы из движка:  lol.cpp:1707, scene_lol.cpp:109, script_tim.cpp:956
-отдельные палитры: lol.cpp:2468, :2469, :2472, :2561, :3953  (палитра болота и прочие)
+formula:           brightness = (8 - brightness) << 5            lol.cpp:1833
+                   correction for modifier                           lol.cpp:1835
+                   dst[i] = (dst[i] * brightness) >> 8            lol.cpp:1841-1842   (all 384 bytes)
+calls from script: script_lol.cpp:611, :878, :893, :1454
+calls from engine:  lol.cpp:1707, scene_lol.cpp:109, script_tim.cpp:956
+separate palettes: lol.cpp:2468, :2469, :2472, :2561, :3953  (swamp palette and others)
 ```
 
-## 4. Что выиграно взамен
+## 4. What was gained in return
 
-* Базовая палитра не затирается: `fadePalette` рампит палитру экрана к
-  затемнённой копии, поэтому после лампы исходная палитра в экране не
-  сохраняется. С выключенной лампой палитра в кадре всегда базовая ⇒
-  извлечение пакета получает цвета без поправок.
-* Ассеты и кадр — самые яркие по доступной палитре (требование
-  оператора).
+* The base palette is not overwritten: `fadePalette` ramps the screen palette to a
+  darkened copy, so after the lamp the original palette is not preserved in the screen.
+  With the lamp disabled, the palette in the frame is always the base one ⇒
+  package extraction gets colors without corrections.
+* Assets and frame — the brightest possible with the available palette (operator's
+  requirement).
 
-## 5. Как вернуть — трюк, который не требует палитры
+## 5. How to bring it back — a trick that does not require a palette
 
-Эффект лампы — это **равномерное умножение каждого канала на одно
-число**. Умножение палитры на `k` и умножение каждого пикселя кадра на
-`k` — одна и та же операция, поэтому для воспроизведения лампы палитра не
-нужна:
+The lamp effect is **uniform multiplication of each channel by a single
+number**. Multiplying the palette by `k` and multiplying each frame pixel by
+`k` are the same operation, so to reproduce the lamp the palette is not
+needed:
 
-* truecolor-порт хранит в состоянии сцены те же два числа (`_brightness`,
-  `_lampEffect`), а кадр затемняет сам: `out = (in * brightness) >> 8` по
-  каждому каналу. Это ровно та же операция, что сейчас делает
-  `generateBrightnessPalette`, ⇒ результат совпадает с DOS-оригиналом, а
-  не приближён.
-* Если лампа станет неоднородной (свет от героя), трюк тот же: множитель
-  становится функцией от пикселя (screen-space), палитра по-прежнему не
-  нужна.
-* Вызовы, которые относятся к именованным палитрам (палитра болота,
-  `lol.cpp:2468-2472, 2561, 3953`), при truecolor станут множителем слоя
-  болота в момент вывода либо per-asset множителем — решать при
-  восстановлении.
-* Условие восстановления: 32-битная поверхность порта (волна W9). До неё
-  восстанавливать нечего: 8-битный экран без палитры не рисует
+* the truecolor port stores the same two numbers in the scene state (`_brightness`,
+  `_lampEffect`), and darkens the frame itself: `out = (in * brightness) >> 8` per
+  channel. This is exactly the same operation that `generateBrightnessPalette`
+  currently does, ⇒ the result matches the DOS original, rather than being
+  approximate.
+* If the lamp becomes non-uniform (light from the hero), the trick is the same: the multiplier
+  becomes a function of the pixel (screen-space), the palette is still not
+  needed.
+* Calls that refer to named palettes (swamp palette,
+  `lol.cpp:2468-2472, 2561, 3953`), under truecolor will become a multiplier of the swamp layer at output time or a per-asset multiplier — to be decided during
+  restoration.
+* Restoration condition: the port's 32-bit surface (wave W9). Before that
+  there is nothing to restore: an 8-bit screen without a palette does not draw
   truecolor.
 
-## 6. Где это зафиксировано ещё
+## 6. Where else this is recorded
 
-* `docs/port/TASK-W9-graphics.md` — критерий «лампа не применяется» и
-  эталон сравнения экранов (старый порт с выключенной лампой).
-* `docs/port/PALETTE.md` — раздел 8.
-* Коммиты: `4ef1e566` (формат truecolor), `a0b2bdd7` (лампа выключена).
-* Приёмка волны: `docs/port/notes/DONE-corr39.md`.
+* `docs/port/TASK-W9-graphics.md` — the criterion «lamp is not applied» and
+  the reference for comparing screens (the old port with the lamp disabled).
+* `docs/port/PALETTE.md` — section 8.
+* Commits: `4ef1e566` (truecolor format), `a0b2bdd7` (lamp disabled).
+* Wave acceptance: `docs/port/notes/DONE-corr39.md`.
 
-## 7. Как проверить, что лампа выключена
+## 7. How to verify that the lamp is disabled
 
-* `setPaletteBrightness` ничего не делает (или его вызовы сняты) — это
-  видно в коде.
-* Приёмка экранов: кадры, где лампа была включена, совпадают с эталоном
-  (старый порт с выключенной лампой) — 0 различий.
+* `setPaletteBrightness` does nothing (or its calls are removed) — this is
+  visible in the code.
+* Screen acceptance: frames where the lamp was enabled match the reference
+  (the old port with the lamp disabled) — 0 differences.

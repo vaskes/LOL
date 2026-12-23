@@ -1,146 +1,146 @@
-# Задача W3 — извлечение кода LoL в собственный проект
+# Task W3 — extracting LoL code into its own project
 
-**Исполнитель:** волна 2D (порт). **Арбитр:** Mavis. **Репозиторий:** `vaskes/lol`, ветка `main`.
-
----
-
-## 0. Что изменилось в постановке — читать первым
-
-Прежняя цель волны 2D была: «собрать ScummVM так, чтобы он читал ассеты из `extracted/`, и показать первый кадр». Эта цель достигнута: `port/build/bin/lolport` работает и даёт кадр.
-
-**Но цель проекта — порт в UE 5.8, и текущий результат для неё бесполезен.** В проекте лежит весь фреймворк ScummVM целиком. Мы не будем тащить ScummVM в Unreal: мы пишем **свой проект на коде, специфичном только для игры LoL**.
-
-Новая цель волны:
-
-> **Собственный проект (`lolcore/`), в котором весь код игры вытащен из ScummVM, а весь фреймворк ScummVM — выпилен. Игра в этом проекте запускается и даёт тот же кадр. Дальше этот проект переносится в UE 5.8.**
-
-Извлечение кода игры — не «выкинуть лишнее ради размера». Размер бинарника — побочный эффект. Цель — **отсутствие фреймворка в проекте и в линковке**.
+**Assignee:** wave 2D (port). **Arbiter:** Mavis. **Repository:** `vaskes/lol`, branch `main`.
 
 ---
 
-## 1. Факты — измерены, перепроверять не нужно, но и не «оценивать самим»
+## 0. What changed in the statement — read first
+
+The previous goal of wave 2D was: "build ScummVM so that it reads assets from `extracted/` and shows the first frame". This goal is achieved: `port/build/bin/lolport` works and produces a frame.
+
+**But the project's goal is a port to UE 5.8, and the current result is useless for it.** The project contains the entire ScummVM framework. We will not drag ScummVM into Unreal: we are writing **our own project on code specific only to the LoL game**.
+
+New goal of the wave:
+
+> **Our own project (`lolcore/`), in which all the game code is pulled out of ScummVM, and the entire ScummVM framework is cut out. The game in this project launches and produces the same frame. Then this project is ported to UE 5.8.**
+
+Extracting the game code is not "throw out the excess for size". Binary size is a side effect. The goal is **the absence of the framework in the project and in the linking**.
+
+---
+
+## 1. Facts — measured, no need to re-check, but also do not "estimate them yourself"
 
 ```
-код, специфичный для LoL:  19 файлов *_lol.* в src/engines/kyra/**   — 14 929 строк
-связь LoL-кода с фреймворком:  Common:: — 201 обращение,  Graphics:: — 7,  Audio:: — 2
-текущая сборка: 684 .cpp (весь ScummVM), бинарник 62 545 904 Б
-    из них отладочная информация DWARF ≈ 51.9 МБ,  код+данные ≈ 8.6 МБ
-движки, реально попавшие в бинарник:  LoLEngine + KyraRpgEngine (остальные выпилены ENABLE_*)
-ассеты темы (gui-icons.dat 3.3 МБ, translations.dat 3.7 МБ, shaders.dat 657 КБ) в бинарник НЕ вшиты
-данные игры (extracted/, decomposed) в бинарник НЕ вшиты — читаются с диска в рантайме
+code specific to LoL:  19 files *_lol.* in src/engines/kyra/**   — 14 929 lines
+connection of LoL code to the framework:  Common:: — 201 references,  Graphics:: — 7,  Audio:: — 2
+current build: 684 .cpp (all of ScummVM), binary 62 545 904 B
+    of which debug info DWARF ≈ 51.9 MB,  code+data ≈ 8.6 MB
+engines actually included in the binary:  LoLEngine + KyraRpgEngine (the rest are cut out by ENABLE_*)
+theme assets (gui-icons.dat 3.3 MB, translations.dat 3.7 MB, shaders.dat 657 KB) are NOT embedded in the binary
+game data (extracted/, decomposed) are NOT embedded in the binary — read from disk at runtime
 ```
 
-Что из этого следует (и это уже не предмет обсуждения):
+What follows from this (and this is no longer a subject of discussion):
 
-- «Вся ScummVM в проекте» — да, это факт: `port/src` = 29 МБ исходников фреймворка.
-- Но игра — это **14 929 строк**. Остальное — обвязка, которая в UE будет заменена.
-- Связь игры с фреймворком невелика и в основном идёт через `Common::` (File, String, Stream, Timer, ConfigManager, EventManager, Archive, SeekableReadStream) — то есть через утилиты, а не через GUI/микшер/лаунчер.
+- "All of ScummVM in the project" — yes, this is a fact: `port/src` = 29 MB of framework sources.
+- But the game is **14 929 lines**. The rest is scaffolding that will be replaced in UE.
+- The connection of the game to the framework is small and mostly goes through `Common::` (File, String, Stream, Timer, ConfigManager, EventManager, Archive, SeekableReadStream) — that is, through utilities, not through GUI/mixer/launcher.
 
 ---
 
-## 2. Граница: что переносим, что нет
+## 2. Boundary: what we carry over, what we don't
 
-| Слой | Решение | Что именно |
+| Layer | Decision | What exactly |
 |---|---|---|
-| Код игры LoL | **ПЕРЕНЕСТИ** | `engines/kyra/**/*_lol.*` — 19 файлов, 14 929 строк |
-| Kyra-база, реально используемая LoL | **ПЕРЕНЕСТИ пофайлово** | `kyra/engine/{engine,screen,timer,util}.*`, `kyra/resource/*`, `kyra/script/*`, `kyra/sequence/*`, `kyra/sound/*`, `kyra/text/*` — но там же лежит код других игр Kyra (Kyra3–Kyra5); лишнее выкинуть, решение — по каждому файлу с обоснованием |
-| Слой ассетов (decomposed) | **ПЕРЕНЕСТИ, это ценная часть** | `port/src/port/decomposed_archive.*`, `container_index.*`, `port/src/backend/{container_index,manifest_index}.h` — свой формат контейнеров, свой индекс, свой манифест |
-| Фреймворк ScummVM | **ВЫПИЛИТЬ** | `gui/` (11 МБ), `backends/`, `graphics/`, `audio/`, `image/`, `video/`, `sound/`, `common/` (кроме нужных утилит) |
-| Лаунчер / тема / опции / настройки | **ВЫПИЛИТЬ** | ThemeManager, OptionsDialog, keymapper, ConfigManager, EventManager, MixerManager, SavegameManager |
-| Кодеки и драйверы, не нужные LoL | **ВЫПИЛИТЬ** | `USE_BINK`, `USE_INDEO3`, `USE_CURL`, `USE_FREETYPE2`, `USE_ALSA`/MIDI/FMOPL, mpeg2 — LoL 1994 их не использует. Проверь и обоснуй, а не просто выпили |
+| LoL game code | **CARRY OVER** | `engines/kyra/**/*_lol.*` — 19 files, 14,929 lines |
+| Kyra base actually used by LoL | **CARRY OVER file by file** | `kyra/engine/{engine,screen,timer,util}.*`, `kyra/resource/*`, `kyra/script/*`, `kyra/sequence/*`, `kyra/sound/*`, `kyra/text/*` — but other Kyra games' code (Kyra3–Kyra5) lives there too; drop the excess, decide per file with justification |
+| Asset layer (decomposed) | **CARRY OVER, this is the valuable part** | `port/src/port/decomposed_archive.*`, `container_index.*`, `port/src/backend/{container_index,manifest_index}.h` — our own container format, our own index, our own manifest |
+| ScummVM framework | **CUT OUT** | `gui/` (11 MB), `backends/`, `graphics/`, `audio/`, `image/`, `video/`, `sound/`, `common/` (except needed utilities) |
+| Launcher / theme / options / settings | **CUT OUT** | ThemeManager, OptionsDialog, keymapper, ConfigManager, EventManager, MixerManager, SavegameManager |
+| Codecs and drivers not needed by LoL | **CUT OUT** | `USE_BINK`, `USE_INDEO3`, `USE_CURL`, `USE_FREETYPE2`, `USE_ALSA`/MIDI/FMOPL, mpeg2 — LoL 1994 doesn't use them. Check and justify, don't just cut out |
 
-**Про `Common::` (201 обращение).** Часть из этого — наша собственная утилита, которую мы пишем сами (`String`, `File`, `Stream`, `Timer`), часть — вещи, которые в UE заменяются классами UE (события, конфиг, файловый доступ). Решение — **по каждому классу**, с обоснованием в отчёте фазы 3.0. Слепого копипаста фреймворка под новыми именами быть не должно: это тот же провал, что и сейчас, только в другой папке.
+**About `Common::` (201 references).** Part of this is our own utility that we write ourselves (`String`, `File`, `Stream`, `Timer`), part is stuff that gets replaced by UE classes in UE (events, config, file access). The decision is **per class**, with justification in the phase 3.0 report. There must be no blind copy-paste of the framework under new names: that's the same failure as now, just in a different folder.
 
 ---
 
-## 3. Архитектура: ядро + хост
+## 3. Architecture: core + host
 
 ```
-lolcore/                  ← наш проект
-  game/                   ← извлечённый код игры: логика, интерпретатор опкодов, сцены,
-                             ресурсы, скрипты, последовательности, звук, текст
-  data/                   ← слой ассетов: decomposed-архив, индекс контейнеров, манифест
-  host/lol_host.h         ← ТОЛЬКО интерфейс хоста: графика, звук, ввод, время, ФС, текст
-  platform/               ← наши утилиты (String/File/Stream/Timer), если нужны
-  tools/                  ← проверка независимости
-host/linux/               ← рабочая реализация хоста на Linux (для проверки, не для UE)
+lolcore/                  ← our project
+  game/                   ← extracted game code: logic, opcode interpreter, scenes,
+                             resources, scripts, sequences, sound, text
+  data/                   ← asset layer: decomposed archive, container index, manifest
+  host/lol_host.h         ← ONLY the host interface: graphics, sound, input, time, FS, text
+  platform/               ← our utilities (String/File/Stream/Timer), if needed
+  tools/                  ← independence check
+host/linux/               ← working host implementation on Linux (for verification, not for UE)
 ```
 
-**Правило, ради которого всё затевается:** в `lolcore/` нет ни одного `#include` из фреймворка ScummVM и ни одного обращения к `Common::`, `GUI::`, `Graphics::`, `Audio::`, `Image::`, `FS::`, `Events::`. Ядро знает только про интерфейс хоста.
+**The rule this is all about:** in `lolcore/` there is not a single `#include` from the ScummVM framework and not a single reference to `Common::`, `GUI::`, `Graphics::`, `Audio::`, `Image::`, `FS::`, `Events::`. The core knows only about the host interface.
 
-Хост — это ровно то, что потом реализуется в UE 5.8:
+The host is exactly what will later be implemented in UE 5.8:
 
-| Подсистема хоста | Как станет в UE 5.8 |
+| Host subsystem | How it will be in UE 5.8 |
 |---|---|
-| Графика (кадр 320×200) | offscreen render target + `UTexture2D` / `FTexture2DDynamic` |
-| Звук и музыка (CD-треки) | `USoundWave`/AudioMixer, музыка — стриминг |
-| Ввод | `FInputAction` / `APlayerController` |
-| Время | `FPlatformTime`, delta world |
-| Файлы (extracted/, decomposed) | `IPlatformFile`, pak |
-| Текст и шрифты | UE-шрифты либо битмап-шрифт |
+| Graphics (320×200 frame) | offscreen render target + `UTexture2D` / `FTexture2DDynamic` |
+| Sound and music (CD tracks) | `USoundWave`/AudioMixer, music — streaming |
+| Input | `FInputAction` / `APlayerController` |
+| Time | `FPlatformTime`, delta world |
+| Files (extracted/, decomposed) | `IPlatformFile`, pak |
+| Text and fonts | UE fonts or bitmap font |
 
-**Потолок слоя хоста: ≤ 8 kLOC суммарно** (интерфейс + Linux-реализация). Это ограничение против «выросшего второго ScummVM» внутри `lolcore/`. Если не укладывается — значит граница хоста проведена неверно, обсуждаем, а не молча расширяем.
+**Host layer ceiling: ≤ 8 kLOC total** (interface + Linux implementation). This is a constraint against a "grown second ScummVM" inside `lolcore/`. If it doesn't fit — then the host boundary is drawn wrong, we discuss it rather than silently expanding it.
 
 ---
 
-## 4. Фазы и гейты
+## 4. Phases and gates
 
-Гейт проверяет арбитр (Mavis). Каждая фаза — отдельный коммит в `origin/main`, откат — новым коммитом, историю не переписываем.
+The gate is checked by the arbiter (Mavis). Each phase is a separate commit to `origin/main`, rollback is a new commit, we don't rewrite history.
 
-### Фаза 3.0 — инвентаризация (правок кода нет)
+### Phase 3.0 — inventory (no code changes)
 
-Документ `docs/port/EXTRACTION.md`:
+Document `docs/port/EXTRACTION.md`:
 
-1. Таблица пофайловая: `файл ScummVM → решение (перенести / заменить / выкинуть) → куда в lolcore/ → обоснование`.
-2. Разбор всех 201 обращения к `Common::`, сгруппированных по назначению: что станет нашей утилитой, что уйдёт в хост, что выкидываем.
-3. Карта «подсистема ScummVM → аналог в UE 5.8».
+1. Per-file table: `ScummVM file → decision (port / replace / drop) → where in lolcore/ → rationale`.
+2. Breakdown of all 201 references to `Common::`, grouped by purpose: what becomes our utility, what goes to the host, what we drop.
+3. Map "ScummVM subsystem → equivalent in UE 5.8".
 
-**Гейт:** документ существует, по каждому решению есть причина. Коммитится только документ.
+**Gate:** the document exists, every decision has a reason. Only the document is committed.
 
-### Фаза 3.1 — интерфейс хоста
+### Phase 3.1 — host interface
 
-`lolcore/host/lol_host.h` + минимальная Linux-реализация в `host/linux/`.
+`lolcore/host/lol_host.h` + minimal Linux implementation in `host/linux/`.
 
-**Гейт:** собирается; объём слоя хоста посчитан и в отчёте.
+**Gate:** it builds; the size of the host layer is calculated and reported.
 
-### Фаза 3.2 — извлечение кода игры
+### Phase 3.2 — extracting the game code
 
-Перенос в `lolcore/game/` и `lolcore/data/` с заменой обращений к фреймворку на хост. Каталог `port/` **не трогаем** — он эталон и оракул.
+Porting into `lolcore/game/` and `lolcore/data/` with framework references replaced by the host. We **do not touch** the `port/` directory — it is the reference and oracle.
 
-**Гейт — главный:** кадр совпадает с эталонным **байт-в-байт**.
+**Gate — the main one:** the frame matches the reference **byte-for-byte**.
 
-Эталон снимается до начала работ, тем же способом и с тем же `--quit-frames=N`/последовательностью `--key=`, что и у эталонного бинарника:
+The reference is captured before work begins, in the same way and with the same `--quit-frames=N`/`--key=` sequence as the reference binary:
 
 ```
-lolport --path=<корень с extracted/> --quit-frames=N --screenshot=<файл.bmp>
+lolport --path=<root with extracted/> --quit-frames=N --screenshot=<file.bmp>
 ```
 
-Сравнение — файлом (sha256), не «на глаз» и не «похоже».
+Comparison is by file (sha256), not "by eye" and not "looks similar".
 
-**Правило гейта (11.11.2026, после независимой перепроверки арбитра).** Гейт двусторонний: кадр
-должен и (а) совпадать с эталоном байт-в-байт, и (б) быть **воспроизводимым** — два прогона
-с тем же N дают тот же sha256.
+**Gate rule (11.11.2026, after independent re-verification by the arbiter).** The gate is two-sided: the frame
+must both (a) match the reference byte-for-byte and (b) be **reproducible** — two runs
+with the same N produce the same sha256.
 
-Игра исполняет свои скрипты по стенным часам (`lolcore/game/script/script_tim.cpp`, цикл
-`TIMInterpreter::exec`: `cur.nextTime <= _host->getMillis()`), поэтому кадр на данном N зависит и
-от N, и от часов запуска. Измерено: на N=4000 два подряд идущих прогона **эталона** дают разные
-sha256 (`cbfefe22c8e167fe` и `1271e3763fe041a1`), а на N=1200 два прогона порта расходятся
-(`95da3195ddda4969` и `f57688e65079b445`). Значит **воспроизводимость не гарантирована ни на
-каком N** в режиме реальных часов — «дифф» на поздних N сам по себе не дефект порта.
+The game executes its scripts by wall clock (`lolcore/game/script/script_tim.cpp`, loop
+`TIMInterpreter::exec`: `cur.nextTime <= _host->getMillis()`), so the frame at a given N depends on
+both N and the launch time. Measured: at N=4000 two consecutive runs of the **reference** give different
+sha256 (`cbfefe22c8e167fe` and `1271e3763fe041a1`), and at N=1200 two runs of the port diverge
+(`95da3195ddda4969` and `f57688e65079b445`). This means **reproducibility is not guaranteed at
+any N** in real-clock mode — a "diff" at late N is not itself a port defect.
 
-Отсюда правило:
+Hence the rule:
 
-* **паритет проверяется ТОЛЬКО в режиме виртуальных часов** — детерминированное время на
-  обеих сторонах; в режиме реальных часов сравнение кадров — **диагностика, а не гейт**;
-* виртуальные часы: значение = (номер игрового тика) × `_tickLength` (1000/60 мс), внутри
-  тика не меняется; тик идёт от **ожиданий игры**, а не от показанных кадров; игровую логику
-  не трогаем — порт: `host/linux/lol_host_linux.cpp` (`LinuxHost::getMillis`),
-  оракул: `port/src/port/system.cpp` (`PortOSystem::getMillis`);
-* флаг `--virtual-clock` на обеих сторонах, по умолчанию поведение прежнее (реальные часы).
+* **parity is checked ONLY in virtual-clock mode** — deterministic time on
+  both sides; in real-clock mode, frame comparison is **diagnostics, not a gate**;
+* virtual clock: value = (game tick number) × `_tickLength` (1000/60 ms), does not
+  change within a tick; the tick comes from **the game's waits**, not from displayed frames; we do not touch
+  game logic — port: `host/linux/lol_host_linux.cpp` (`LinuxHost::getMillis`),
+  oracle: `port/src/port/system.cpp` (`PortOSystem::getMillis`);
+* the `--virtual-clock` flag on both sides, by default the previous behavior (real clock).
 
-Гейт на виртуальных часах (замер 11.11.2026, порт `BUILD=` вне `build/`, 63 объекта):
+Gate on virtual clock (measurement 11.11.2026, port `BUILD=` outside `build/`, 63 objects):
 
-| N | sha256 эталона | sha256 порта (прогон A) | sha256 порта (прогон B) | det | parity |
+| N | reference sha256 | port sha256 (run A) | port sha256 (run B) | det | parity |
 |---:|---|---|---|:---:|:---:|
 | 600 | `23199d29040266bc` | `23199d29040266bc` | `23199d29040266bc` | SAME | SAME |
 | 1200 | `295b821d897c3c0e` | `295b821d897c3c0e` | `295b821d897c3c0e` | SAME | SAME |
@@ -149,59 +149,59 @@ sha256 (`cbfefe22c8e167fe` и `1271e3763fe041a1`), а на N=1200 два про�
 | 3000 | `295b821d897c3c0e` | `295b821d897c3c0e` | `295b821d897c3c0e` | SAME | SAME |
 | 4000 | `376abf9c79ac6af8` | `415b8ac26cca4a4f` | `415b8ac26cca4a4f` | SAME | **DIFF** |
 
-Детерминизм (половина «b») выполняется на **всех** измеренных N. Паритет выполняется на
-N ≤ 3000; на N = 4000 порт отстаёт от эталона на несколько кадров анимации (первое расхождение
-— N = 3002, 67 байт на N = 3060). Процедура и все числа — `docs/port/FRAME-GATE.md`;
-инструмент — `lolcore/tools/check_frame_reproducibility.py` (флаг `--virtual-clock`);
-цель сборки — `make -f lolcore/Makefile frame-gate`.
+Determinism (the "b" half) holds on **all** measured N. Parity holds for
+N ≤ 3000; at N = 4000 the port lags behind the reference by several animation frames (first divergence
+— N = 3002, 67 bytes at N = 3060). Procedure and all numbers — `docs/port/FRAME-GATE.md`;
+tool — `lolcore/tools/check_frame_reproducibility.py` (flag `--virtual-clock`);
+build target — `make -f lolcore/Makefile frame-gate`.
 
-### Фаза 3.3 — гейт независимости
+### Phase 3.3 — independence gate
 
-`lolcore/tools/check_independence.py`: сканирует `#include` и запрещённые символы (`Common::`, `GUI::`, `Graphics::`, `Audio::`, `Image::`, `FS::`, `Events::`) по `lolcore/` → exit 0 / exit 1. Скрипт запускается в сборке.
+`lolcore/tools/check_independence.py`: scans `#include` and forbidden symbols (`Common::`, `GUI::`, `Graphics::`, `Audio::`, `Image::`, `FS::`, `Events::`) across `lolcore/` → exit 0 / exit 1. The script runs in the build.
 
-**Гейт:** на чистом дереве exit 0. **И проверь сам инструмент:** временно внедри чужой include — скрипт обязан дать exit 1 (покажи это в отчёте, потом откати).
+**Gate:** on a clean tree, exit 0. **And test the tool itself:** temporarily inject a foreign include — the script must return exit 1 (show this in the report, then roll back).
 
-### Фаза 3.4 — фреймворк выпилен
+### Phase 3.4 — framework removed
 
-Финальная сборка: только `lolcore/` + хост. В линковке нет ни одного объектного файла фреймворка.
+Final build: only `lolcore/` + host. There is not a single framework object file in the link.
 
-**Гейт:** кадр всё ещё совпадает байт-в-байт (на стабильном префиксе N — см. уточнение гейта
-в фазе 3.2) + в отчёте — список объектных файлов сборки, размер бинарника, число строк по слоям.
+**Gate:** the frame still matches byte-for-byte (on a stable prefix N — see the gate clarification
+in phase 3.2) + in the report — the list of build object files, binary size, line counts by layer.
 
-### Фаза 3.5 — карта UE 5.8
+### Phase 3.5 — UE 5.8 map
 
-`docs/port/UE5-MAP.md`: по каждой подсистеме ядра — что в UE и какой класс/система её заменяет. Кода UE на этом шаге не пишем.
-
----
-
-## 5. Запреты
-
-- **Не переносить фреймворк в `lolcore/` под новыми именами.** Переименованный копипаст ScummVM = провал фазы, даже если кадр совпал.
-- Не трогать RE-волну (`overlay-symbols/`, `ail-json/`, ветка `re`) и деревья игровых сессий.
-- Не ломать и не удалять `port/` — это оракул для сравнения кадра.
-- Не переписывать историю; откат шага — новый коммит.
-- Новые внешние зависимости — только с моего согласования.
-- Атрибуция GPLv3 сохраняется; в файлах, взятых из ScummVM, — шапка с источником.
-- Размер бинарника — не критерий. Критерий — отсутствие фреймворка. Побочное уменьшение до ~9 МБ приятно, но само по себе ничего не доказывает.
+`docs/port/UE5-MAP.md`: for each core subsystem — what exists in UE and which class/system replaces it. We do not write UE code at this step.
 
 ---
 
-## 6. Отчёт — по каждой фазе
+## 5. Prohibitions
 
-- что сделано (файлы, строки);
-- цифры: строки по слоям, размер бинарника, объём слоя хоста;
-- команды проверки и их фактический вывод;
-- результат гейта: прошёл / не прошёл, и если не прошёл — какой именно и что делал;
-- список коммитов;
-- 1–2 кадра в подтверждение.
-
-Отчёт — фактами, без «получилось / не получилось». Если гейт не пройден — писать, какой именно, и продолжать работу, а не останавливаться вопросом.
+- **Do not move the framework into `lolcore/` under new names.** A renamed copy-paste of ScummVM = phase failure, even if the frame matches.
+- Do not touch the RE wave (`overlay-symbols/`, `ail-json/`, branch `re`) or the game session trees.
+- Do not break or delete `port/` — it is the oracle for frame comparison.
+- Do not rewrite history; rolling back a step is a new commit.
+- New external dependencies — only with my approval.
+- GPLv3 attribution is preserved; in files taken from ScummVM, there is a header with the source.
+- Binary size is not a criterion. The criterion is the absence of the framework. An incidental reduction to ~9 MB is nice, but by itself proves nothing.
 
 ---
 
-## 7. Что считается успехом волны
+## 6. Report — for each phase
 
-1. `lolcore/` существует, в нём нет фреймворка ScummVM (гейт 3.3 зелёный и проверен мутацией).
-2. Игра на этом ядре запускается и даёт кадр, совпадающий с эталоном байт-в-байт.
-3. `docs/port/EXTRACTION.md` и `docs/port/UE5-MAP.md` существуют и отвечают на вопрос «что переносим в UE и чем это заменяется».
-4. Каталог `port/` цел и работает как раньше.
+- what was done (files, lines);
+- numbers: lines by layer, binary size, host layer size;
+- verification commands and their actual output;
+- gate result: passed / failed, and if failed — which one exactly and what was done;
+- list of commits;
+- 1–2 frames as confirmation.
+
+Report with facts, without "it worked / it didn't work". If the gate is not passed — write which one exactly, and continue working rather than stopping with a question.
+
+---
+
+## 7. What counts as success for the wave
+
+1. `lolcore/` exists, and it contains no ScummVM framework (gate 3.3 is green and verified by mutation).
+2. The game on this core launches and produces a frame matching the reference byte-for-byte.
+3. `docs/port/EXTRACTION.md` and `docs/port/UE5-MAP.md` exist and answer the question "what do we port to UE and what replaces it".
+4. The `port/` directory is intact and works as before.

@@ -33,17 +33,17 @@ while kill -0 "$GAME" 2>/dev/null; do
 done
 wait "$GAME" 2>/dev/null
 
-echo "снимков: $i"
+echo "snapshots: $i"
 python3 - "$OUT" <<'PY'
 import hashlib, os, sys
 from PIL import Image, ImageChops
 out = sys.argv[1]
 dump_path = os.path.join(out, 'dump.bmp')
 if not os.path.exists(dump_path):
-    print("ДАМПА НЕТ")
+    print("NO DUMP")
     raise SystemExit(1)
 dump = Image.open(dump_path).convert('RGB')
-print("sha256 дампа: %s" % hashlib.sha256(open(dump_path,'rb').read()).hexdigest()[:16])
+print("sha256 of dump: %s" % hashlib.sha256(open(dump_path,'rb').read()).hexdigest()[:16])
 best = None
 for name in sorted(os.listdir(out)):
     if not name.startswith('cap_'):
@@ -60,7 +60,7 @@ for name in sorted(os.listdir(out)):
     if best is None or n < best[1]:
         best = (name, n)
     if n == 0:
-        print("совпадение: %s (0 различающихся пикселей)" % name)
+        print("match: %s (0 differing pixels)" % name)
         break
-print("лучший кадр: %s, различающихся пикселей: %s" % best)
+print("best frame: %s, differing pixels: %s" % best)
 PY

@@ -1,52 +1,52 @@
-# W9-VOICE-TLK-SHIFT — приёмка голосов talk-файлов: B2
+# W9-VOICE-TLK-SHIFT — acceptance of talk-file voices: B2
 
-**Mavis, 01.12.2026.** Числа — мои, снятые на стенде 01.12.2026. Приборы —
-мои, в дереве: `docs/port/acceptance/`.
+**Mavis, 01.12.2026.** The numbers are mine, taken on the bench on 01.12.2026. The instruments are
+mine, in the tree: `docs/port/acceptance/`.
 
-## Что было дефектом
+## What the defect was
 
-Оператор (21.11.2026) услышал в репликах чужой голос. Мой диагноз от 21.11
-(«игра откатывается на имя с `_`, и это реплика другого talk-файла ⇒ чужой
-голос») был снян: имя запрашивается верно, отката к голосу персонажа нет.
+The operator (21.11.2026) heard a foreign voice in the lines. My diagnosis of 21.11
+("the game falls back to a name with `_`, and this is a line from another talk file ⇒ a foreign
+voice") was withdrawn: the name is requested correctly, there is no fallback to the character's voice.
 
-Настоящий корень — **сдвиг на одну запись** при разборе контейнера talk-файла:
-`tools/audio/extract_voice.py::talk_members()`. Имя члена бралось из таблицы
-контейнера правильно, а вот границы данных — на запись дальше: каждый член
-получал байты следующего. Звучало как «реплика соседа».
+The real root is a **one-record shift** when parsing the talk-file container:
+`tools/audio/extract_voice.py::talk_members()`. The member name was taken from the container
+table correctly, but the data boundaries were one record further on: each member
+got the bytes of the next one. It sounded like "a neighbor's line".
 
-## Что сделал исполнитель
+## What the implementer did
 
-* `talk_members()` переписан на `tools/pak_parse.py::parse_pak_bytes` — это порт
-  upstream-загрузчика `ResLoaderPak::load` (ScummVM 2026.4.0,
-  `engines/kyra/resource/resource_intern.cpp:292-355`), и добавлено второе
-  правило upstream: при двух записях с одним именем побеждает **последняя**
+* `talk_members()` was rewritten to use `tools/pak_parse.py::parse_pak_bytes` — this is a port
+  of the upstream loader `ResLoaderPak::load` (ScummVM 2026.4.0,
+  `engines/kyra/resource/resource_intern.cpp:292-355`), and the second
+  upstream rule was added: when two records share one name, the **last** one wins
   (`_files[name] = entry`).
-  Оракул формата один — второй парсер того же автора не писался.
-* Добавлен режим `--talk-only`: пересобираются только talk-контейнеры, строки
-  остальных наборов в манифесте не трогаются.
-* Пересобраны 30 контейнеров, перезаписано 4876 WAV, пересобраны
-  `tools/audio/manifest.tsv` и `game/audio/wav/index.tsv`.
-* Его собственная проверка (его прибор, его числа): «containers matching the
+  There is one format oracle — a second parser by the same author was not written.
+* Added the `--talk-only` mode: only talk containers are rebuilt, the lines
+  of other sets in the manifest are left untouched.
+* Rebuilt 30 containers, overwrote 4876 WAVs, rebuilt
+  `tools/audio/manifest.tsv` and `game/audio/wav/index.tsv`.
+* His own check (his instrument, his numbers): "containers matching the
   oracle: 30 bad: 0», «same sha256_source: 7, changed: 4876», «0 new LFS
-  objects» — то есть содержимое файлов переставлено между путями, новых
-  объектов не появилось.
+  objects" — that is, the contents of the files were rearranged between paths, no new
+  objects appeared.
 
-## Чем измерено
+## How it was measured
 
-1. **Различающий прибор** — `docs/port/acceptance/check_tlk_members.py`
-   (C1–C5). Оракул формата: upstream-порт `tools/pak_parse.py`, а не код под
-   проверкой (`extract_voice.py::talk_members`). C1: байты каждого члена равны
-   байтам, которые отдаёт upstream по правилу
+1. **Discriminating instrument** — `docs/port/acceptance/check_tlk_members.py`
+   (C1–C5). Format oracle: the upstream port `tools/pak_parse.py`, not the code under
+   test (`extract_voice.py::talk_members`). C1: the bytes of each member equal
+   the bytes that upstream returns by the rule
    `member(name_i) = [e_{i-1}, e_i)`.
-2. **Сторож регрессии** — `docs/port/acceptance/check_voice_naming.sh`: порт
-   должен открыть голос первой реплики под именем игры
-   (`voice/tlk/01/000_0.01.wav`), не должен откатываться к голосу персонажа
-   (`introvoc.pak/000C*.wav`) и не должен брать голос чужого talk-файла.
+2. **Regression guard** — `docs/port/acceptance/check_voice_naming.sh`: the port
+   must open the voice of the first line under the game's name
+   (`voice/tlk/01/000_0.01.wav`), must not fall back to the character's voice
+   (`introvoc.pak/000C*.wav`) and must not take the voice of a foreign talk file.
 
-## Важное: именной прибор этот дефект не различает
+## Important: the naming instrument does not discriminate this defect
 
-Контроль 01.12: тот же `check_voice_naming.sh`, прогнанный на **до-фиксном**
-дереве (`4f95eb26`, тот же бинарь, тот же сценарий), даёт тот же вердикт:
+Control 01.12: the same `check_voice_naming.sh`, run on the **pre-fix**
+  tree (`4f95eb26`, the same binary, the same scenario), gives the same verdict:
 
 ```
 OK   (a) the voice of the line is opened
@@ -55,70 +55,70 @@ OK   (b) no voice of another talk file before the text of the level
 OK   (c) no chargen voice under a wrong name after the text of the level
 ```
 
-Причина: имя запрашивалось правильно и раньше — расходилось **содержимое**
-файла. Значит именной прибор — сторож отката имён, а не доказательство
-починки этого дефекта; различает только C1. Публикую это, чтобы никто не
-считал зелёный (a)–(d) доказательством.
+The reason: the name was requested correctly even before — what differed was the **contents**
+of the file. So the naming instrument is a guard against name fallback, not proof
+of a fix for this defect; only C1 discriminates. I am publishing this so that no one
+counts the green (a)–(d) as proof.
 
-## Числа
+## Numbers
 
-| прибор (C1–C5) | до правки (`4f95eb26`) | после пересборки |
+| instrument (C1–C5) | before the fix (`4f95eb26`) | after the rebuild |
 |---|---|---|
-| контейнеров / членов | 30 / 4883 | 30 / 4883 |
-| **C1** байты члена = байты upstream | **7 ok / 4876 bad** | **4883 ok / 0 bad** |
-| C2 границы членов плитуют данные | 0 bad | 0 bad |
-| C3 магия CVF в начале члена | 4883 ok / 0 bad | 4883 ok / 0 bad |
-| C4 доставленный WAV = строка манифеста | 7 ok / 0 bad | 4883 ok / 0 bad |
-| C5 индекс указывает на этот WAV | 7 ok / 0 bad | 4883 ok / 0 bad |
-| итог прибора | **FAIL: 4876 problems** | **OK** |
+| containers / members | 30 / 4883 | 30 / 4883 |
+| **C1** member bytes = upstream bytes | **7 ok / 4876 bad** | **4883 ok / 0 bad** |
+| C2 member boundaries tile the data | 0 bad | 0 bad |
+| C3 CVF magic at the start of the member | 4883 ok / 0 bad | 4883 ok / 0 bad |
+| C4 delivered WAV = manifest line | 7 ok / 0 bad | 4883 ok / 0 bad |
+| C5 index points to this WAV | 7 ok / 0 bad | 4883 ok / 0 bad |
+| instrument total | **FAIL: 4876 problems** | **OK** |
 
-Про C4/C5 в базисе: прибор после неудачи C1 идёт дальше (`continue`), поэтому
-в колонке «до» считаются только 7 членов, прошедших C1, — это не «7 верных из
-4883», а «проверка не дошла до остальных».
+About C4/C5 in the baseline: after C1 fails, the instrument moves on (`continue`), so
+the "before" column counts only the 7 members that passed C1 — this is not "7 correct out of
+4883", but "the check never got to the rest".
 
-Ещё одно число: в манифесте до правки было 4882 строки с WAV talk-файлов,
-после пересборки — **4883**. Разница — `voice/tlk/25/00000.VOC.wav`: до
-правки контейнер 25 читался со сдвигом и голос заря этого talk-файла терялся
-вовсе, после — он на месте.
+One more number: in the manifest before the fix there were 4882 lines with WAV talk files,
+after the rebuild — **4883**. The difference is `voice/tlk/25/00000.VOC.wav`: before
+the fix, container 25 was read with an offset and the voice of Zara's talk file was lost
+entirely; after — it is in place.
 
-## Вердикт
+## Verdict
 
-**B2 закрыт по существу.** Пересобранный пак голосов talk-файлов совпадает с
-upstream-оракулом по всем 4883 членам 30 контейнеров: C1–C5 зелёные, отказов
-0. Дефект был настоящий (4876 членов несли байты соседа) и теперь устранён.
+**B2 is closed in substance.** The rebuilt package of talk-file voices matches the
+upstream oracle across all 4883 members of 30 containers: C1–C5 are green, failures
+0. The defect was real (4876 members carried a neighbor's bytes) and is now eliminated.
 
-Что ещё в поставке по этой волне:
+What else is in the delivery for this wave:
 
-* `voice/tlk/25/00000.VOC.wav` — новый файл, он должен попасть в коммит: на
-  него ссылаются и манифест (строка 5676), и `game/audio/wav/index.tsv`
-  (строка 4888). Без него поставка ссылается на отсутствующий файл.
-* Именной прибор (`check_voice_naming.sh`) на пересобранном дереве: (a) голос
-  первой реплики открыт под именем игры, (b) голоса чужого talk-файла до
-  текста уровня нет, (c) голоса персонажа под чужим именем после текста
-  уровня нет, (d) текст уровня читается. Но, см. выше, этот прибор зелёный и
-  на сломанном дереве — как доказательство починки он не годится.
-* Функциональная проверка в игре (исполнитель): в диалоге заря порт открывает
-  голоса под их именами (`000_0.01`, `KING01`, `KING03`), а не голос другого
-  talk-файла.
+* `voice/tlk/25/00000.VOC.wav` — a new file, it must go into the commit: it is
+  referenced both by the manifest (line 5676) and by `game/audio/wav/index.tsv`
+  (line 4888). Without it, the delivery references a missing file.
+* The naming instrument (`check_voice_naming.sh`) on the rebuilt tree: (a) the voice
+  of the first line is opened under the game's name, (b) voices of a foreign talk file are absent
+  before the level text, (c) voices of a character under a foreign name after the level
+  text are absent, (d) the level text is readable. But, see above, this instrument is green
+  on the broken tree too — it is no proof of the fix.
+* Functional check in the game (executor): in Zara's dialogue the port opens
+  voices under their names (`000_0.01`, `KING01`, `KING03`), and not the voice of another
+  talk file.
 
-## Чего делать не надо
+## What must not be done
 
-* Не «чинить» имена: имена верны, и сдвиг был в границах данных.
-* Не объявлять B2 закрытым по зелёному именному прибору: он зелёный и на
-  сломанном дереве.
+* Do not "fix" the names: the names are correct, and the offset was in the data boundaries.
+* Do not declare B2 closed based on the green naming instrument: it is green on the
+  broken tree too.
 
-## Кто и когда это закоммитил
+## Who committed this and when
 
-Правку сделал исполнитель в своём дереве (01.12.2026). Коммит `653b1e50`
-сделал **я** (арбитр): к моменту приёмки работа ещё лежала незакоммиченной в
-рабочем дереве, а работа без коммита — потерянная работа (станция сегодня уже
-теряла питание). В сообщении коммита авторство указано явно: «the change is
+The fix was made by the executor in their tree (01.12.2026). The commit `653b1e50`
+was made by **me** (the arbiter): by the time of acceptance the work was still lying uncommitted in the
+working tree, and work without a commit is lost work (the station had already
+lost power today). In the commit message the authorship is stated explicitly: «the change is
 the work of the executor; the marker note of the wave is still to be written».
 
-Слияние в моё дерево: `43469e3e` (`merge: the voices of the talk files carry
-their own record (B2 of the operator)`), push в gitea: `d33344ce..43469e3e`.
-Приёмка выше снята **на закоммиченном состоянии** моего дерева, то есть на том,
-что ушло в поставку.
+Merge into my tree: `43469e3e` (`merge: the voices of the talk files carry
+their own record (B2 of the operator)`), push to gitea: `d33344ce..43469e3e`.
+The acceptance above was taken **on the committed state** of my tree, that is, on what
+went into the delivery.
 
-Маркер волны (`DONE-*.md`) от исполнителя ещё ожидается: работа исполнения
-принята, но волна не закрыта его собственным маркером.
+The wave marker (`DONE-*.md`) from the executor is still awaited: the execution work
+is accepted, but the wave is not closed by their own marker.

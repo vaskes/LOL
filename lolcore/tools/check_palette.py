@@ -66,15 +66,15 @@ def check_sources(source_root: str) -> bool:
     ok = True
     for path, name in ((ours, "lolcore"), (theirs, "scummvm")):
         if not os.path.exists(path):
-            print("НЕТ ФАЙЛА: %s" % path)
+            print("NO FILE: %s" % path)
             ok = False
             continue
         found = pattern.findall(open(path, encoding="utf-8", errors="replace").read())
         if sorted(found) != ["0", "1", "2"]:
-            print("ФОРМУЛА %s: не найдена (найдено %s) в %s" % (name, found, path))
+            print("FORMULA %s: not found (found %s) in %s" % (name, found, path))
             ok = False
         else:
-            print("ФОРМУЛА %s: 6->8 бит, каналы R,G,B — %s" % (name, path))
+            print("FORMULA %s: 6->8 bits, channels R,G,B — %s" % (name, path))
     return ok
 
 
@@ -90,10 +90,10 @@ def main() -> int:
     ok = check_sources(args.source_root)
 
     raw = open(args.pal, "rb").read()
-    print("ФАЙЛ %s: %d байт (%d цветов x %d)" %
+    print("FILE %s: %d bytes (%d colors x %d)" %
           (args.pal, len(raw), len(raw) // VGA_BYTES_PER_COLOR, VGA_BYTES_PER_COLOR))
     expected = scummvm_palette(raw)
-    print("ПО ФОРМУЛЕ SCUMMVM (6->8 бит): первые 12 байт: %s" %
+    print("BY THE SCUMMVM FORMULA (6->8 bits): first 12 bytes: %s" %
           " ".join("%02X" % b for b in expected[:12]))
 
     if args.palette_dump:
@@ -102,7 +102,7 @@ def main() -> int:
         files = [args.palette_dump] + dumps
         files = [f for f in files if os.path.exists(f)]
         if not files:
-            print("ДАМПОВ ПАЛИТРЫ НЕТ: %s" % args.palette_dump)
+            print("NO PALETTE DUMP: %s" % args.palette_dump)
             ok = False
         else:
             best = None
@@ -116,27 +116,27 @@ def main() -> int:
                     exact += 1
                 if best is None or len(diff) < best[1]:
                     best = (f, len(diff), got)
-            print("ДАМПОВ ПАЛИТРЫ: %d (из %s)" % (len(files), args.palette_dump))
-            print("СОВПАДЕНИЙ С ФОРМУЛОЙ SCUMMVM БАЙТ В БАЙТ: %d" % exact)
+            print("PALETTE DUMPS: %d (from %s)" % (len(files), args.palette_dump))
+            print("BYTE-FOR-BYTE MATCHES WITH THE SCUMMVM FORMULA: %d" % exact)
             if best:
                 f, n, got = best
-                print("БЛИЖАЙШИЙ ДАМП %s: различающихся байт: %d из %d" % (f, n, len(expected)))
+                print("CLOSEST DUMP %s: differing bytes: %d of %d" % (f, n, len(expected)))
                 if n:
                     for i in [i for i in range(len(got)) if got[i] != expected[i]][:6]:
-                        print("  байт %d: хост %02X, формула %02X" % (i, got[i], expected[i]))
+                        print("  byte %d: host %02X, formula %02X" % (i, got[i], expected[i]))
                     ok = False
                 else:
-                    print("  байт в байт совпадает с формулой ScummVM")
+                    print("  byte-for-byte matches the ScummVM formula")
 
                 broken = double_converted(expected)
                 diff2 = [i for i in range(len(got)) if got[i] != broken[i]]
-                print("ЕСЛИ БЫ ЦВЕТ ПЕРЕВОДИЛИ ВТОРОЙ РАЗ: различающихся байт: %d из %d" %
+                print("IF THE COLOR WERE CONVERTED A SECOND TIME: differing bytes: %d of %d" %
                       (len(diff2), len(broken)))
                 for i in diff2[:6]:
-                    print("  байт %d: второй перевод дал %02X, правильно %02X" %
+                    print("  byte %d: second translation gave %02X, correct %02X" %
                           (i, broken[i], expected[i]))
 
-    print("ГЕЙТ ПАЛИТРЫ: %s" % ("ЗЕЛЁНЫЙ" if ok else "КРАСНЫЙ"))
+    print("PALETTE GATE: %s" % ("GREEN" if ok else "RED"))
     return 0 if ok else 1
 
 

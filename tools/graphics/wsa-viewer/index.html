@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Графика — просмотр анимаций</title>
+<title>Graphics — animation viewer</title>
 <style>
 :root { color-scheme: dark; }
 * { box-sizing: border-box; }
@@ -59,30 +59,30 @@ label.chk { display:inline-flex; align-items:center; gap:5px; color:#93a1af; }
 </head>
 <body>
 <header>
-<h1>Просмотр графики <span id="stat">загрузка списка...</span></h1>
+<h1>Graphics viewer <span id="stat">loading list...</span></h1>
 <div class="bar">
-<span class="info" style="margin-left:0">папка:</span>
+<span class="info" style="margin-left:0">folder:</span>
 <div class="tabs" id="vtabs"></div>
 <span class="info" id="vinfo"></span>
 </div>
 <div class="bar">
 <div class="tabs" id="tabs"></div>
-<button id="playBtn" class="on">Пауза</button>
-<input id="q" type="search" placeholder="поиск по имени" size="18">
-<select id="fpsSel" title="кадров в секунду">
+<button id="playBtn" class="on">Pause</button>
+<input id="q" type="search" placeholder="search by name" size="18">
+<select id="fpsSel" title="frames per second">
 <option value="6">6 fps</option>
 <option value="10" selected>10 fps</option>
 <option value="15">15 fps</option>
 <option value="24">24 fps</option>
 </select>
-<select id="scaleSel" title="масштаб кадра">
+<select id="scaleSel" title="frame scale">
 <option value="1" selected>100%</option>
 <option value="2">200%</option>
 <option value="3">300%</option>
 </select>
-<label class="chk"><input type="checkbox" id="suspOnly"> только подозрительные</label>
-<button id="warmBtn">Прогреть кадры</button>
-<button id="reloadBtn">Обновить</button>
+<label class="chk"><input type="checkbox" id="suspOnly"> suspicious only</label>
+<button id="warmBtn">Warm up frames</button>
+<button id="reloadBtn">Refresh</button>
 <span class="info" id="cnt"></span>
 <span class="stamp" id="updated"></span>
 </div>
@@ -93,18 +93,18 @@ label.chk { display:inline-flex; align-items:center; gap:5px; color:#93a1af; }
 <div class="mstage" id="mstage"><img id="mimg" alt=""><video id="mvideo" controls preload="metadata" playsinline></video></div>
 <div class="mbar">
 <button id="mprev">&#8592;</button>
-<button id="mplay" class="on">Пауза</button>
+<button id="mplay" class="on">Pause</button>
 <button id="mnext">&#8594;</button>
 <span class="mname" id="mname"></span>
 <span class="info" id="mpos"></span>
-<button id="mclose" style="margin-left:auto">Закрыть</button>
+<button id="mclose" style="margin-left:auto">Close</button>
 </div>
 <div class="strip" id="strip"></div>
 </div>
 </div>
 <script>
 var groups = [], cards = [], group = null, playing = true, fps = 10, clock = 0, last = 0, zoom = 1;
-var variant = "original", variantLabel = "оригинал";
+var variant = "original", variantLabel = "original";
 var modalOpen = false, modalCard = null, modalPlaying = true, warming = false;
 var pending = false, forceNext = false;
 var grid = document.getElementById("grid"), q = document.getElementById("q");
@@ -133,14 +133,14 @@ function poll(force){
   fetch(url, { cache: "no-store" }).then(function(r){ return r.json(); }).then(function(d){
     pending = false;
     applyGroups(d.groups || [], d.variants || []);
-    el("updated").textContent = "обновлено " + new Date().toLocaleTimeString("ru-RU");
+    el("updated").textContent = "updated " + new Date().toLocaleTimeString("ru-RU");
   }).catch(function(){ pending = false; });
 }
 
 function applyGroups(newGroups, variants){
   groups = newGroups;
   if(variants && variants.length){
-    variantLabel = "оригинал";
+    variantLabel = "original";
     variants.forEach(function(v){ if(v.id === variant) variantLabel = v.label; });
     buildVariantTabs(variants);
   }
@@ -235,7 +235,7 @@ function setVariant(id){
   cards = [];
   grid.innerHTML = "";
   el("tabs").innerHTML = "";
-  el("stat").textContent = "загрузка списка...";
+  el("stat").textContent = "loading list...";
   forceNext = true;
   poll(true);
 }
@@ -260,12 +260,12 @@ function updateStat(g){
   if(g.kind === "movies"){
     var bytes = 0;
     g.members.forEach(function(m){ bytes += m.size || 0; });
-    el("stat").textContent = g.name + ": " + g.members.length + " mp4 со звуком, " + fmtBytes(bytes);
+    el("stat").textContent = g.name + ": " + g.members.length + " mp4 with sound, " + fmtBytes(bytes);
     return;
   }
   var frames = 0;
   g.members.forEach(function(m){ frames += m.n; });
-  el("stat").textContent = variantLabel + " / " + g.name + ": " + g.members.length + " анимаций, " + frames + " кадров";
+  el("stat").textContent = variantLabel + " / " + g.name + ": " + g.members.length + " animations, " + frames + " frames";
 }
 
 function createCard(m){
@@ -278,7 +278,7 @@ function createCard(m){
     var thumb = document.createElement("img");
     thumb.className = "thumb";
     thumb.loading = "lazy"; thumb.decoding = "async";
-    thumb.alt = m.name + " · первый кадр";
+    thumb.alt = m.name + " · first frame";
     thumb.src = m.thumb || ("/t/" + encodeURIComponent(m.name));
     var play = document.createElement("div");
     play.className = "play";
@@ -322,7 +322,7 @@ function paintInfo(card){
   var m = card.m;
   if(m.movie){
     card.nameEl.textContent = m.name;
-    card.metaEl.textContent = fmtBytes(m.size) + " · mp4, звук";
+    card.metaEl.textContent = fmtBytes(m.size) + " · mp4, sound";
     var mfl = card.flagsEl;
     mfl.innerHTML = "";
     var mtag = document.createElement("span");
@@ -332,13 +332,13 @@ function paintInfo(card){
     return;
   }
   card.nameEl.textContent = m.name;
-  card.metaEl.textContent = m.n + " кадров, " + m.w + "×" + m.h;
+  card.metaEl.textContent = m.n + " frames, " + m.w + "×" + m.h;
   var fl = card.flagsEl;
   fl.innerHTML = "";
-  if(m.gaps && m.gaps.length){ var g = document.createElement("span"); g.className = "flag bad"; g.textContent = "пропуск кадров: " + (m.gap_info ? m.gap_info.join(" | ") : m.gaps.join(",")); fl.appendChild(g); }
-  if(m.mixed_sizes){ var s = document.createElement("span"); s.className = "flag"; s.textContent = "размеров: " + m.sizes.length + " (" + m.sizes.slice(0, 3).join(", ") + (m.sizes.length > 3 ? ", ..." : "") + ")"; fl.appendChild(s); }
-  if(m.broken){ var b = document.createElement("span"); b.className = "flag bad"; b.textContent = "битых кадров: " + m.broken; fl.appendChild(b); }
-  if(m.dirs && m.dirs.length){ var o = document.createElement("span"); o.className = "flag"; o.textContent = "подпапки: " + m.dirs.join(", "); fl.appendChild(o); }
+  if(m.gaps && m.gaps.length){ var g = document.createElement("span"); g.className = "flag bad"; g.textContent = "missing frames: " + (m.gap_info ? m.gap_info.join(" | ") : m.gaps.join(",")); fl.appendChild(g); }
+  if(m.mixed_sizes){ var s = document.createElement("span"); s.className = "flag"; s.textContent = "sizes: " + m.sizes.length + " (" + m.sizes.slice(0, 3).join(", ") + (m.sizes.length > 3 ? ", ..." : "") + ")"; fl.appendChild(s); }
+  if(m.broken){ var b = document.createElement("span"); b.className = "flag bad"; b.textContent = "broken frames: " + m.broken; fl.appendChild(b); }
+  if(m.dirs && m.dirs.length){ var o = document.createElement("span"); o.className = "flag"; o.textContent = "subfolders: " + m.dirs.join(", "); fl.appendChild(o); }
   var susp = (m.gaps && m.gaps.length) || m.mixed_sizes || m.broken;
   if(susp) card.el.classList.add("susp"); else card.el.classList.remove("susp");
 }
@@ -350,7 +350,7 @@ function paintBad(card, on){
     if(!card.badge){
       var b = document.createElement("div");
       b.className = "badge";
-      b.textContent = "нет файла";
+      b.textContent = "no file";
       card.el.appendChild(b);
       card.badge = b;
     }
@@ -421,7 +421,7 @@ function filter(){
     c.el.style.display = ok ? "" : "none";
     if(ok) shown++;
   });
-  el("cnt").textContent = "показано " + shown + " из " + cards.length;
+  el("cnt").textContent = "showing " + shown + " of " + cards.length;
 }
 
 function loop(t){
@@ -445,14 +445,14 @@ function loop(t){
 function openModal(card){
   modalOpen = true; modalCard = card; modalPlaying = true;
   el("modal").className = "modal open";
-  el("mplay").textContent = "Пауза"; el("mplay").className = "on";
+  el("mplay").textContent = "Pause"; el("mplay").className = "on";
   refreshModal(card);
 }
 
 function refreshModal(card){
   var v = el("mvideo");
   modalPlaying = true;
-  el("mplay").textContent = "Пауза"; el("mplay").className = "on";
+  el("mplay").textContent = "Pause"; el("mplay").className = "on";
   if(card.m.movie){
     el("mimg").style.display = "none";
     el("mimg").removeAttribute("src");
@@ -464,7 +464,7 @@ function refreshModal(card){
     if(pr && pr.catch) pr.catch(function(){});
     el("mname").textContent = card.m.group + " / " + card.m.name;
     el("strip").innerHTML = "";
-    el("mpos").textContent = fmtBytes(card.m.size) + " · mp4, звук (H.264 + AAC)";
+    el("mpos").textContent = fmtBytes(card.m.size) + " · mp4, audio (H.264 + AAC)";
     return;
   }
   v.pause();
@@ -507,12 +507,12 @@ function setFrame(i){
   el("mimg").src = modalCard.m.frames[modalCard.idx];
   markStrip(modalCard.idx);
   var extra = "";
-  if(modalCard.m.gaps && modalCard.m.gaps.length) extra = " · пропуск кадров: " + (modalCard.m.gap_info ? modalCard.m.gap_info.join(" | ") : modalCard.m.gaps.join(","));
-  if(modalCard.m.mixed_sizes) extra += " · разные размеры кадров";
-  if(modalCard.m.broken) extra += " · битых кадров: " + modalCard.m.broken;
+  if(modalCard.m.gaps && modalCard.m.gaps.length) extra = " · skipped frames: " + (modalCard.m.gap_info ? modalCard.m.gap_info.join(" | ") : modalCard.m.gaps.join(","));
+  if(modalCard.m.mixed_sizes) extra += " · different frame sizes";
+  if(modalCard.m.broken) extra += " · broken frames: " + modalCard.m.broken;
   var fd = modalCard.m.frame_dirs ? modalCard.m.frame_dirs[modalCard.idx] : "";
-  if(fd) extra += " · подпапка " + fd;
-  el("mpos").textContent = "кадр " + (modalCard.idx + 1) + " / " + n + " · " + modalCard.m.w + "×" + modalCard.m.h + extra;
+  if(fd) extra += " · subfolder " + fd;
+  el("mpos").textContent = "frame " + (modalCard.idx + 1) + " / " + n + " · " + modalCard.m.w + "×" + modalCard.m.h + extra;
 }
 
 function markStrip(i){
@@ -528,7 +528,7 @@ function closeModal(){
 }
 el("playBtn").addEventListener("click", function(){
   playing = !playing;
-  el("playBtn").textContent = playing ? "Пауза" : "Играть";
+  el("playBtn").textContent = playing ? "Pause" : "Play";
   el("playBtn").className = playing ? "on" : "";
 });
 el("fpsSel").addEventListener("change", function(){ fps = parseInt(this.value, 10) || 10; });
@@ -549,15 +549,15 @@ el("mplay").addEventListener("click", function(){
     if(v.paused){
       var pr = v.play();
       if(pr && pr.catch) pr.catch(function(){});
-      el("mplay").textContent = "Пауза"; el("mplay").className = "on";
+      el("mplay").textContent = "Pause"; el("mplay").className = "on";
     } else {
       v.pause();
-      el("mplay").textContent = "Играть"; el("mplay").className = "";
+      el("mplay").textContent = "Play"; el("mplay").className = "";
     }
     return;
   }
   modalPlaying = !modalPlaying;
-  el("mplay").textContent = modalPlaying ? "Пауза" : "Играть";
+  el("mplay").textContent = modalPlaying ? "Pause" : "Play";
   el("mplay").className = modalPlaying ? "on" : "";
 });
 el("reloadBtn").addEventListener("click", function(){ poll(true); });
@@ -565,15 +565,15 @@ el("warmBtn").addEventListener("click", function(){
   if(warming) return; warming = true;
   var all = [];
   cards.forEach(function(c){ c.m.frames.forEach(function(f){ all.push(f); }); });
-  if(!all.length){ warming = false; el("warmBtn").textContent = "Нет кадров"; return; }
+  if(!all.length){ warming = false; el("warmBtn").textContent = "No frames"; return; }
   var i = 0;
   function step(){
     var batch = all.slice(i, i + 24);
     batch.forEach(function(f){ fetch(f); });
     i += batch.length;
-    el("warmBtn").textContent = "Прогрев " + Math.round(i * 100 / all.length) + "%";
+    el("warmBtn").textContent = "Warming " + Math.round(i * 100 / all.length) + "%";
     if(i < all.length) setTimeout(step, 25);
-    else { warming = false; el("warmBtn").textContent = "Прогрето"; }
+    else { warming = false; el("warmBtn").textContent = "Warmed"; }
   }
   step();
 });

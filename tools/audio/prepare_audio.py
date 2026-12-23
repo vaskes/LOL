@@ -640,7 +640,7 @@ def main():
                         default="exclude",
                         help="the .WSA members carry no audio: they get no "
                              "WAV at all (a file of silence would look like "
-                             "'there is a sound here', corr4 п.1)")
+                             "'there is a sound here', corr4 item 1)")
     args = parser.parse_args()
 
     work = os.path.abspath(args.work)
@@ -827,7 +827,7 @@ def main():
                    info["frame_data_bytes"]))
         excluded.append((member, note, info))
         # No WAV for an animation: the port never plays a .WSA, and a file of
-        # silence would look like "there is a sound here" (corr4 п.1).
+        # silence would look like "there is a sound here" (corr4 item 1).
         rows.append(row(container="%s/%s" % (member["layer"], member["container"]),
                          member_path=member["member_path"],
                          offset=member["offset"], length=member["length"],

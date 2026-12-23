@@ -15,178 +15,178 @@
 
 ## Appendix: original ticket (RU)
 
-# ТИКЕТЫ: WSA → видеоролики для нейрообработки
+# TICKETS: WSA → videos for neural processing
 
-**Исполнитель**: Worker M001 (Hermes gateway-сессия, dispatch_new.py на workstation),
-провайдер QwenFlash@llmhost1, бюджет 14400 s / 250 ходов. **Архитектор**:
-lands-of-lore-port (Hermes). **Дата**: 2026-12-18 ~03:30 UTC. **Дедлайн**: к утру;
-отчёт оператору после каждого тикета (прогресс виден в UI Hermes-сессии M001).
+**Executor**: Worker M001 (Hermes gateway session, dispatch_new.py on workstation),
+provider QwenFlash@llmhost1, budget 14400 s / 250 turns. **Architect**:
+lands-of-lore-port (Hermes). **Date**: 2026-12-18 ~03:30 UTC. **Deadline**: by morning;
+report to the operator after each ticket (progress is visible in the UI of the Hermes session M001).
 
-## 0. Цель
+## 0. Goal
 
-Из сырых данных игры — проверенные видеоклипы (mp4) и чистое аудио по каждому из
-296 WSA-фильмов, упакованные для нейрообработки. Сейчас: JSON-метаданные собраны,
-но видео не собирается и звук не воспроизводится.
+From the game's raw data — verified video clips (mp4) and clean audio for each of the
+296 WSA movies, packaged for neural processing. Currently: JSON metadata is collected,
+but video is not assembled and sound does not play.
 
-## 1. Проверенный контекст (факты, замерены 2026-12-18; расхождения — писать в отчёт, а не молча чинить)
+## 1. Verified context (facts, measured 2026-12-18; discrepancies — write to the report, do not silently fix)
 
-Дерево: `ROOT = /home/vaskes/loltest/LOL.new`.
+Tree: `ROOT = /home/vaskes/loltest/LOL.new`.
 
-- **Сырые WSA**: 2251 файл в `ROOT/extracted/data/*.pak` (raw, таблица offset'ов в
-  начале; НЕ менять). Движковый декодер видео — `lolcore/game/graphics/wsamovie.cpp`
-  (790 строк, WSAMovie_v1/v2, decodeFrame4/decodeFrameDelta, WF_XOR) — только кадры.
-  Есть ли в WSA аудиодорожка — НЕ проверено (решает T0).
-- **Метаданные**: `ROOT/game/graphics/wsa/<MEMBER>.json` — 296 файлов. Схема
-  (замер на ACCEPT.WSA.json): верхний уровень `{delay_source, duration_ms, folder,
+- **Raw WSA**: 2251 files in `ROOT/extracted/data/*.pak` (raw, offset table at the
+  beginning; DO NOT change). Engine video decoder — `lolcore/game/graphics/wsamovie.cpp`
+  (790 lines, WSAMovie_v1/v2, decodeFrame4/decodeFrameDelta, WF_XOR) — frames only.
+  Whether WSA has an audio track — NOT checked (decided by T0).
+- **Metadata**: `ROOT/game/graphics/wsa/<MEMBER>.json` — 296 files. Schema
+  (measured on ACCEPT.WSA.json): top level `{delay_source, duration_ms, folder,
   frame_delay_ticks: 10, frames: 12, height, member, scenes[], sounds[], tick_ms: 16,
   width}`; `scenes[]` = `{background (CPS), palette, script, x, y, duration_ms,
   frame_delay_ms, tracks[]}`; `sounds[]` = `{file ("sfx/voc.pak/ACCEPT2.wav" —
-  путь относительно game/audio/wav), name, duration_ms, track}`.
-- **Кадры**: `ROOT/game/graphics/png/WSA/<MEMBER>/frame_NNN.png` — 296 каталогов.
-  Композиты `<MEMBER>@<BACKGROUND>@<x>x<y>` — **0 (ноль)**; их требует
+  path relative to game/audio/wav), name, duration_ms, track}`.
+- **Frames**: `ROOT/game/graphics/png/WSA/<MEMBER>/frame_NNN.png` — 296 directories.
+  Composites `<MEMBER>@<BACKGROUND>@<x>x<y>` — **0 (zero)**; they are required by
   bake_animation.sh ("make the pack with: bash tools/kyra/run_port.sh pack").
-- **Аудио**: `ROOT/game/audio/wav/{voice,sfx,music}` — 5763 wav (pcm_s16le, 44100 Hz,
-  mono), `index.tsv` — 5476 строк. Аудио-ассеты на месте; ACCEPT2.wav есть.
-- **Сборщик**: `ROOT/tools/kyra/bake_animation.sh <MEMBER> [out]` — баги, найденные
-  чтением кода 18.12:
-  1. читает `frame_delay_ms` из верхнего уровня JSON — его там НЕТ (он в `scenes[]`)
-     → всегда fallback 160 мс;
-  2. `scale=640:400` фиксированный — искажает пропорции (кадры, например, 176×120);
-  3. один member за вызов, батча нет;
+- **Audio**: `ROOT/game/audio/wav/{voice,sfx,music}` — 5763 wav (pcm_s16le, 44100 Hz,
+  mono), `index.tsv` — 5476 lines. Audio assets are in place; ACCEPT2.wav exists.
+- **Builder**: `ROOT/tools/kyra/bake_animation.sh <MEMBER> [out]` — bugs found by
+  reading the code on 18.12:
+  1. reads `frame_delay_ms` from the top level of JSON — it is NOT there (it is in `scenes[]`)
+     → always fallback 160 ms;
+  2. `scale=640:400` fixed — distorts proportions (frames, e.g., 176×120);
+  3. one member per call, no batch;
   4. `ROOT/run/` — 0 mp4;
-  5. `-shortest` обрезает аудио или видео.
-- **Решение оператора (2026-12-18)**: (1) код выгрузки JSON (wsa_metadata.py)
-  «делает неаккуратно: много где отсутствует звук, хотя в игре он есть» → T3
-  включает аудит покрытия звука и правку экспорта; (2) качество ассетов сохранять
-  на максимально возможном уровне → нативные разрешения, мастера без ресемплинга,
-  максимум качества кодирования.
-- `ROOT/bin` пуст; `run_port.sh pack` может требовать собранный bin/lolcore
-  (`tools/build.sh`). Fallback T1 — композиты чистым Python (рецепт в T1).
-- Инструменты: ffmpeg/ffprobe 8.0.1 ✓, python3 ✓.
-- Провенанс png-дерева: `ROOT/game/graphics/png/manifest.tsv` (tool
-  `build_pack_colours.py`, commit 17da676b...). Логика сцен/кино: функции
-  `movies_of_pack`, `scenes_of_census`, `cinematic_members` в
-  `ROOT/tools/graphics/wsa_metadata.py` (482 строки).
-- Зеркало тулов — репозиторий gitea `vaskes/LOL` (tools/graphics/wsa_metadata.py там
-  есть). Интеграция результатов в репо — позже, по отдельной команде оператора.
+  5. `-shortest` cuts audio or video.
+- **Operator decision (2026-12-18)**: (1) JSON export code (wsa_metadata.py)
+  "does it sloppily: sound is missing in many places, although it exists in the game" → T3
+  includes an audio coverage audit and export fix; (2) keep asset quality at the maximum
+  possible level → native resolutions, masters without resampling,
+  maximum encoding quality.
+- `ROOT/bin` is empty; `run_port.sh pack` may require a built bin/lolcore
+  (`tools/build.sh`). T1 fallback — composites in pure Python (recipe in T1).
+- Tools: ffmpeg/ffprobe 8.0.1 ✓, python3 ✓.
+- Provenance of the png tree: `ROOT/game/graphics/png/manifest.tsv` (tool
+  `build_pack_colours.py`, commit 17da676b...). Scene/movie logic: functions
+  `movies_of_pack`, `scenes_of_census`, `cinematic_members` in
+  `ROOT/tools/graphics/wsa_metadata.py` (482 lines).
+- Mirror of tools — gitea repository `vaskes/LOL` (tools/graphics/wsa_metadata.py is there
+  present). Integration of results into the repo — later, by a separate operator command.
 
-## 2. Запреты
+## 2. Prohibitions
 
-- Basalt (`:8082`) — прод: не перезапускать, не грузить. `/opt/*`-сервисы и
-  Mikrotik не трогать.
-- `extracted/` (сырьё) и `game/audio/wav` (готовое аудио) — read-only. Свои результаты
-  класть в `run/` и `export/`.
-- Никаких git commit/push в gitea.
-- Гейт не прошёл — остановиться на тикете и доложить; не обходить.
-- Не мерил — так и писать в отчёте; не выдумывать числа.
-- Не деградировать исходные ассеты (extracted/, game/audio/wav, кадры): мастера
- remain без изменений, производные — в максимальном качестве.
+- Basalt (`:8082`) — prod: do not restart, do not load. Do not touch `/opt/*` services and
+  Mikrotik.
+- `extracted/` (raw) and `game/audio/wav` (finished audio) — read-only. Put your results
+  in `run/` and `export/`.
+- No git commit/push to gitea.
+- Gate failed — stop at the ticket and report; do not bypass.
+- Did not measure — write that in the report; do not invent numbers.
+- Do not degrade source assets (extracted/, game/audio/wav, frames): masters
+ remain unchanged, derivatives — at maximum quality.
 
-## T0. Аудит и репро (гейт для T1–T5)
+## T0. Audit and repro (gate for T1–T5)
 
-1. Инвентарь: 2251 WSA по пакам; из них 296 с json. Остальные сгруппировать по
-   именам/размерам (гипотеза: аудио-WSA, не кино) — только числа.
-2. Формат WSA: hexdump-5 файлов разных типов (ACCEPT.WSA и SNOW.WSA из pak,
-   RICHARD3.WSA, GASEXP2.WSA, THRNDOOR.WSA): таблица offset'ов, размеры блоков;
-   сверить с парсингом wsamovie.cpp. **Ответить: есть ли в WSA аудиодорожка или
-   он видео-only** (от этого зависит, чинить декод звука или только mux).
-3. Репро текущего провала: `bash tools/kyra/bake_animation.sh ACCEPT.WSA` → точная
-   ошибка; `bash tools/kyra/run_port.sh pack` → что требует (bin?).
-4. spot-check качества json (10 файлов): frames vs scenes/parts, sounds[].duration_ms
-   vs duration_ms, tracks — расхождения зафиксировать.
+1. Inventory: 2251 WSA by pack; of these 296 have json. Group the rest by
+   names/sizes (hypothesis: audio-WSA, not movies) — numbers only.
+2. WSA format: hexdump of 5 files of different types (ACCEPT.WSA and SNOW.WSA from pak,
+   RICHARD3.WSA, GASEXP2.WSA, THRNDOOR.WSA): offset table, block sizes;
+   compare with parsing in wsamovie.cpp. **Answer: does WSA have an audio track or
+   is it video-only** (whether to fix sound decoding or only mux depends on this).
+3. Repro of the current failure: `bash tools/kyra/bake_animation.sh ACCEPT.WSA` → exact
+   error; `bash tools/kyra/run_port.sh pack` → what it requires (bin?).
+4. spot-check json quality (10 files): frames vs scenes/parts, sounds[].duration_ms
+   vs duration_ms, tracks — record discrepancies.
 
-**Deliverable**: `ROOT/run/AUDIT-T0.md` (числа, ответы, логи репро).
-**Acceptance**: письменный ответ «WSA с аудио / видео-only» + «где именно ломается
-сборка» со ссылками на файлы/строки.
+**Deliverable**: `ROOT/run/AUDIT-T0.md` (numbers, answers, repro logs).
+**Acceptance**: written answer "WSA with audio / video-only" + "where exactly the
+build breaks" with references to files/lines.
 
-## T1. Композиты (296)
+## T1. Composites (296)
 
-Рецепт (уточнить по `wsa_metadata.py` и `build_pack_colours.py`): для каждого
-`scenes[]`: фон `png/CPS/<background>/...` + наложение кадров
-`png/WSA/<MEMBER>/frame_NNN.png` в (x, y) → каталог
+Recipe (verify against `wsa_metadata.py` and `build_pack_colours.py`): for each
+`scenes[]`: background `png/CPS/<background>/...` + overlay frames
+`png/WSA/<MEMBER>/frame_NNN.png` at (x, y) → directory
 `png/WSA/<MEMBER>@<BG>@<x>x<y>/frame_NNN.png`.
-- Если `run_port.sh pack` строит это сам (после при необходимости build bin) —
-  использовать его; иначе — `tools/graphics/build_composites.py` (новый, чистый python).
-- Проверка покрытия: у каждого из 296 ≥1 композит; число кадров == frames из json;
-  пропуски — в tsv.
-- Spot-check 3 композитов: размеры == фоновые, кадр на месте (пиксель-диф или vision).
+- If `run_port.sh pack` builds this itself (after building bin if needed) —
+  use it; otherwise — `tools/graphics/build_composites.py` (new, pure python).
+- Coverage check: each of the 296 has ≥1 composite; frame count == frames from json;
+  gaps — in tsv.
+- Spot-check 3 composites: dimensions == background, frame in place (pixel-diff or vision).
 
-- Композит в **нативном разрешении** (размер фона), без масштабирования; сырые
-  кадры не менять.
+- Composite in **native resolution** (background size), no scaling; raw
+  frames unchanged.
 
-**Deliverable**: композиты + `ROOT/run/COMPOSITES-T1.tsv`.
-**Acceptance**: ≥290/296 или документированный список пропусков с причинами.
+**Deliverable**: composites + `ROOT/run/COMPOSITES-T1.tsv`.
+**Acceptance**: ≥290/296 or a documented list of gaps with reasons.
 
-## T2. Делейты и метаданные
+## T2. Delays and metadata
 
-- Исправить чтение делейта: `frame_delay_ms` из `scenes[]` (либо
-  `frame_delay_ticks × tick_ms`); мультисценные WSA → сегменты
+- Fix delay reading: `frame_delay_ms` from `scenes[]` (or
+  `frame_delay_ticks × tick_ms`); multi-scene WSA → segments
   `[{start_ms, dur_ms, fps}, ...]`.
-- Пересобрать json (patch wsa_metadata.py или отдельный скрипт); отчитаться,
-  у скольких из 296 делейт отличается от fallback-160 мс.
+- Rebuild json (patch wsa_metadata.py or a separate script); report
+  how many of the 296 have a delay different from the fallback 160 ms.
 
-**Acceptance**: сборщик получает реальный fps на сцену; числа в отчёте.
+**Acceptance**: the builder gets real fps per scene; numbers in the report.
 
-## T3. Аудио: покрытие, синхрон, качество (требование оператора: «много где отсутствует звук, хотя в игре он есть»)
+## T3. Audio: coverage, sync, quality (operator requirement: «sound is missing in many places, although it exists in the game»)
 
-0. **Аудит покрытия**: по каждому из 296 json — сверить `sounds[]` с
-   (a) `game/audio/wav/index.tsv` (5476 строк) и деревом wav (5763 файла),
-   (b) ссылками на звук в скриптах сцен: loadSoundFile/playSound в соответствующих
-   LEVEL*.INF.asm (поле scenes[].script) с привязкой к member,
-   (c) именами из того же пака (ACCEPT2/ACCEPT3... и т.п.). Посчитать: у скольких
-   json sounds[] пуст или неполон; сколько звуков игры НЕ попало в json.
-1. **Правка экспорта**: patch `wsa_metadata.py` — все звуки сцены, присутствующие
-   в игре, должны попадать в json; перегенерировать json; отчитаться счётчиками
-   до/после (сколько добавлено, какие файлы остались без звука и почему).
-2. По каждому `sounds[]`: wav существует + ffprobe (codec/rate/channels/duration);
-   проверить 44100 mono s16le; на трек клипа: один sound → как есть; несколько/tracks
-   → склейка по таймингам json (правила задокументировать в отчёте).
-3. Синхрон: wav duration_ms vs json duration_ms vs frames×delay — расхождения >10%
-   в tsv.
-4. Если T0 нашёл аудио внутри WSA — декодировать его (метод из T0) и сверить с wav.
+0. **Coverage audit**: for each of the 296 json — compare `sounds[]` with
+   (a) `game/audio/wav/index.tsv` (5476 lines) and the wav tree (5763 files),
+   (b) sound references in scene scripts: loadSoundFile/playSound in the corresponding
+   LEVEL*.INF.asm (field scenes[].script) tied to member,
+   (c) names from the same pack (ACCEPT2/ACCEPT3... etc.). Count: how many
+   json have sounds[] empty or incomplete; how many game sounds did NOT make it into json.
+1. **Export fix**: patch `wsa_metadata.py` — all scene sounds present
+   in the game must make it into json; regenerate json; report counts
+   before/after (how many added, which files remained silent and why).
+2. For each `sounds[]`: wav exists + ffprobe (codec/rate/channels/duration);
+   check 44100 mono s16le; for the clip track: one sound → as is; multiple/tracks
+   → concatenate by json timings (document the rules in the report).
+3. Sync: wav duration_ms vs json duration_ms vs frames×delay — discrepancies >10%
+   in tsv.
+4. If T0 found audio inside WSA — decode it (method from T0) and compare with wav.
 
-**Deliverable**: `ROOT/run/AUDIO-T3.tsv` (включая покрытие: пусто → добавлено) +
-патч экспорта.
-**Acceptance**: аудит покрытия задокументирован числами; у 296/296 клипов есть
-аудиодорожка ИЛИ документированная причина тишины; мастера wav не ресемплились.
+**Deliverable**: `ROOT/run/AUDIO-T3.tsv` (including coverage: empty → added) +
+ export patch.
+**Acceptance**: coverage audit documented with numbers; 296/296 clips have
+an audio track OR a documented reason for silence; wav masters were not resampled.
 
-## T4. Асемблер v2 + батч
+## T4. Assembler v2 + batch
 
-- Новый `tools/kyra/bake_movies.py` (батч): json → сегменты (T2) + композит-кадры
-  (T1) + аудио (T3) → `run/movies/<MEMBER>.mp4`:
-  H.264, yuv420p, **чётные размеры, пропорции без искажений** (ширина/высота из json;
-  при нечётности — pad, не stretch), **нативное разрешение кадров** (даунскейл
-  только если это явно потребуется целевой нейромодели), видео в максимальном качестве
-  (CRF ≤ 16, preset slow или эквивалент), аудио AAC 44.1k ≥ 192k + оригинальный wav
-  как sidecar-мастер; длина = max(видео, аудио) с дополнением (не `-shortest`);
-  fps по сегментам.
-- Прогнать все 296; каждый результат ffprobe-валидировать: потоки (h264+aac),
-  длительность ±10% от ожидаемой, размеры. Логи провалов — с причинами.
+- New `tools/kyra/bake_movies.py` (batch): json → segments (T2) + composite frames
+  (T1) + audio (T3) → `run/movies/<MEMBER>.mp4`:
+  H.264, yuv420p, **even dimensions, undistorted proportions** (width/height from json;
+  if odd — pad, not stretch), **native frame resolution** (downscale
+  only if explicitly required by the target neural model), video at maximum quality
+  (CRF ≤ 16, preset slow or equivalent), audio AAC 44.1k ≥ 192k + original wav
+  as sidecar master; length = max(video, audio) with padding (not `-shortest`);
+  fps per segment.
+- Run all 296; validate each result with ffprobe: streams (h264+aac),
+  duration ±10% of expected, dimensions. Failure logs — with reasons.
 
 **Deliverable**: `run/movies/*.mp4` + `ROOT/run/BUILD-T4.tsv` (member, mp4, duration,
 size, status).
-**Acceptance**: ≥95% из 296 собрано и провалидировано; остальное — документировано.
+**Acceptance**: ≥95% of the 296 built and validated; the rest — documented.
 
-## T5. Экспорт для нейрообработки (stretch — если осталось время)
+## T5. Export for neural processing (stretch — if time remains)
 
-- `export/neural/<MEMBER>/`: `clip.mp4` (копия из T4), `audio_16k.wav` (16000 Hz mono
-  s16le — для речевых моделей; **производный**, мастер остаётся 44.1k), `frames/`
-  (кадры композита).
-- **Открытый вопрос оператору**: какая нейромодель/цель? До ответа — делать все три
-  формата (Basalt :8082 принимает video/image/text — mp4 подходит; 16k mono — для STT).
+- `export/neural/<MEMBER>/`: `clip.mp4` (copy from T4), `audio_16k.wav` (16000 Hz mono
+  s16le — for speech models; **derived**, master stays 44.1k), `frames/`
+  (composite frames).
+- **Open question to operator**: which neural model/target? Until answered — produce all three
+  formats (Basalt :8082 accepts video/image/text — mp4 fits; 16k mono — for STT).
 
-**Deliverable**: скрипт экспорта + 3 проверенных sample-клипа (ffprobe).
+**Deliverable**: export script + 3 verified sample clips (ffprobe).
 
-## T6. Итоговый отчёт
+## T6. Final report
 
-`ROOT/run/REPORT-T6.md`: счётчики (композиты ?/296, собрано ?/296, экспортировано ?,
-провалы), ссылки на все tsv, список Not done, что не мерил.
-Формат по тикетам: **Step / Done / Gate / Not done / Next** — только числа и факты.
+`ROOT/run/REPORT-T6.md`: counters (composites ?/296, assembled ?/296, exported ?,
+failures), links to all tsv, Not done list, what wasn't measured.
+Format per tickets: **Step / Done / Gate / Not done / Next** — numbers and facts only.
 
-## 3. Запуск исполнителя
+## 3. Launching the executor
 
-Worker M001 получает self-contained промпт (`/opt/hermes/data/tasks/M001-prompt.md`
-на workstation, диспатч через dispatch_new.py, сессия видна в UI Hermes).
-Оригинал тикетов: `ROOT/docs/tickets/WSA-VIDEO-PIPELINE.md` на llmhost1 (md5
-сверялся при доставке). Первое действие worker'а — проверка `ssh llmhost1 'echo OK'`;
-нет доступа — доложить и стоп, не обходить.
+Worker M001 receives a self-contained prompt (`/opt/hermes/data/tasks/M001-prompt.md`
+on workstation, dispatch via dispatch_new.py, session visible in Hermes UI).
+Original tickets: `ROOT/docs/tickets/WSA-VIDEO-PIPELINE.md` on llmhost1 (md5
+verified on delivery). Worker's first action — check `ssh llmhost1 'echo OK'`;
+no access — report and stop, do not work around.

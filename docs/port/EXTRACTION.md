@@ -436,9 +436,9 @@ The next phase (3.1) is the host interface and its Linux implementation.
 
 ---
 
-## Какое издание мы делаем (решение оператора, 11.11.2026)
+## Which edition we are making (operator's decision, 11.11.2026)
 
-Рабочая игра — **CD-версия (talkie), трёхязычная: eng / fre / ger**; извлекается из
-CD-образа `game/_iso/`. Флоппи-версия DOS (`game/data/`) остаётся в репозитории как
-**дополнительный референсный контент** — для археологии и сверок, но не как рабочие данные
-и не в гейтах кадра. Подробно: `docs/port/DATA-SOURCES.md`.
+The working game is the **CD version (talkie), trilingual: eng / fre / ger**; it is extracted from the
+CD image `game/_iso/`. The DOS floppy version (`game/data/`) remains in the repository as
+**additional reference content** — for archaeology and cross-checks, but not as working data
+and not in frame gates. Details: `docs/port/DATA-SOURCES.md`.

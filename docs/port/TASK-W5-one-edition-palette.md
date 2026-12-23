@@ -1,74 +1,74 @@
-# TASK-W5 — палитра в 3D-сцене: найти причину и починить
+# TASK-W5 — palette in the 3D scene: find the cause and fix it
 
-## 0. Что происходит (факты, измерены арбитром)
+## 0. What is happening (facts, measured by the arbiter)
 
-На кадре N=4000 порт рисует настоящую 3D-комнату, но цвета «разъезжаются» (маджента/зелёный
-по всей сцене: стены, пол, мебель). **Эталон `lolport` на том же N даёт ту же картинку с той же
-палитрой** ⇒ причина общая для обеих сторон: либо данные, либо общий код загрузки палитры.
-Это не дефект «переноса в порт» — это общий дефект стенда.
+At frame N=4000 the port draws a real 3D room, but the colors "drift apart" (magenta/green
+across the whole scene: walls, floor, furniture). **The `lolport` reference at the same N gives the same picture with the same
+palette** ⇒ the cause is common to both sides: either the data or the shared palette-loading code.
+This is not a "port transfer" defect — it is a shared defect of the harness.
 
-### Что исключено измерениями
+### What the measurements rule out
 
-1. **Данные не потеряны.** Полный аудит оригинальных PAK против дерева: **1163 из 1163**
-   членов на месте, расходятся по содержимому 2 файла (французские `LORESFX.ADL`,
-   `PORTCUL.VOC` — разные языки, не порча).
-2. **Это не «SHP с несколькими спрайтами».** Экранная палитра приходит из отдельных `.PAL`,
-   имя файла задаёт скрипт: `LoLEngine::tlol_loadPalette`
+1. **No data is lost.** Full audit of the original PAKs against the tree: **1163 of 1163**
+   members are in place, 2 files differ in content (French `LORESFX.ADL`,
+   `PORTCUL.VOC` — different languages, not corruption).
+2. **This is not "SHP with multiple sprites".** The screen palette comes from separate `.PAL` files,
+   the file name is set by the script: `LoLEngine::tlol_loadPalette`
    (`lolcore/game/script/script_lol.cpp:2379`) → `_screen->loadPalette(palFile, …)`.
-   Формат `.PAL` — 768 байт (256 цветов × 3, по 6 бит на канал); `MONSTERS.PAL` — 3360 байт
-   (несколько палитр). Содержимое выглядит здорово.
-3. **Смешения изданий в дереве нет.** `extracted/` — распаковка CD-образа (`game/_iso/`),
-   а CD везёт DOS-сценарии с собой; `flags.isTalkie = true` верен. Решение оператора:
-   работаем с CD-версией, трёхязычной; DOS-флоппи (`game/data/`) — референс, в работу не идёт
+   The `.PAL` format is 768 bytes (256 colors × 3, 6 bits per channel); `MONSTERS.PAL` is 3360 bytes
+   (multiple palettes). The contents look great.
+3. **There is no mixing of editions in the tree.** `extracted/` is the unpacking of the CD image (`game/_iso/`),
+   and the CD carries the DOS scripts with it; `flags.isTalkie = true` is correct. The operator's decision:
+   we work with the CD version, the three-language one; the DOS floppy (`game/data/`) is a reference and does not go into the work
    (`docs/port/DATA-SOURCES.md`).
 
-### Значит, причина — в том, как палитра доезжает до экрана
+### So the cause is in how the palette reaches the screen
 
-Кандидаты, которые надо проверить по порядку (каждый — с замером, не с догадкой):
+Candidates to check in order (each with a measurement, not a guess):
 
-1. **Кто грузит `.PAL` и откуда.** Проследить цепочку: имя файла из скрипта → поиск файла
-   (`SearchManager`, пути поиска) → чтение → `Screen::loadPalette` → экранная палитра.
-   Если файл не найден или прочитан не тот — это и есть дефект (путь/поиск/формат).
-2. **Формат палитры для talkie.** В CD-релизе палитра может быть 8-битной, а не 6-битной
-   (или наоборот). Проверить конвертацию в `Screen::loadPalette` против того, что лежит в файлах
-   (`.PAL` 768 байт ⇒ 6 бит на канал).
-3. **Кто переключает экранную палитру.** `tlol_loadPalette` → `_screen->setScreenPalette(...)`
-   и палитровые фейды (`tlol_setupPaletteFadeEx`, `copyPalette`, `getFadeParams`).
-4. **Совпадает ли сцена у порта и эталона.** Если совпадает, а палитры разные — искать
-   расхождение в коде загрузки палитры; если не совпадает — дело в данных/пути.
+1. **Who loads the `.PAL` and from where.** Trace the chain: file name from the script → file search
+   (`SearchManager`, search paths) → read → `Screen::loadPalette` → screen palette.
+   If the file is not found or the wrong one is read — that is the defect (path/search/format).
+2. **Palette format for talkie.** In the CD release the palette may be 8-bit rather than 6-bit
+   (or vice versa). Check the conversion in `Screen::loadPalette` against what is in the files
+   (`.PAL` 768 bytes ⇒ 6 bits per channel).
+3. **Who switches the screen palette.** `tlol_loadPalette` → `_screen->setScreenPalette(...)`
+   and palette fades (`tlol_setupPaletteFadeEx`, `copyPalette`, `getFadeParams`).
+4. **Whether the scene matches between the port and the reference.** If it matches but the palettes differ — look
+   for the discrepancy in the palette loading code; if it does not match — the issue is in the data/path.
 
-### Референс, у которого есть чем мерить
+### A reference that can be measured
 
-Несложенный ScummVM собран: `/workspace/build/ref-scummvm/scummvm` (68 МБ). Он сам определяет
-издание по данным, умеет `--screenshotpath=PATH`, запускается под Xvfb, снимок экрана — `xdotool`
-или `import`. Это и есть эталон «как должно выглядеть».
+An unstripped ScummVM is built: `/workspace/build/ref-scummvm/scummvm` (68 MB). It detects the
+edition from the data itself, supports `--screenshotpath=PATH`, runs under Xvfb, and the screenshot is taken with `xdotool`
+or `import`. This is the reference for "how it should look".
 
-## 1. Задача
+## 1. Task
 
-1. **Проследить путь палитры** (п. 0, кандидаты 1–3) и зафиксировать фактами: какой файл
-   запрашивается, найден ли он, сколько байт прочитано, какие значения попали в экранную
-   палитру. Трассировка — в отчёте, с числами.
-2. **Сравнить с референсом** на ОДНОМ И ТОМ ЖЕ дереве: собрать порт и эталон, снять кадр в
-   3D-сцене (при текущем дереве это N≈4000), приложить PNG обоих. Если у референса палитра
-   нормальная — дефект в нашем коде; если та же — дефект в данных/пути.
-3. **Починить причину** — не подменой и не заглушкой: палитра должна прийти из правильного
-   файла и быть переведена в тот формат, в котором её ждёт экран.
-4. **Отчёт**: цепочка загрузки с числами, кадры до/после, причина, что именно изменено.
+1. **Trace the palette path** (item 0, candidates 1–3) and record the facts: which file
+   is requested, whether it is found, how many bytes were read, which values reached the screen
+   palette. The trace goes in the report, with numbers.
+2. **Compare with the reference** on the SAME tree: build the port and the reference, capture a frame in
+   a 3D scene (with the current tree this is N≈4000), attach PNGs of both. If the reference's palette
+   is normal — the defect is in our code; if it is the same — the defect is in the data/path.
+3. **Fix the cause** — not by substitution and not by a stub: the palette must come from the correct
+   file and be converted into the format the screen expects.
+4. **Report**: the loading chain with numbers, before/after frames, the cause, what exactly was changed.
 
-## 2. Гейты
+## 2. Gates
 
-| | гейт |
+| | gate |
 |---|---|
-| Г1 | путь палитры прослежен и показан: файл → байты → экранная палитра, с числами |
-| Г2 | палитра в 3D-сцене нормальная: кадр приложен и сходится с референсом ScummVM на том же дереве |
-| Г3 | порт и эталон совпадают байт-в-байт на N = 600/1200/2000/3000 (виртуальные часы) |
-| Г4 | регресс: `make -f lolcore/Makefile frame-gate FRAMES=600` зелёный; `git diff -- lolcore/game port/src/engines` пуст |
-| Г5 | `extracted/` остаётся CD-релизом, трёхязычным (eng/fre/ger); DOS-флоппи (`game/data/`) не тронут и в гейты не подключён |
+| G1 | the palette path is traced and shown: file → bytes → screen palette, with numbers |
+| G2 | the palette in the 3D scene is normal: the frame is attached and matches the ScummVM reference on the same tree |
+| G3 | the port and the reference match byte-for-byte at N = 600/1200/2000/3000 (virtual clock) |
+| G4 | regression: `make -f lolcore/Makefile frame-gate FRAMES=600` is green; `git diff -- lolcore/game port/src/engines` is empty |
+| G5 | `extracted/` remains the CD release, three-language (eng/fre/ger); the DOS floppy (`game/data/`) is untouched and not connected to the gates |
 
-## 3. Запреты
+## 3. Prohibitions
 
-* Не трогать игровую логику (`lolcore/game`) и код ScummVM (`port/src/engines`).
-* Не лечить палитру подменой или заглушкой — палитра должна прийти из правильного файла.
-* Не тащить DOS-флоппи в рабочее дерево: это референс (решение оператора, `docs/port/DATA-SOURCES.md`).
-* Каждый шаг — отдельный коммит, push в origin main; откат — патчем (`git apply -R`).
-* Вопросов оператору не задавать; факты — числами и кадрами в отчёте.
+* Do not touch game logic (`lolcore/game`) or ScummVM code (`port/src/engines`).
+* Do not fix the palette by substitution or a stub — the palette must come from the correct file.
+* Do not bring DOS floppies into the working tree: they are a reference (operator's decision, `docs/port/DATA-SOURCES.md`).
+* Each step is a separate commit, push to origin main; rollback — by patch (`git apply -R`).
+* Do not ask the operator questions; facts — as numbers and frames in the report.

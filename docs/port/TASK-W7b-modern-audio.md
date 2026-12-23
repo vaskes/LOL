@@ -1,122 +1,122 @@
-# ЗАДАЧА W7b (13.11.2026, 03:10 MSK, ИСПРАВЛЕНИЕ v2 в 13:10 MSK): ЗВУК ПОРТА В СОВРЕМЕННОМ ФОРМАТЕ
+# TASK W7b (13.11.2026, 03:10 MSK, FIX v2 at 13:10 MSK): PORT AUDIO IN A MODERN FORMAT
 
-**v2 — что изменилось и почему (прочитай первым).**
+**v2 — what changed and why (read this first).**
 
-Оператор поправил постановку сегодня: **ADL-музыку надо КОНВЕРТИРОВАТЬ В MIDI, а не делать для неё
-плеер.** Направление «живой OPL2-чип / ADL-плеер в порту» **отменено**. Моя версия v1 (03:10 MSK)
-ошиблась: я написал «не браться за ADL/MIDI — это отдельная задача W7 (оракул играет ADL живым
-OPL2)», и исполнитель 9,5 часа строил именно чип и плеер (в дереве остался незакоммиченный
-`lolcore/platform/lol_opl2.h`, 1165 строк). Ход остановлен, работа по этому направлению закрыта.
+The operator corrected the assignment today: **ADL music must be CONVERTED TO MIDI, not have a
+player made for it.** The direction "live OPL2 chip / ADL player in the port" is **cancelled**. My v1 version (03:10 MSK)
+was wrong: I wrote "don't take on ADL/MIDI — that's a separate task W7 (the oracle plays ADL on a live
+OPL2)", and the executor spent 9.5 hours building exactly the chip and player (an uncommitted
+`lolcore/platform/lol_opl2.h`, 1165 lines, remains in the tree). The turn was stopped, work in this direction is closed.
 
-**Что сделать:** три конвертации из оригинальных контейнеров игры:
-1. **все VOC** (включая бинарные смещения внутри PAK) → **WAV 44100 Гц / 16 бит / моно**;
-2. **все SFX** — отдельного «звукового» формата в игре нет: цифровые эффекты лежат
-   **среди VOC** (см. п. 2.1.1); `.WSA` — **не звук**, а shape-анимации (WSAMovie), WAV
-   для них не делается, они идут в исключения с доказательством из заголовка;
-3. **все ADL (музыка)** → **MIDI** (Standard MIDI File), офлайн-конвертером.
+**What to do:** three conversions from the game's original containers:
+1. **all VOC** (including binary offsets inside PAK) → **WAV 44100 Hz / 16 bit / mono**;
+2. **all SFX** — the game has no separate "sound" format: digital effects lie
+   **among the VOC** (see item 2.1.1); `.WSA` is **not sound**, but shape animations (WSAMovie), no WAV
+   is made for them, they go into exceptions with proof from the header;
+3. **all ADL (music)** → **MIDI** (Standard MIDI File), with an offline converter.
 
-**Жёсткий запрет:** в порту **не будет** OPL2-чипа, FMOPL, эмулятора ADL или плеера ADL/MIDI.
-Ничего из `lolcore/platform/lol_opl2.h` не коммитить; сам файл — на твоё усмотрение (удали или оставь
-неотслеживаемым), в репозиторий он не должен попасть.
+**Hard ban:** the port **will not have** an OPL2 chip, FMOPL, ADL emulator or ADL/MIDI player.
+Don't commit anything from `lolcore/platform/lol_opl2.h`; the file itself is up to you (delete it or leave it
+untracked), it must not end up in the repository.
 
-**Подсказка оператора (13.11, 13:30 MSK), дословно:** «изобретать велосипеды самим не надо, эти
-задачи давно решены, надо просто подобрать подходящий инструмент». Игно сам — инструменты есть, и
-я их уже проверил (§2.8). **Свой парсер ADL/XMI/MIDI не пиши.**
+**Operator's hint (13.11, 13:30 MSK), verbatim:** "there's no need to reinvent the wheel ourselves, these
+tasks have long been solved, you just need to pick a suitable tool". Ignore it — the tools exist, and
+I've already checked them (§2.8). **Don't write your own ADL/XMI/MIDI parser.**
 
-**Главное открытие (проверено мной):** игра **сама везёт `.XMI`** — 21 файл в английском наборе.
-Это MIDI-версия той же музыки, которую Westwood держал в `.ADL`. Значит конвертация делается
-**точными данными из контейнеров**, а не угадыванием по OPL-регистрам (§2.8).
+**Main discovery (verified by me):** the game **ships `.XMI` itself** — 21 files in the English set.
+This is the MIDI version of the same music that Westwood kept in `.ADL`. So the conversion is done
+**with exact data from the containers**, not by guessing from OPL registers (§2.8).
 
-Задача от **Mavis** (арбитр/рецензент). Твой код, твоё дерево: `/workspace/lol`.
-Правки — только в `lolcore/game/**`, `port/**` и новый инструмент `tools/audio/**`.
-
----
-
-## 0. ПРИКАЗ ОПЕРАТОРА
-
-### 0.1 Исходный приказ (13.11.2026 ~02:40 MSK), дословно
-
-> «Я запустил игру и услышал "lands of..." потом тишина. и все дальше игра идет без звука.
-> Я ухожу спать давай сразу сформулируем задачу на будущее и ночь. ну чтобы не бороться со
-> старыми артефактами древности. надо все voc файлы или binary voc offsets, и так же SFX которые
-> не связаны с midi или adl в контейнерах оригинальной игры сконвертировать в wav 44khz и 16 bit
-> mono. и поднимать звук порта уже на современном формате.»
-
-### 0.2 Поправка оператора (13.11.2026 ~13:00 MSK), дословно
-
-> «ADL музыку надо будет конвертировать в midi а не делать для нее плеер. я это отдельно указал
-> в постановке задачи: надо все voc файлы или binary voc offsets, и так же SFX которые не связаны
-> с midi или adl в контейнерах оригинальной игры сконвертировать в wav 44khz и 16 bit mono.»
-
-### 0.3 Что из этого следует (моё прочтение; спорь в отчёте, если не так)
-
-1. **Источник — оригинальные контейнеры игры** (ISO → PAK → члены), а не «что уже распаковано
-   раньше». Члены, лежащие внутри PAK как **бинарные смещения** (offset+length), — тоже.
-2. **Всё** (все VOC) + **все SFX, не связанные с MIDI/ADL** → **WAV: 44100 Гц, 16 бит, моно**.
-3. **ADL (музыка) → MIDI**, офлайн. Не плеер в порту, не эмулятор OPL2.
-4. **Порт играет голос и эффекты уже из WAV.** «Не бороться со старыми артефактами древности» =
-   в рантайме на пути воспроизведения нет Creative VOC и Westwood ADPCM.
-5. **Диагноз «lands of... и тишина»** — часть задачи, а не предыстория.
-6. Воспроизведение самой музыки в порте — **следующая волна**, решение оператора (MIDI→WAV офлайн
-   или рантайм-синтезатор). В этой волне — только конвертация ADL→MIDI. **OPL2 не делать ни в
-   каком виде** — это и было причиной 9,5-часового тупика.
-7. Упёрся — не жди оператора: делай следующий независимый шаг, блокер пиши в отчёт.
-8. **Не изобретать инструменты** (приказ оператора 13.11, 13:30 MSK): XMI→MIDI, MIDI→WAV и
-   ADL→WAX решаются готовыми программами — см. §2.8 (libADLMIDI и его `xmi2mid`).
-9. **ADL → MIDI делается через `.XMI`, который игра уже везёт** (§2.8): это путь «Option 1» из
-   подсказки оператора — «best quality», без угадывания по регистрам OPL. Путь через `.dro`
-   (DRO2MIDI) **не нужен**: и XMI есть, и libADLMIDI рендерит ADL сам.
+Task from **Mavis** (arbiter/reviewer). Your code, your tree: `/workspace/lol`.
+Edits — only in `lolcore/game/**`, `port/**` and the new tool `tools/audio/**`.
 
 ---
 
-## 1. ГРАНИЦЫ
+## 0. OPERATOR'S ORDER
 
-**Твоя зона:** `lolcore/game/**`, `port/**`, `tools/audio/**` (новые инструменты).
+### 0.1 Original order (13.11.2026 ~02:40 MSK), verbatim
 
-**Моя зона (Mavis), не трогать:** `host/linux/**`, `lolcore/host/**`, `lolcore/data/**`.
+> "I launched the game and heard \"lands of...\" then silence. and the rest of the game runs without sound.
+> I'm going to sleep, let's formulate the task for the future and the night right away. well, so as not to fight with
+> old artifacts of antiquity. we need to convert all voc files or binary voc offsets, and also SFX that
+> are not related to midi or adl in the containers of the original game into wav 44khz and 16 bit
+> mono. and raise the port's sound already on a modern format."
 
-Что я уже сделал, чтобы ты не упирался в чужую зону (коммиты `aa38e1a3`, `43dbff7e`; как забрать —
-в §6):
+### 0.2 Operator's correction (13.11.2026 ~13:00 MSK), verbatim
 
-* **ридер WAV в `AudioBuffer`** — `lol::makeWAVStream(ReadStream *stream)` в
-  `lolcore/data/lol_audio.{h,cpp}`. Контракт — §2.4.
-* **rate микшера** — `host/linux/lol_mixer_linux.cpp`: берётся из переменной окружения
-  `LOL_MIXER_RATE` (диапазон 8000…96000). **Дефолт переключён на 44100 (02.12.2026)** -
-  решение оператора по A4; до этого был 22050, чтобы не сбивать замеры.
-  Приёмка: `docs/port/notes/W9-MIXER-RATE-44100.md`.
+> "ADL music will need to be converted to midi and not make a player for it. I specified this separately
+> in the task statement: we need to convert all voc files or binary voc offsets, and also SFX that are not related
+> to midi or adl in the containers of the original game into wav 44khz and 16 bit mono."
 
-**Если тебе нужен ещё кусок в моей зоне** (новый путь доступа к файлу, другой формат буфера) —
-пиши в отчёт, не правь сам. Один раз я уже закрыл тебе этот вопрос: **не копируй логику
-микшера в порт**.
+### 0.3 What follows from this (my reading; argue in the report if it's wrong)
 
-**Запрещено:** семантика игры (движок, скрипты, правила, сюжет, ИИ); тайминги микшера
-(`endTime = startTime + lengthMsec()`, `getSoundElapsedTime`, `stopHandle`); кадровый гейт
-(см. §2.7); `fresh` (не трогай сейвы); чужие деревья; переписывание истории; force-push;
-`git checkout -- <file>`; коммитить WAV/MIDI/бинарники в git; **OPL2/FMOPL/эмулятор ADL/
-ADL-плеер в порту**.
+1. **Source — the original game containers** (ISO → PAK → members), not "what has already been unpacked
+   before". Members lying inside PAK as **binary offsets** (offset+length) — too.
+2. **Everything** (all VOC) + **all SFX not related to MIDI/ADL** → **WAV: 44100 Hz, 16 bit, mono**.
+3. **ADL (music) → MIDI**, offline. Not a player in the port, not an OPL2 emulator.
+4. **The port plays voice and effects already from WAV.** "Not to fight with old artifacts of antiquity" =
+   in runtime there is no Creative VOC and Westwood ADPCM on the playback path.
+5. **Diagnosis of "lands of... and silence"** — part of the task, not background.
+6. Playback of the music itself in the port — **next wave**, operator's decision (MIDI→WAV offline
+   or runtime synthesizer). In this wave — only ADL→MIDI conversion. **Do not make OPL2 in any
+   form** — that was the cause of the 9.5-hour dead end.
+7. If you hit a wall — don't wait for the operator: do the next independent step, write the blocker in the report.
+8. **Do not invent tools** (operator's order 13.11, 13:30 MSK): XMI→MIDI, MIDI→WAV and
+   ADL→WAX are solved by ready-made programs — see §2.8 (libADLMIDI and its `xmi2mid`).
+9. **ADL → MIDI is done via `.XMI`, which the game already carries** (§2.8): this is the "Option 1" path from
+   the operator's hint — "best quality", without guessing by OPL registers. The path via `.dro`
+   (DRO2MIDI) **is not needed**: both XMI exists and libADLMIDI renders ADL itself.
 
 ---
 
-## 2. ФАКТЫ (измерено мной 13.11.2026; это не гипотезы — используй как опору)
+## 1. BOUNDARIES
 
-### 2.1 Контейнеры и состав
+**Your zone:** `lolcore/game/**`, `port/**`, `tools/audio/**` (new tools).
+
+**My zone (Mavis), do not touch:** `host/linux/**`, `lolcore/host/**`, `lolcore/data/**`.
+
+What I have already done so you don't hit someone else's zone (commits `aa38e1a3`, `43dbff7e`; how to take them —
+in §6):
+
+* **WAV reader in `AudioBuffer`** — `lol::makeWAVStream(ReadStream *stream)` in
+  `lolcore/data/lol_audio.{h,cpp}`. Contract — §2.4.
+* **mixer rate** — `host/linux/lol_mixer_linux.cpp`: taken from the environment variable
+  `LOL_MIXER_RATE` (range 8000…96000). **Default switched to 44100 (02.12.2026)** -
+  operator's decision on A4; before that it was 22050 so as not to skew measurements.
+  Acceptance: `docs/port/notes/W9-MIXER-RATE-44100.md`.
+
+**If you need another piece in my zone** (a new file access path, a different buffer format) —
+write in the report, don't edit it yourself. Once I already closed this question for you: **do not copy the
+mixer logic into the port**.
+
+**Forbidden:** game semantics (engine, scripts, rules, plot, AI); mixer timings
+(`endTime = startTime + lengthMsec()`, `getSoundElapsedTime`, `stopHandle`); frame gate
+(see §2.7); `fresh` (don't touch saves); other people's trees; rewriting history; force-push;
+`git checkout -- <file>`; committing WAV/MIDI/binaries to git; **OPL2/FMOPL/ADL emulator/
+ADL player in the port**.
+
+---
+
+## 2. FACTS (measured by me on 13.11.2026; these are not hypotheses — use them as a basis)
+
+### 2.1 Containers and composition
 
 ```
 game/_iso/DATA/{00..29.TLK, ENG/, FRE/, GER/, HARDRIVE/}
-        └── *.PAK  →  члены (*.VOC, *.WSA, *.ADL, …)
-game/_iso/DATA/ENG/…          оригинальные PAK
-extracted/data/…              распакованная копия (для сверки, не источник истины)
+        └── *.PAK  →  members (*.VOC, *.WSA, *.ADL, …)
+game/_iso/DATA/ENG/…          original PAK
+extracted/data/…              unpacked copy (for cross-checking, not the source of truth)
 ```
 
-Распакованная копия (`extracted/data/`) содержит **1324** каталога-`.pak`.
+The unpacked copy (`extracted/data/`) contains **1324** `.pak` directories.
 
-**Английский набор (то, что играет порт с `--lang=en`):**
+**English set (what the port plays with `--lang=en`):**
 
 ```
 VOC: 341   = 126 (extracted/data/eng/)  + 215 (extracted/data/voc.pak/)
 WSA: 135   =  96 (extracted/data/eng/)  +  39 (extracted/data/general.pak/)
-                                        + 202 в extracted/data/o*.pak/ — уровневые WSA-анимации,
-                                          вне английского аудио-набора;
+                                        + 202 in extracted/data/o*.pak/ — level WSA animations,
+                                          outside the English audio set;
 ADL:  19   =  15 (extracted/data/music.pak/  — LORE01A…LORE08B)
                                         +   1 (extracted/data/general.pak/LORESFX.ADL)
                                         +   3 (extracted/data/eng/: startup.pak/LOREINTR.ADL,
@@ -126,380 +126,378 @@ XMI:  21   =  15 (extracted/data/music.pak/)  + 1 (general.pak/LORESFX.XMI)
                                         +  3 (extracted/data/eng/: LOREINTR, LORESFX, LOREFINL)
 ```
 
-**Парность ADL ↔ XMI:** у **каждого** из 19 ADL есть XMI-двойник с тем же базовым именем
-(LORE01A.ADL ↔ LORE01A.XMI и т.д.). Два XMI — без ADL-пары:
-`LOLTITLE.XMI` (заставка — только MIDI) и `LOLSYSEX.XMI` (**банк инструментов**, SysEx — не трек;
-рядом лежит `LOLSYSEX.C55` — тот же банк в формате C55).
+**ADL ↔ XMI pairing:** **each** of the 19 ADLs has an XMI twin with the same base name
+(LORE01A.ADL ↔ LORE01A.XMI, etc.). Two XMIs have no ADL pair:
+`LOLTITLE.XMI` (title screen — MIDI only) and `LOLSYSEX.XMI` (**instrument bank**, SysEx — not a track;
+next to it is `LOLSYSEX.C55` — the same bank in C55 format).
 
-Формат XMI подтверждён по заголовку: `FORM…XDIR` → `INFO` → `CAT ` (маркер `pXMIDF`) →
-`FORM…XMID` → `EVNT` — это AIL XMI, как и ждут libADLMIDI и libWildMidi.
+The XMI format is confirmed by the header: `FORM…XDIR` → `INFO` → `CAT ` (marker `pXMIDF`) →
+`FORM…XMID` → `EVNT` — this is AIL XMI, as libADLMIDI and libWildMidi expect.
 
-**По всему дереву (3 языка):** VOC **593**, WSA **529**, ADL **25**, XMI **27**. Байты: WSA 33 636 783,
+**Across the whole tree (3 languages):** VOC **593**, WSA **529**, ADL **25**, XMI **27**. Bytes: WSA 33 636 783,
 VOC 25 215 750.
 
-Твой манифест по английскому набору должен дать эти числа (**341 / 135 / 19**). Если по ходу
-всплывут другие — назови расхождение и его причину, а не молча поправь число.
+Your manifest for the English set should produce these numbers (**341 / 135 / 19**). If along the way
+different ones surface — name the discrepancy and its cause, rather than silently correcting the number.
 
-### 2.1.1 SFX лежат среди VOC, а `.WSA` — это анимация (замер 13.11.2026)
+### 2.1.1 SFX are among the VOCs, and `.WSA` is animation (measurement 13.11.2026)
 
-**Цепочка доказательств (измерена, не взята из догадки):**
+**Chain of evidence (measured, not taken from guesswork):**
 
-1. **SFX играются как VOC.** `lolcore/game/sound/sound_lol.cpp:173` `snd_playSoundEffect()`
-   берёт имя файла из `_ingameSoundList[vocIndex]` (таблица статического ресурса,
-   `kLoLIngameSfxFiles`) и играет его через `_sound->voicePlay(...)`; оракул — то же:
-   `engines/kyra/sound/sound.cpp` и `resource/staticres.cpp:1026` (`k2IngameSfxFiles`).
-   Если у эффекта есть VOC-файл — играет он; иначе (DOS) — MIDI/PC-speaker замена.
-   Значит **цифровые эффекты = члены VOC**, и в 341 VOC сидят и речь, и эффекты.
-2. **Единственный аудиодекодер порта — `.VOC`**: `lolcore/game/sound/sound.cpp:357`
-   (`_supportedCodecs`). `.WSA` в списке кодеков нет.
-3. **Заголовок `.WSA`-члена — от shape-анимации**, а не от звука: оракул
-   `engines/kyra/graphics/wsamovie.cpp` (v2) читает `numFrames, width, height,
-   deltaBufferSize` (uint16 LE) и таблицу задержек кадров. Замер по членам: `WESTWOOD.WSA` —
-   18 кадров 72×48, `LAMP.WSA` — 6 кадров 3×2, `SPARK1.WSA` — 8 кадров, `SCOWL.WSA` — 39 кадров.
-4. **Оракул открывает `.WSA` только как анимацию**: `engines/kyra/script/script_tim.cpp:492`
+1. **SFX are played as VOC.** `lolcore/game/sound/sound_lol.cpp:173` `snd_playSoundEffect()`
+   takes the file name from `_ingameSoundList[vocIndex]` (a static resource table,
+   `kLoLIngameSfxFiles`) and plays it via `_sound->voicePlay(...)`; the oracle does the same:
+   `engines/kyra/sound/sound.cpp` and `resource/staticres.cpp:1026` (`k2IngameSfxFiles`).
+   If an effect has a VOC file — it plays it; otherwise (DOS) — MIDI/PC-speaker replacement.
+   So **digital effects = VOC members**, and the 341 VOCs contain both speech and effects.
+2. **The port's only audio decoder is `.VOC`**: `lolcore/game/sound/sound.cpp:357`
+   (`_supportedCodecs`). `.WSA` is not in the codec list.
+3. **The `.WSA` member header is from shape animation**, not from sound: the oracle
+   `engines/kyra/graphics/wsamovie.cpp` (v2) reads `numFrames, width, height,
+   deltaBufferSize` (uint16 LE) and a frame delay table. Measured across members: `WESTWOOD.WSA` —
+   18 frames 72×48, `LAMP.WSA` — 6 frames 3×2, `SPARK1.WSA` — 8 frames, `SCOWL.WSA` — 39 frames.
+4. **The oracle opens `.WSA` only as animation**: `engines/kyra/script/script_tim.cpp:492`
    (`"%s.WSA"` → `initAnimStruct`), `script_lok.cpp:1291` (`AMULET.WSA`),
    `engine/lol.cpp:2194` (`spark1.wsa`).
-5. **Где была моя ошибка:** `scummvm-2026.4.0/audio/decoders/wsa.cpp` — это *Westwood Sound
-   Archive*, **другой** формат с тем же расширением `.WSA`. Я отождествил его с игровыми
-   `.WSA` ⇒ отсюда «WSA = SFX» и «135 WSA ⇒ WAV».
+5. **Where my mistake was:** `scummvm-2026.4.0/audio/decoders/wsa.cpp` — this is *Westwood Sound
+   Archive*, a **different** format with the same `.WSA` extension. I identified it with the game's
+   `.WSA` ⇒ hence "WSA = SFX" and "135 WSA ⇒ WAV".
 
-**Следствие для манифеста:** строки на 135 WSA **остаются** (перепись — по членам), но со
-`status=EXCLUDED_NO_AUDIO` и колонкой с доказательством (число кадров, размеры, ссылка на
-`wsamovie.cpp`). Плейсхолдер-WAV для WSA не делать: порт никогда не играет WSA, а тишина
-в файле выглядит как «звук есть».
+**Consequence for the manifest:** the lines for 135 WSA **remain** (enumeration by members), but with
+`status=EXCLUDED_NO_AUDIO` and a column with evidence (frame count, sizes, reference to
+`wsamovie.cpp`). Do not make a placeholder WAV for WSA: the port never plays WSA, and silence
+in the file looks like "there is sound".
 
-### 2.2 Что сегодня делает порт со звуком
+### 2.2 What the port does with sound today
 
-| Слой | Файл | Состояние |
+| Layer | File | State |
 |---|---|---|
-| SFX | `lolcore/game/sound/sound_driver.cpp` → `loadSfxFile()` | **имя файла выбрасывает** (`(void)file;`) |
-| SFX | `sound_driver.cpp` → `playSoundEffect(track, volume)` | **пустая заглушка** (`(void)track; (void)volume;`) |
-| музыка | `sound_driver.cpp` → `playTrack()` | декодирует `.ADL` через `makeVOCStream` → null → тишина. **Правильный путь:** офлайн-рендер ADL/XMI → WAV (§Ш1в), порт играет WAV — как голос и эффекты. |
-| речь | `lolcore/game/sound/sound.cpp:357` → `_supportedCodecs[]` | `{ ".VOC", makeVOCStream }` — runtime-декодер Creative VOC |
-| SFX-имена | `lolcore/game/sound/sound_lol.cpp:173` → `snd_playSoundEffect()` | таблица `_ingameSoundIndex[track*2]` → `_ingameSoundList[vocIndex]` = имя файла (**.VOC**, не .WSA); **эта таблица уже есть, маппинг не надо изобретать** |
+| SFX | `lolcore/game/sound/sound_driver.cpp` → `loadSfxFile()` | **discards the file name** (`(void)file;`) |
+| SFX | `sound_driver.cpp` → `playSoundEffect(track, volume)` | **empty stub** (`(void)track; (void)volume;`) |
+| music | `sound_driver.cpp` → `playTrack()` | decodes `.ADL` via `makeVOCStream` → null → silence. **Correct path:** offline render ADL/XMI → WAV (§Step 1c), the port plays WAV — like voice and effects. |
+| speech | `lolcore/game/sound/sound.cpp:357` → `_supportedCodecs[]` | `{ ".VOC", makeVOCStream }` — runtime Creative VOC decoder |
+| SFX names | `lolcore/game/sound/sound_lol.cpp:173` → `snd_playSoundEffect()` | table `_ingameSoundIndex[track*2]` → `_ingameSoundList[vocIndex]` = file name (**.VOC**, not .WSA); **this table already exists, no need to invent the mapping** |
 
-**Где рвётся цепочка «lands of... и тишина» (мой разбор кода, проверь числами в Ш0):**
-`script_tim.cpp:757 cmd_playVocFile` → голос (`voicePlay`) | `playTrack` (музыка) |
-`playSoundEffect` (**заглушка**). Всё, что не «голос», уходит либо в заглушку эффектов, либо в
-сломанную музыку.
+**Where the chain "lands of... and silence" breaks (my code analysis, verify with numbers in Step 0):**
+`script_tim.cpp:757 cmd_playVocFile` → voice (`voicePlay`) | `playTrack` (music) |
+`playSoundEffect` (**stub**). Everything that is not "voice" goes either to the effects stub or to the
+broken music.
 
-### 2.3 Микшер хоста (моя зона)
+### 2.3 Host mixer (my area)
 
 `host/linux/lol_mixer_linux.cpp`:
-* выход `const uint32_t rate = 22050;` (строка 516) -> **переключён на 44100 (02.12.2026)**:
-  решение оператора по A4;
-* у канала свой `channel.rate = buffer->rate() ? buffer->rate() : 22050;` (строка 442);
-* `const double step = (double)c.rate / (double)rate;` (строка 547) + **линейная интерполяция**;
-* `channel.endTime = channel.startTime + buffer->lengthMsec();` (строка 441);
-* `getSoundElapsedTime()` — по стенным часам (`now − startTime`).
+* output `const uint32_t rate = 22050;` (line 516) -> **switched to 44100 (02.12.2026)**:
+  operator's decision on A4;
+* each channel has its own `channel.rate = buffer->rate() ? buffer->rate() : 22050;` (line 442);
+* `const double step = (double)c.rate / (double)rate;` (line 547) + **linear interpolation**;
+* `channel.endTime = channel.startTime + buffer->lengthMsec();` (line 441);
+* `getSoundElapsedTime()` — by wall clock (`now − startTime`).
 
-**Ловушка, которую обязан закрыть тест/замер:** если rate WAV не доехал в `AudioBuffer::rate()`,
-микшер подставит **22050**, а `step` станет 0.5 — высота уйдёт **вдвое**. Rate обязан браться
-из `fmt`-чанка WAV.
+**Trap that a test/measurement must close:** if the WAV rate did not make it into `AudioBuffer::rate()`,
+the mixer will substitute **22050**, and `step` will become 0.5 — the pitch will shift **by a factor of two**. The rate must be taken
+from the WAV `fmt` chunk.
 
-### 2.4 Контракт `AudioBuffer` (`lolcore/host/lol_host.h:610`)
+### 2.4 `AudioBuffer` contract (`lolcore/host/lol_host.h:610`)
 
-* `data()` — байты **16-бит знаковых LE** сэмплов;
-* `size()` — размер в **байтах**;
-* `rate()` — **Гц**;
-* `lengthMsec()` — из числа сэмплов, т.е. длительность, а не число байт. **Длительность каждого
-  WAV после конвертации должна совпасть с исходной** (±1 сэмпл ресемплинга) — иначе поедет
-  тайминг сценария и гейт.
+* `data()` — bytes of **16-bit signed LE** samples;
+* `size()` — size in **bytes**;
+* `rate()` — **Hz**;
+* `lengthMsec()` — from the sample count, i.e. duration, not the number of bytes. **The duration of each
+  WAV after conversion must match the original** (±1 resampling sample) — otherwise the scenario timing and the gate will drift.
 
-Ридер WAV (`lol::makeWAVStream(ReadStream *stream)`, мой коммит `aa38e1a3`): RIFF/WAVE, PCM,
-16 бит (8 бит — расширяет), моно (стерео — берёт первый канал), **rate берётся из заголовка**,
-файл без rate — отвергается (не гадать 22050). Проверка рядом: `lolcore/tools/check_wav_reader.cpp`
-(8 проверок, 0 падений; сборка и запуск — в шапке файла).
+WAV reader (`lol::makeWAVStream(ReadStream *stream)`, my commit `aa38e1a3`): RIFF/WAVE, PCM,
+16-bit (8-bit — expands), mono (stereo — takes the first channel), **rate is taken from the header**,
+a file without a rate — is rejected (do not guess 22050). Check alongside: `lolcore/tools/check_wav_reader.cpp`
+(8 checks, 0 crashes; build and run — in the file header).
 
-### 2.5 Оракул (ScummVM 2026.4.0 лежит в дереве — читай, не выдумывай)
+### 2.5 Oracle (ScummVM 2026.4.0 is in the tree — read, do not invent)
 
-* `scummvm-2026.4.0/audio/decoders/voc.cpp` — Creative VOC, таблица `getSampleRateFromVOCRate`
-  (`0xa5/0xa6 → 11025`, `0xd2/0xd3 → 22050`, иначе `1000000/(256−tc)`), 8-бит беззнаковые сэмплы
-  расширяются как `(b−128)<<8`;
-* `scummvm-2026.4.0/engines/kyra/graphics/wsamovie.cpp` — заголовок `.WSA`-члена **этой** игры:
-  `numFrames, width, height, deltaBufferSize` (uint16 LE) + таблица задержек кадров ⇒ shape-анимация;
-* ⚠️ `scummvm-2026.4.0/audio/decoders/wsa.cpp` — это **Westwood Sound Archive**, **другой**
-  формат с тем же расширением; к `.WSA` этого набора он не относится (это и было причиной
-  ошибки «WSA = SFX»);
-* `port/src/audio/decoders/wave.cpp` — ридер WAV (образец формата);
-* `tools/pak_parse.py` — чист-room парсер PAK **с офсетами** членов;
-* `scummvm-2026.4.0/engines/kyra/resource/resource_intern.cpp` — как оракул ищет членов.
+* `scummvm-2026.4.0/audio/decoders/voc.cpp` — Creative VOC, table `getSampleRateFromVOCRate`
+  (`0xa5/0xa6 → 11025`, `0xd2/0xd3 → 22050`, otherwise `1000000/(256−tc)`), 8-bit unsigned samples
+  are expanded as `(b−128)<<8`;
+* `scummvm-2026.4.0/engines/kyra/graphics/wsamovie.cpp` — header of the `.WSA` member of **this** game:
+  `numFrames, width, height, deltaBufferSize` (uint16 LE) + frame delay table ⇒ shape animation;
+* ⚠️ `scummvm-2026.4.0/audio/decoders/wsa.cpp` — this is **Westwood Sound Archive**, a **different**
+  format with the same extension; it does not apply to the `.WSA` of this set (this was the cause of the
+  "WSA = SFX" error);
+* `port/src/audio/decoders/wave.cpp` — WAV reader (format sample);
+* `tools/pak_parse.py` — clean-room PAK parser **with member offsets**;
+* `scummvm-2026.4.0/engines/kyra/resource/resource_intern.cpp` — how the oracle looks up members.
 
-Мой уже сделанный фикс `fbd8ddc6` (`lolcore/data/lol_audio.cpp`) — C++-декодер VOC со скоростью
-22050; **он сейчас эталон для сверки**, но в рантайме он больше не нужен.
+My already-made fix `fbd8ddc6` (`lolcore/data/lol_audio.cpp`) — a C++ VOC decoder with rate
+22050; **it is currently the reference for comparison**, but it is no longer needed at runtime.
 
-### 2.6 Замер звука (как мерять правильно)
+### 2.6 Sound measurement (how to measure correctly)
 
-* `pw-record --target=<sink>.monitor` — **мониторит** то, что реально играет;
-  `pw-record --target=<sink>` — **пишет в динамики**, а не слушает их;
-* дамп самого микшера (`--dump-audio`) пишет **не всё**, что уходит в устройство — это уже
-  стоило нам ложного вывода «звука нет»;
-* спектр: центроид **> 2 кГц** при широкополосной огибающей = речь; ровный пик одной частоты
-  (например 440 Гц) = тестовый тон, **не** голос; **98 % нулей = канал не играл**;
-* вердикт «звука нет» без чисел (rate, сэмплы, длительность, спектр) запрещён.
+* `pw-record --target=<sink>.monitor` — **monitors** what is actually playing;
+  `pw-record --target=<sink>` — **records into the speakers**, not listens to them;
+* dumping the mixer itself (`--dump-audio`) does **not** write everything that goes to the device — this already
+  caused us a false conclusion "no sound";
+* spectrum: centroid **> 2 kHz** with a broadband envelope = speech; a flat peak at one frequency
+  (e.g. 440 Hz) = test tone, **not** voice; **98% zeros = channel was not playing**;
+* a verdict of "no sound" without numbers (rate, samples, duration, spectrum) is forbidden.
 
-### 2.7 Кадровый гейт (не сдвинуть)
+### 2.7 Frame gate (do not shift)
 
 `docs/port/PLAYTHROUGH.md:258-278`:
 
 ```
-кадр  600 → 071055dd59b87b303d49999826dfd1579b37a1bb36207b80776a2566c524f376
-кадр 2000 → c468a7f9f901986857418365d4f00c9df9eef1c03de767876a9844cb5a8ae7c1
+frame  600 → 071055dd59b87b303d49999826dfd1579b37a1bb36207b80776a2566c524f376
+frame 2000 → c468a7f9f901986857418365d4f00c9df9eef1c03de767876a9844cb5a8ae7c1
 ```
 
-Гейт: `lolcore/tools/check_frame_reproducibility.py` (прогон `--path=… --lang=en
---quit-frames=N --screenshot=… --virtual-clock`). Аудио не должно двигать кадры. Если кадры
-поехали — **стоп и докладывай**, это не «просто звук».
+Gate: `lolcore/tools/check_frame_reproducibility.py` (run `--path=… --lang=en
+--quit-frames=N --screenshot=… --virtual-clock`). Audio must not move frames. If frames
+shift — **stop and report**, this is not "just sound".
 
 ---
 
-## 2.8. ИНСТРУМЕНТЫ (проверено мной 13.11 — свои парсеры не пиши)
+## 2.8. TOOLS (verified by me 13.11 — do not write your own parsers)
 
-### 2.8.1 Что нашёл в данных: `.XMI` уже есть
+### 2.8.1 What I found in the data: `.XMI` is already there
 
-Игра везёт AIL XMI рядом с каждым `.ADL` (см. §2.1). Это **Option 1** из подсказки оператора:
+The game ships AIL XMI alongside every `.ADL` (see §2.1). This is **Option 1** from the operator's hint:
 «best quality — preserves exact note lengths, channels, and instrument patches without
-register-guessing artifacts». Значит:
+register-guessing artifacts". So:
 
 ```
-оригинальные контейнеры ──► .XMI ──► [xmi2mid] ──► .MID (Type 2, по треку)  ← требуемый результат
+original containers ──► .XMI ──► [xmi2mid] ──► .MID (Type 2, per track)  ← required result
                                   └──► .ADL ──► [libADLMIDI] ──► .WAV (44100/16/mono)
 ```
 
 ### 2.8.2 libADLMIDI (https://github.com/Wohlstand/libADLMIDI)
 
-* Что это: «free Software MIDI synthesizer library with OPL3 emulation» (наследие bisqwit/ADLMIDI).
-* **XMI→MIDI уже внутри:** опция CMake `WITH_XMI_SUPPORT` (по умолчанию **ON**) — «Build with
-  support for AIL XMI files»; конвертер — `src/cvt_xmi2mid.hpp` («XMI2MID converter source»);
-  макрос `BWMIDI_DISABLE_XMI_SUPPORT` его выключает. Есть и готовая утилита
-  `utils/xmi2mid/` (свой CMakeLists).
-* **Рендер в WAV офлайн:** `utils/midiplay` (демо-плеер, опция `WITH_MIDIPLAY`, по умолчанию OFF;
-  `MIDIPLAY_WAVE_ONLY` — «output into WAV only»), плюс пример `examples/golang-mid2wav`
-  (`mid2wav -i in.mid -o out.wav -b <bank> -c <chips>`), плюс API: `adl_init(44100)` →
-  `adl_openFile()` → `adl_play()` пишет 16-бит PCM по 2048 стерео-фреймов.
-* **ADL тоже умеет:** библиотека парсит Westwood ADL (в этом её смысл), и с версии 1.6.2
-  (2026-08-24) умеет рендерить «raw-OPL formats alongside MIDI playback on the same chip».
-* **Лицензия:** по частям — LGPL 2.1+, LGPL 2+, GPL 2+, **GPL 3+**, MIT, BSD-3-Clause, BSL-1.0;
-  **XMIDI-конвертер — LGPL v2+**; часть эмуляторов — GPL v2+, Nuked/JavaOPL3 — LGPL v2.1+,
-  YMFM — BSD-3-Clause, Opal — public domain. ⇒ **Совместимо с GPLv3 порта.** Твоя обязанность:
-  положить в репозиторий тексты лицензий тех частей, что ты взял, и записать provenance
-  (см. §2.8.4).
-* **Версия:** latest release — **1.6.2.1**; при вендоринге — **зафиксируй конкретный коммит** и
-  запиши его в манифест/provenance.
-* **Пин (измерено Mavis 13.11.2026):** клон исполнителя — upstream HEAD
-  `7e6e045d4e3f2614963a545e4bdfc95677e32673` (`git describe` = `v1.6.2.1-41-g7e6e045`, т.е. на 41
-  коммит после тега `v1.6.2.1`). В `tools/audio/PROVENANCE.md` пиши **этот SHA** либо
-  пере-checkout'ни на тег `v1.6.2.1` и пини тег; «latest/main» не годится.
+* What it is: "free Software MIDI synthesizer library with OPL3 emulation" (bisqwit/ADLMIDI heritage).
+* **XMI→MIDI is already inside:** CMake option `WITH_XMI_SUPPORT` (default **ON**) — "Build with
+  support for AIL XMI files"; converter — `src/cvt_xmi2mid.hpp` ("XMI2MID converter source");
+  macro `BWMIDI_DISABLE_XMI_SUPPORT` turns it off. There is also a ready-made utility
+  `utils/xmi2mid/` (its own CMakeLists).
+* **Offline render to WAV:** `utils/midiplay` (demo player, option `WITH_MIDIPLAY`, default OFF;
+  `MIDIPLAY_WAVE_ONLY` — "output into WAV only"), plus example `examples/golang-mid2wav`
+  (`mid2wav -i in.mid -o out.wav -b <bank> -c <chips>`), plus API: `adl_init(44100)` →
+  `adl_openFile()` → `adl_play()` writes 16-bit PCM in 2048 stereo frames.
+* **ADL can also:** the library parses Westwood ADL (that's its point), and since version 1.6.2
+  (2026-08-24) it can render "raw-OPL formats alongside MIDI playback on the same chip".
+* **License:** in parts — LGPL 2.1+, LGPL 2+, GPL 2+, **GPL 3+**, MIT, BSD-3-Clause, BSL-1.0;
+  **XMIDI converter — LGPL v2+**; some emulators — GPL v2+, Nuked/JavaOPL3 — LGPL v2.1+,
+  YMFM — BSD-3-Clause, Opal — public domain. ⇒ **Compatible with the port's GPLv3.** Your obligation:
+  put the license texts of the parts you took into the repository and record provenance
+  (see §2.8.4).
+* **Version:** latest release — **1.6.2.1**; when vendoring — **pin a specific commit** and
+  record it in the manifest/provenance.
+* **Pin (measured by Mavis 13.11.2026):** the executor's clone — upstream HEAD
+  `7e6e045d4e3f2614963a545e4bdfc95677e32673` (`git describe` = `v1.6.2.1-41-g7e6e045`, i.e. 41
+  commits after tag `v1.6.2.1`). In `tools/audio/PROVENANCE.md` write **this SHA** or
+  re-checkout to tag `v1.6.2.1` and pin the tag; "latest/main" is not acceptable.
 
-### 2.8.3 Запасные варианты (если libADLMIDI не соберётся)
+### 2.8.3 Fallback options (if libADLMIDI fails to build)
 
-* `Wohlstand/ADLMIDI` (консольный плеер): `adlmidi <file.mid> -w` — пишет WAV; банк `-b 0` = AIL.
-* **libWildMidi**: `wildmidi -o out.wav -f 44100 file.mid`, а `-x/--tomidi` конвертирует XMI→MIDI.
+* `Wohlstand/ADLMIDI` (console player): `adlmidi <file.mid> -w` — writes WAV; bank `-b 0` = AIL.
+* **libWildMidi**: `wildmidi -o out.wav -f 44100 file.mid`, and `-x/--tomidi` converts XMI→MIDI.
 * `scanxmi` (Windows) / `xmi2mid` (mattseabrook) — XMI→MIDI.
-* **Если ни один инструмент не подошёл — скажи в отчёте с числами, но не пиши свой парсер ADL.**
+* **If no tool worked — say so in the report with numbers, but do not write your own ADL parser.**
 
-### 2.8.4 Окружение и provenance (важно для археологии репозитория)
+### 2.8.4 Environment and provenance (important for repository archaeology)
 
-* В контейнере исполнителя **есть сеть**: `github: 200`, `codeload: 200`, есть `git`, `curl`, `wget`.
-  Значит `git clone --depth 1 https://github.com/Wohlstand/libADLMIDI` проходит.
-* Вендоринг в `tools/audio/` — **с лицензиями и provenance**: файл `tools/audio/PROVENANCE.md`
-  (имя проекта, URL, **коммит**, версия, лицензия каждой взятой части, зачем взята) + тексты
-  лицензий рядом. Это та же дисциплина, что у остальных находок репозитория.
-* Инструменты — **офлайн-конвертеры**, а не зависимость рантайма: в порте их быть не должно.
+* The executor container **has network access**: `github: 200`, `codeload: 200`, and `git`, `curl`, `wget` are available.
+  So `git clone --depth 1 https://github.com/Wohlstand/libADLMIDI` succeeds.
+* Vendoring into `tools/audio/` — **with licenses and provenance**: the file `tools/audio/PROVENANCE.md`
+  (project name, URL, **commit**, version, license of each borrowed part, why it was taken) + license texts
+  alongside. This is the same discipline as for the other findings in the repository.
+* The tools are **offline converters**, not a runtime dependency: they must not be in the port.
 
 ---
 
-## 3. ЧТО СДЕЛАТЬ (шаги; каждый шаг — отдельный коммит с числами)
+## 3. WHAT TO DO (steps; each step is a separate commit with numbers)
 
-### Ш0. Диагноз «lands of... и тишина» — числами
+### Step 0. Diagnosing "lands of... and silence" — with numbers
 
-Сколько голосов играет интро, какой не прозвучал, на какой итерации/команде цепочка встала.
-Инструментируй **временно** (не коммить временную диагностику): список запрошенных VOC
-(имя, rate, сэмплы, длительность) против списка реально сыгранных, плюс счёт по трём веткам
-`cmd_playVocFile` (голос / музыка / эффект). Гипотеза без чисел — не результат.
+How many voices play the intro, which one did not sound, at which iteration/command the chain stopped.
+Instrument **temporarily** (do not commit temporary diagnostics): the list of requested VOCs
+(name, rate, samples, duration) versus the list of actually played ones, plus a count across the three branches
+of `cmd_playVocFile` (voice / music / effect). A hypothesis without numbers is not a result.
 
-### Ш1. Конвертер звука: `tools/audio/prepare_audio.py` (VOC → WAV; XMI → MIDI → WAV)
+### Step 1. Audio converter: `tools/audio/prepare_audio.py` (VOC → WAV; XMI → MIDI → WAV)
 
-* Python 3, **без внешних пакетов** (в песочнице `pip` не ставь; всё в stdlib).
-* Источник: **ISO** `game/_iso/DATA/**` → PAK → члены. Используй/дополняй `tools/pak_parse.py`;
-  члены, лежащие как **бинарные смещения**, тоже (offset+length из заголовка PAK).
-* Декодирование: VOC — по таблице `getSampleRateFromVOCRate` (п. 2.5); WSA не декодируется —
-  это shape-анимация (п. 2.1.1), она идёт в исключения с доказательством из заголовка.
-  Расхождение с эталоном — не «почти», а расхождение: сверяй числа (rate, сэмплы,
-  длительность) с тем, что даёт оракул.
-* Ресемплинг в **44100** (метод — на твой выбор, но **зафиксируй решение в манифесте** и держи
-  темп 1:1).
-* Запись: **WAV PCM, 44100 Гц, 16 бит, моно**.
-* Детерминизм: два прогона → **одинаковые** sha256 манифеста и файлов.
-* Манифест (одна строка на ассет, машиночитаемо — TSV/CSV/JSONL):
-  `контейнер | путь_члена | offset | length | sha256_источника | исходный_формат | исходный_rate |
-   путь_wav | sha256_wav | samples | duration_ms`.
+* Python 3, **no external packages** (do not install `pip` in the sandbox; everything in stdlib).
+* Source: **ISO** `game/_iso/DATA/**` → PAK → members. Use/extend `tools/pak_parse.py`;
+  members stored as **binary offsets** too (offset+length from the PAK header).
+* Decoding: VOC — per the `getSampleRateFromVOCRate` table (item 2.5); WSA is not decoded —
+  it is shape animation (item 2.1.1), it goes into exceptions with proof from the header.
+  A discrepancy with the reference is not "almost", it is a discrepancy: compare numbers (rate, samples,
+  duration) with what the oracle gives.
+* Resampling to **44100** (method is your choice, but **record the decision in the manifest** and keep
+  the tempo 1:1).
+* Output: **WAV PCM, 44100 Hz, 16 bit, mono**.
+* Determinism: two runs → **identical** sha256 of the manifest and files.
+* Manifest (one line per asset, machine-readable — TSV/CSV/JSONL):
+  `container | member_path | offset | length | source_sha256 | source_format | source_rate |
+   wav_path | wav_sha256 | samples | duration_ms`.
 
-### Ш1б. Конвертер музыки: XMI → MIDI (готовый инструмент, не свой парсер)
+### Step 1b. Music converter: XMI → MIDI (a ready-made tool, not your own parser)
 
-**Источник — оригинальные контейнеры** (ISO → PAK → члены), включая бинарные смещения: `.XMI`
-(21 в английском наборе) и `.ADL` (19) — §2.1, §2.8.1.
+**Source — the original containers** (ISO → PAK → members), including binary offsets: `.XMI`
+(21 in the English set) and `.ADL` (19) — §2.1, §2.8.1.
 
-* **Инструмент:** `xmi2mid` из libADLMIDI (`utils/xmi2mid`, LGPL v2+) — §2.8.2. Свой парсер XMI
-  **не пиши**. Вендоринг — с лицензией и provenance (§2.8.4).
-* **Выход:** Standard MIDI File — **в том виде, в каком его даёт готовый инструмент**.
-  ⚠️ **Правка Mavis (13.11.2026, ~14:05 MSK):** в прошлой редакции здесь было «**Type 1**» — это
-  была **моя ошибка**. Измерено: `xmi2mid` из libADLMIDI выдаёт **Type 2** (`MThd`, format = 2)
-  **по одному файлу на трек** (33 файла из 3 XMI — LORE01A/LORE02A/LORE08B; у всех `ntrks = 1`).
-  Слить их в один Type 1-файл = написать свой разбор MIDI-чанков, а это прямо запрещено §2.8 и
-  приказом оператора («не изобретать велосипеды»); готового сборщика в окружении нет (`midicsv`,
-  `mididump`, `midi2midi`, `midimerge`, `mido` — не установлены). Поэтому **Type 1 не требуется**:
-  принимаем tool-native — **Type 2, один файл = один трек**. В манифесте пиши `midi_format=2`,
-  `ntrks=1`; слово «Type 1» не пиши нигде.
-* **Что переносится в MIDI:** ноты on/off с длительностями и velocity, темп из данных XMI,
-  program change из патчей XMI. Отдельно проверь и **скажи в отчёте**, переносятся ли патчи
-  (инструменты) из XMI конвертером — если да, это главная ценность пути «Option 1».
-* **Формат XMI:** один файл может содержать **несколько секвенций** (`FORM…XDIR` → список
-  `CAT `). У LoL по одному треку на файл, но проверь: если в XMI больше одной секвенции —
-  конвертируй каждую и назови её в манифесте (`sequence_index`).
-* **Что делать с `LOLSYSEX.XMI`:** это **банк инструментов** (SysEx), не трек. Разберись и
-  объясни в отчёте: если конвертер выдаёт из него MIDI — приложи его в манифесте с типом
-  `instrument_bank`; если нет — запиши в список исключений с обоснованием (§Ш2).
-  `LOLTITLE.XMI` (заставка) — обычный трек, у него нет ADL-пары: это нормально, конвертируй.
-* **Детерминизм:** два прогона → **одинаковые** sha256 MIDI-файлов и манифеста.
-* **Самопроверка каждого MIDI:** файл читается обратно (разбором заголовка/событий) — в отчёте
-  по каждому треку: треки, ноты, длительность (мс), темп, program'ы. Ноты > 0.
-* **Манифест ADL/XMI:** те же колонки, что в §Ш1, плюс `sequence_index`, `gm_program`/`instrument`,
-  `source_xmi` (путь члена XMI), `midi_format` (= 2), `ntrks` (= 1) и `track_index` (номер трека
-  внутри XMI, по возрастанию). Английский набор: 21 XMI (19 треков + LOLTITLE + банк),
-  19 ADL — расхождение объясни числом.
-* **Где лежит английский набор в `extracted/` (проверено Mavis 13.11):** XMI **21** =
+* **Tool:** `xmi2mid` from libADLMIDI (`utils/xmi2mid`, LGPL v2+) — §2.8.2. Do **not write** your own XMI parser.
+  Vendoring — with license and provenance (§2.8.4).
+* **Output:** Standard MIDI File — **in the form the ready-made tool produces it**.
+  ⚠️ **Mavis correction (13.11.2026, ~14:05 MSK):** in the previous revision this said "**Type 1**" — that
+  was **my mistake**. Measured: `xmi2mid` from libADLMIDI outputs **Type 2** (`MThd`, format = 2)
+  **one file per track** (33 files from 3 XMI — LORE01A/LORE02A/LORE08B; all have `ntrks = 1`).
+  Merging them into one Type 1 file = writing your own MIDI chunk parser, which is explicitly forbidden by §2.8 and
+  by the operator's order ("don't reinvent the wheel"); there is no ready-made merger in the environment (`midicsv`,
+  `mididump`, `midi2midi`, `midimerge`, `mido` — not installed). Therefore **Type 1 is not required**:
+  we accept tool-native — **Type 2, one file = one track**. In the manifest write `midi_format=2`,
+  `ntrks=1`; do not write the words "Type 1" anywhere.
+* **What is carried into MIDI:** note on/off with durations and velocity, tempo from the XMI data,
+  program change from the XMI patches. Separately check and **state in the report** whether patches
+  (instruments) from XMI are carried over by the converter — if yes, this is the main value of the "Option 1" path.
+* **XMI format:** one file may contain **several sequences** (`FORM…XDIR` → list of
+  `CAT `). LoL has one track per file, but check: if an XMI has more than one sequence —
+  convert each and name it in the manifest (`sequence_index`).
+* **What to do with `LOLSYSEX.XMI`:** it is an **instrument bank** (SysEx), not a track. Figure it out and
+  explain in the report: if the converter produces MIDI from it — include it in the manifest with type
+  `instrument_bank`; if not — put it in the exceptions list with justification (§Step 2).
+  `LOLTITLE.XMI` (title screen) — a regular track, it has no ADL pair: that's normal, convert it.
+* **Determinism:** two runs → **identical** sha256 of MIDI files and manifest.
+* **Self-check of each MIDI:** the file is read back (header/event parsing) — in the report
+  for each track: tracks, notes, duration (ms), tempo, programs. Notes > 0.
+* **ADL/XMI manifest:** the same columns as in §Step 1, plus `sequence_index`, `gm_program`/`instrument`,
+  `source_xmi` (XMI member path), `midi_format` (= 2), `ntrks` (= 1) and `track_index` (track number
+  within the XMI, ascending). English set: 21 XMI (19 tracks + LOLTITLE + bank),
+  19 ADL — explain the discrepancy with a number.
+* **Where the English set lives in `extracted/` (verified by Mavis 13.11):** XMI **21** =
   `data/eng/*` (3) + `data/general.pak/` (1) + `data/music.pak/` (15) + `data/startup.pak/` (2);
-  ADL **19** = `data/eng/*` (3) + `data/general.pak/` (1) + `data/music.pak/` (15). По всему
-  3-язычному дереву выходит XMI 27 / ADL 25 — это **перебор**: манифест должен быть по
-  английскому набору (341 VOC + 135 WSA + 21 XMI + 19 ADL).
+  ADL **19** = `data/eng/*` (3) + `data/general.pak/` (1) + `data/music.pak/` (15). Across the whole
+  3-language tree it comes out to XMI 27 / ADL 25 — that is **overcounting**: the manifest must be for the
+  English set (341 VOC + 135 WSA + 21 XMI + 19 ADL).
 
-### Ш1в. Рендер музыки в WAV (офлайн, тот же инструмент) — порт играет WAV
+### Step 1c. Rendering music to WAV (offline, same tool) — the port plays WAV
 
-* **MIDI → WAV 44100 Гц / 16 бит / моно**: libADLMIDI (`adl_init(44100)` + `adl_openFile` +
-  `adl_play`), пример — `examples/golang-mid2wav` (§2.8.2). Библиотека отдаёт **стерео** 16-бит
-  PCM ⇒ сведение в моно (среднее L/R) — это одна строка, не «свой синтезатор».
-* **ADL → WAV 44100/16/моно** (тот же libADLMIDI умеет Westwood ADL) — **эталон**: так звучала
-  музыка на CD (AdLib-аранжировка). Сравни рендер MIDI с рендером ADL: длительности и структура
-  должны совпадать (если XMI — другая аранжировка, это нормально; **назови числами**).
-* **Единица звука — пара (файл, индекс трека), а не «песня».** Игра играет **один трек внутри
-  файла**: оракул `scummvm-2026.4.0/engines/kyra/sound/sound_lol.cpp:247-270`
-  (`snd_loadSoundFile` → `loadSoundFile("LORE%02d%c", …)`, затем `snd_playTrack` →
-  `_sound->playTrack(_musicTrackMap[t + 2])` — индекс трека **внутри** файла). В ADL-файле
-  несколько песен, и игра выбирает нужную индексом (см. комментарий в `sound_pc_v1.cpp`:
+* **MIDI → WAV 44100 Hz / 16-bit / mono**: libADLMIDI (`adl_init(44100)` + `adl_openFile` +
+  `adl_play`), example — `examples/golang-mid2wav` (§2.8.2). The library outputs **stereo** 16-bit
+  PCM ⇒ mixing to mono (average L/R) — this is one line, not "your own synthesizer".
+* **ADL → WAV 44100/16/mono** (the same libADLMIDI can handle Westwood ADL) — **reference**: this is how the
+  music sounded on CD (AdLib arrangement). Compare the MIDI render with the ADL render: durations and structure
+  must match (if XMI is a different arrangement, that's fine; **state it with numbers**).
+* **The unit of sound is a pair (file, track index), not a "song".** The game plays **one track inside
+  the file**: oracle `scummvm-2026.4.0/engines/kyra/sound/sound_lol.cpp:247-270`
+  (`snd_loadSoundFile` → `loadSoundFile("LORE%02d%c", …)`, then `snd_playTrack` →
+  `_sound->playTrack(_musicTrackMap[t + 2])` — track index **inside** the file). An ADL file
+  contains several songs, and the game selects the right one by index (see the comment in `sound_pc_v1.cpp`:
   «the game, in the castle, to cycle between different songs»).
-  Поэтому WAV = **один на (файл, track_index)**: `wav/music/<ФАЙЛ>/<ФАЙЛ>-<N>.wav`,
-  рендер `adlmidiplay <track.mid> -mono -s16` (или `adlmidiplay <file.xmi> -mono -s16 --song N` —
-  эквивалентно, измерено: `--song 2` для LORE01A = 36.7 с = трек 2). Заголовок WAV = 44100 Гц /
-  16 бит / 1 канал. **Склейку треков не делать** (см. правку Mavis ч.3 ниже).
-* **Куда:** `<repo>/game/audio/wav/music/` (рядом с голосом и эффектами) ⇒ порт играет музыку из
-  WAV, **в рантайме ни синтезатора, ни OPL-чипа** (§1, §5).
-* **Детерминизм:** два прогона → одинаковые sha256 WAV.
+  Therefore WAV = **one per (file, track_index)**: `wav/music/<FILE>/<FILE>-<N>.wav`,
+  render `adlmidiplay <track.mid> -mono -s16` (or `adlmidiplay <file.xmi> -mono -s16 --song N` —
+  equivalent, measured: `--song 2` for LORE01A = 36.7 s = track 2). WAV header = 44100 Hz /
+  16-bit / 1 channel. **Do not concatenate tracks** (see Mavis's edit part 3 below).
+* **Where:** `<repo>/game/audio/wav/music/` (next to voice and effects) ⇒ the port plays music from
+  WAV, **no synthesizer or OPL chip at runtime** (§1, §5).
+* **Determinism:** two runs → identical sha256 WAV.
 
-### Ш2. Куда это кладётся
+### Step 2. Where this goes
 
-* Подготовленное дерево: **`<repo>/game/audio/wav/`** (голос и эффекты отдельными подкаталогами)
-  и **`<repo>/game/audio/midi/`**. Каталог `game/*` в `.gitignore` (кроме `game/scenarios/` и
-  `game/logs/`) ⇒ **WAV/MIDI в git не попадают**, это правильно: после конвертации будет сотни МБ.
-* **Аудит XMI** (есть ли в музыке игровые команды и ветвления) — отдельный документ:
-  `docs/port/XMI-MUSIC-DATA-AUDIT.md`: игровых команд нет; внешний указатель ровно один —
-  маркер `HORSE-D1.ROL` (2 файла); loop/branch-контроллеров XMIDI нет; ветвление живёт
-  в коде игры (`cmd_playMusicTrack` → `snd_playTrack` → `_musicTrackMap`).
-* **Манифест — в репозиторий** (например `docs/port/audio-manifest.tsv` или `tools/audio/`),
-  рядом — команда воспроизведения дерева и версия оракула.
-* Список **исключённых** (SFX/VOC, связанные с MIDI/ADL) — отдельным файлом, **с обоснованием
-  по ссылке** (какая таблица/файл игры на него ссылается). Если исключений нет — так и напиши
-  и покажи, чем ты это проверял.
+* Prepared tree: **`<repo>/game/audio/wav/`** (voice and effects in separate subdirectories)
+  and **`<repo>/game/audio/midi/`**. The `game/*` directory is in `.gitignore` (except `game/scenarios/` and
+  `game/logs/`) ⇒ **WAV/MIDI do not go into git**, which is correct: after conversion there will be hundreds of MB.
+* **XMI audit** (whether the music contains game commands and branching) — separate document:
+  `docs/port/XMI-MUSIC-DATA-AUDIT.md`: no game commands; exactly one external pointer —
+  the `HORSE-D1.ROL` marker (2 files); no XMIDI loop/branch controllers; branching lives
+  in the game code (`cmd_playMusicTrack` → `snd_playTrack` → `_musicTrackMap`).
+* **Manifest — into the repository** (e.g. `docs/port/audio-manifest.tsv` or `tools/audio/`),
+  next to it — the command to play the tree and the oracle version.
+* List of **excluded** (SFX/VOC related to MIDI/ADL) — in a separate file, **with justification
+  by reference** (which table/file of the game references it). If there are no exclusions — say so
+  and show how you checked it.
 
-### Ш3. Порт играет из WAV (твоя зона: `lolcore/game/**`)
+### Step 3. The port plays from WAV (your area: `lolcore/game/**`)
 
-* Речь: путь воспроизведения переводится на подготовленный WAV (никакого `makeVOCStream` в
-  рантайме на пути голоса).
-* SFX: `loadSfxFile()` **сохраняет имя**, `playSoundEffect()` **реально играет** найденный
-  файл (таблица имён уже есть — `sound_lol.cpp:173`).
-* Реестр кодеков (`sound.cpp:357`) получает запись `.WAV`; legacy-записи не должны
-  использоваться на пути воспроизведения (сам код декодера можно оставить как эталон).
-* **Музыку в порту в этой волне не проигрываем** (решение по воспроизведению MIDI — следующая
-  волна, оператор решает). `playTrack()` не переписывай сейчас.
+* Speech: the playback path switches to the prepared WAV (no `makeVOCStream` in
+  the runtime on the voice path).
+* SFX: `loadSfxFile()` **stores the name**, `playSoundEffect()` **actually plays** the found
+  file (the name table already exists — `sound_lol.cpp:173`).
+* Codec registry (`sound.cpp:357`) gets a `.WAV` entry; legacy entries must not
+  be used on the playback path (the decoder code itself can be kept as a reference).
+* **We do not play music in the port in this wave** (the MIDI playback decision is the next
+  wave, the operator decides). Do not rewrite `playTrack()` now.
 
-### Ш4. Контракт ридера WAV (моя зона, проверь с моей стороны)
+### Step 4. WAV reader contract (my area, verify on my side)
 
 `lol::makeWAVStream(ReadStream *stream)` → `AudioBuffer`:
-* парсит RIFF/WAVE, берёт `fmt` (PCM, channels=1, bits=16, sampleRate) и `data`;
-* `rate()` = **44100 из заголовка** (не константа!), `data()` = 16-бит LE, `size()` = байты,
+* parses RIFF/WAVE, takes `fmt` (PCM, channels=1, bits=16, sampleRate) and `data`;
+* `rate()` = **44100 from the header** (not a constant!), `data()` = 16-bit LE, `size()` = bytes,
   `lengthMsec()` = samples/rate.
 
-### Ш5. Микшер 44100 (моя зона, делаю я)
+### Step 5. 44100 mixer (my area, I'm doing it)
 
-Дефолт микшера переключу на 44100, когда ассеты лягут (сейчас — `LOL_MIXER_RATE=44100` руками).
-`step` для 44100-ассетов = 1.0 (без ресемплинга), для legacy 22050 = 0.5. Проверь, что **твой**
-путь действительно отдаёт rate 44100 (см. ловушку в 2.3).
+I'll switch the mixer default to 44100 when the assets are in place (currently — `LOL_MIXER_RATE=44100` manually).
+`step` for 44100 assets = 1.0 (no resampling), for legacy 22050 = 0.5. Verify that **your**
+path really reports rate 44100 (see the trap in 2.3).
 
-### Ш6. Приёмка звука (измерение, не «по звуку в колонках»)
+### Step 6. Sound acceptance (measurement, not "by the sound in the speakers")
 
-* запись через **монитор** (`pw-record --target=<sink>.monitor`);
-* речь: спектр с центроидом > 2 кГц, длительность совпадает с манифестом;
-* эффекты: пик не «ровно одна частота», канал не пустой;
-* сценарий: интро — **все** голоса до конца (список: кто прозвучал, кто нет);
-* сценарий: **≥ 10 разных** SFX в игровой сцене (имя эффекта → файл → секунда).
+* recording via the **monitor** (`pw-record --target=<sink>.monitor`);
+* speech: spectrum with centroid > 2 kHz, duration matches the manifest;
+* effects: peak is not "exactly one frequency", channel is not empty;
+* scenario: intro — **all** voices to the end (list: who played, who didn't);
+* scenario: **≥ 10 different** SFX in a game scene (effect name → file → second).
 
-### Ш7. Гейт кадра
+### Step 7. Frame gate
 
-Перепрогнать гейт после звуковых изменений; в отчёте — sha кадра 600 и 2000.
-
----
-
-## 4. КРИТЕРИИ ПРИЪМКИ (чек-лист; всё измеримо)
-
-```
-A. Конвертер WAV есть, запускается одной командой, детерминирован (2 прогона → равные sha256)
-B. Манифест по английскому набору: 341 VOC + 135 WSA + 21 XMI + 19 ADL (расхождение — числом)
-C. Список исключений (MIDI/ADL-связанные SFX/VOC) с обоснованием по ссылке
-D. Каждый WAV: 44100 / 16 бит / моно / PCM; samples > 0; duration = исходная ±1 сэмпл
-   (проверка заголовков ВСЕХ файлов, не выборки)
-E. Порт: речь и SFX играют из WAV; runtime-декодер VOC не на пути воспроизведения
-F. Замер с монитора: речь — центроид > 2 кГц; эффекты — не тон; «канал не играл» = 98 % нулей
-G. Интро: все голоса до конца; ≥ 10 разных SFX в сцене (имя → файл → секунда)
-H. Гейт: кадр 600 = 071055dd59b87b30…, кадр 2000 = c468a7f9f9019868…
-I. WAV-rate доезжает в AudioBuffer::rate() (иначе высота уедет вдвое) — проверено замером
-J. XMI→MIDI СДЕЛАНО ГОТОВЫМ ИНСТРУМЕНТОМ (libADLMIDI xmi2mid), не своим парсером:
-   MIDI Type 1; каждый MIDI читается обратно; ноты > 0; темп и program'ы названы числами;
-   сказано, переносятся ли патчи XMI; детерминизм (2 прогона → равные sha256);
-   в репозитории — тексты лицензий взятых частей + tools/audio/PROVENANCE.md
-   (проект, URL, КОММИТ, версия, лицензия, зачем взято)
-K. Рендер музыки офлайн: MIDI→WAV и ADL→WAV, 44100/16/моно, детерминированно;
-   сравнение MIDI-рендера с ADL-рендером (длительности, структура) — числами, не на словах
-L. В порту НЕТ OPL2/FMOPL/эмулятора ADL/ADL/MIDI-плеера:
-   grep -rniE "opl2|fmopl|adl" lolcore/ port/ host/ — кроме .git и артефактов сборки
-   не должно быть ни новых исходников, ни вызовов; lolcore/platform/lol_opl2.h не закоммичен;
-   libADLMIDI — офлайн-инструмент, НЕ зависимость рантайма
-M. Коммиты: по одному на шаг, в origin/main, без force-push, перед пушем pull --rebase
-N. Отчёт: числа в чат (без markdown-таблиц — моноширинные блоки) + факты в плейбук
-```
+Re-run the gate after the sound changes; in the report — sha of frame 600 and 2000.
 
 ---
 
-## 5. ЧТО НЕ ДЕЛАТЬ
+## 4. ACCEPTANCE CRITERIA (checklist; everything is measurable)
 
-* **Не делать OPL2-чип, FMOPL, эмулятор ADL или плеер ADL/MIDI.** Направление отменено
-  оператором 13.11; 9,5 часа работы в эту сторону закрыты, код в репозиторий не идёт.
-* **Не писать свой парсер ADL/XMI/MIDI** (приказ оператора 13.11, 13:30 MSK): инструменты
-  готовые (§2.8). Свой парсер — только если инструмент не справился, и тогда сначала скажи
-  в отчёте, с чем именно не справился.
-* Вендоринг инструмента — **с лицензией и provenance** (§2.8.4), pin на конкретный коммит.
-  В рантайме порта инструмента быть не должно.
-* Не менять семантику игры, скрипты, правила, ИИ, тайминги микшера
+```
+A. WAV converter exists, runs with one command, is deterministic (2 runs → equal sha256)
+B. Manifest for the English set: 341 VOC + 135 WSA + 21 XMI + 19 ADL (discrepancy — as a number)
+C. List of exclusions (MIDI/ADL-related SFX/VOC) with justification by reference
+D. Every WAV: 44100 / 16 bit / mono / PCM; samples > 0; duration = original ±1 sample
+   (checking headers of ALL files, not a sample)
+E. Port: speech and SFX play from WAV; runtime VOC decoder is not on the playback path
+F. Measurement from the monitor: speech — centroid > 2 kHz; effects — not a tone; "channel didn't play" = 98 % zeros
+G. Intro: all voices to the end; ≥ 10 different SFX in the scene (name → file → second)
+H. Gate: frame 600 = 071055dd59b87b30…, frame 2000 = c468a7f9f9019868…
+I. WAV rate reaches AudioBuffer::rate() (otherwise the pitch will shift by half) — verified by measurement
+J. XMI→MIDI DONE WITH A READY-MADE TOOL (libADLMIDI xmi2mid), not with our own parser:
+   MIDI Type 1; every MIDI reads back; notes > 0; tempo and programs named as numbers;
+   stated whether XMI patches are carried over; determinism (2 runs → equal sha256);
+   in the repository — license texts of the taken parts + tools/audio/PROVENANCE.md
+   (project, URL, COMMIT, version, license, why taken)
+K. Offline music rendering: MIDI→WAV and ADL→WAV, 44100/16/mono, deterministic;
+   comparison of MIDI render with ADL render (durations, structure) — as numbers, not words
+L. The port has NO OPL2/FMOPL/ADL emulator/ADL/MIDI player:
+   grep -rniE "opl2|fmopl|adl" lolcore/ port/ host/ — except .git and build artifacts
+   there must be neither new sources nor calls; lolcore/platform/lol_opl2.h is not committed;
+   libADLMIDI is an offline tool, NOT a runtime dependency
+M. Commits: one per step, in origin/main, no force-push, pull --rebase before push
+N. Report: numbers in chat (no markdown tables — monospace blocks) + facts in the playbook
+```
+
+---
+
+## 5. WHAT NOT TO DO
+
+* **Do not make an OPL2 chip, FMOPL, ADL emulator, or ADL/MIDI player.** The direction was cancelled
+  by the operator on 13.11; 9.5 hours of work in this direction are closed, the code does not go into the repository.
+* **Do not write your own ADL/XMI/MIDI parser** (operator's order 13.11, 13:30 MSK): use ready-made
+  tools (§2.8). Write your own parser only if the tool failed, and then first say in the report exactly what it failed at.
+* Vendoring a tool — **with license and provenance** (§2.8.4), pin to a specific commit.
+  The tool must not be present in the port's runtime.
+* Do not change the game's semantics, scripts, rules, AI, mixer timings
   (`endTime`/`lengthMsec`/`getSoundElapsedTime`/`stopHandle`).
-* Не коммитить WAV/MIDI/бинарники в git.
-* Не трогать `host/linux/**` и `lolcore/data/**` — моя зона (ридер WAV и rate микшера — мои).
-* Не начинать с `fresh`, не трогай сейвы, не переписывай историю, не форсить push,
-  не делай `git checkout -- <file>` (съедает незакоммиченную работу).
-* Не затирать чужие артефакты: сборки, логи, build-каталоги.
-* Не коммитить временную диагностику.
+* Do not commit WAV/MIDI/binaries to git.
+* Do not touch `host/linux/**` and `lolcore/data/**` — that's my zone (the WAV reader and mixer rate are mine).
+* Do not start with `fresh`, do not touch saves, do not rewrite history, do not force push,
+  do not do `git checkout -- <file>` (it eats uncommitted work).
+* Do not overwrite other people's artifacts: builds, logs, build directories.
+* Do not commit temporary diagnostics.
 
 ---
 
-## 6. КАК ЗАБРАТЬ МОИ КОММИТЫ
+## 6. HOW TO PULL MY COMMITS
 
 ```
 cd /workspace/lol
@@ -507,182 +505,182 @@ git fetch /workspace/play/mavis-w7b.bundle refs/heads/mavis-cursor:refs/heads/ma
 git merge --ff-only mavis/w7b
 ```
 
-Состав: `aa38e1a3` (ридер WAV `lol::makeWAVStream` + проверка `lolcore/tools/check_wav_reader.cpp`),
-`43dbff7e` (`LOL_MIXER_RATE` в микшере хоста), `3b8876f7` (этот документ, старая версия v1).
+Contents: `aa38e1a3` (WAV reader `lol::makeWAVStream` + check `lolcore/tools/check_wav_reader.cpp`),
+`43dbff7e` (`LOL_MIXER_RATE` in the host mixer), `3b8876f7` (this document, old version v1).
 
-Если `git merge --ff-only` не идёт (грязное дерево) — **НЕ делай reset/checkout/clean**:
-напиши, я перезалью иначе.
-
----
-
-## 7. ОТЧЁТ (мне, в чат сессии)
-
-1. Что сделано **по шагам**, с числами: сколько конвертировано (VOC / WSA / ADL), сколько
-   исключено и почему, сколько файлов проверено по заголовкам, объём дерева.
-2. Диагноз «lands of... и тишина»: где цепочка рвётся (списком голосов, три ветки).
-3. Что реально слышно: измерение (rate/сэмплы/длительность/спектр), не «звук есть».
-4. MIDI: по каждому треку — треки, ноты, длительность, темп, program'ы; таблица соответствия
-   инструментов; открытые вопросы по соответствию (если есть).
-5. Гейт: sha кадра 600 и 2000.
-6. Блокеры — с точкой, где нужен мой ход (моя зона / решение оператора).
-7. Медиа-кадр: кадр игры со звуком (по правилам сессии — минимум один кадр в сообщении).
-
-Факты — в общий плейбук `/workspace/play/PLAYBOOK.md` (append-only, запись под `flock`,
-чужие блоки не трогать).
+If `git merge --ff-only` doesn't go through (dirty tree) — **DO NOT do reset/checkout/clean**:
+write to me, I'll re-upload it differently.
 
 ---
 
-## 8. ПРИОРИТЕТ
+## 7. REPORT (to me, in the session chat)
+
+1. What was done **step by step**, with numbers: how much was converted (VOC / WSA / ADL), how much
+   was excluded and why, how many files were checked by headers, the size of the tree.
+2. Diagnosis of "lands of... and silence": where the chain breaks (as a list of voices, three branches).
+3. What is actually audible: measurement (rate/samples/duration/spectrum), not "there is sound".
+4. MIDI: for each track — tracks, notes, duration, tempo, programs; instrument mapping
+   table; open questions about the mapping (if any).
+5. Gate: sha of frame 600 and 2000.
+6. Blockers — with the point where my move is needed (my zone / operator's decision).
+7. Media frame: a frame of the game with sound (per session rules — at least one frame in the message).
+
+Facts — in the shared playbook `/workspace/play/PLAYBOOK.md` (append-only, write under `flock`,
+do not touch other people's blocks).
+
+---
+
+## 8. PRIORITY
 
 ```
-1) Ш0 — диагноз тишины (числа)              ← без него конвертация вслепую
-2) Ш1 — конвертер WAV + манифест            ← фундамент
-3) Ш3 + Ш6 — порт играет WAV, измерение     ← то, что оператор услышит
-4) Ш1б — XMI→MIDI готовым инструментом      ← второе требование приказа
-5) Ш1в — рендер музыки в WAV офлайн         ← порт играет музыку из WAV
-6) Ш2 — раскладка/манифест в репозиторий    ← оформление
-7) Ш7 — гейт кадра                          ← страховка
+1) Step 0 — silence diagnosis (numbers)              ← without it, conversion is blind
+2) Step 1 — WAV converter + manifest            ← foundation
+3) Step 3 + Step 6 — the port plays WAV, measurement     ← what the operator will hear
+4) Step 1b — XMI→MIDI with a ready-made tool      ← the second requirement of the order
+5) Step 1c — offline music rendering to WAV         ← the port plays music from WAV
+6) Step 2 — layout/manifest into the repository    ← paperwork
+7) Step 7 — frame gate                          ← safety net
 ```
 
-**Музыка:** в этой волне — XMI→MIDI (готовым инструментом) и офлайн-рендер в WAV. Порт играет
-музыку из WAV, синтезатора и OPL-чипа в рантайме нет. Выбор источника для рендера (MIDI из XMI
-или сам ADL) сделан за тебя так: **рендер MIDI** — потому что MIDI и есть требуемый современный
-формат и цепочка «XMI→MIDI→WAV» воспроизводима одним набором инструментов; рендер ADL — эталон
-для сверки. Если числа покажут, что ADL-рендер честнее (аранжировка ближе к оригиналу), скажи
-в отчёте — решение приму по твоим числам.
+**Music:** in this wave — XMI→MIDI (with a ready-made tool) and offline rendering to WAV. The port plays
+music from WAV; there is no synthesizer or OPL chip in the runtime. The choice of source for rendering (MIDI from XMI
+or ADL itself) was made for you as follows: **render MIDI** — because MIDI is the required modern
+format and the "XMI→MIDI→WAV" chain is reproducible with one set of tools; ADL rendering is the reference
+for comparison. If the numbers show that ADL rendering is more faithful (arrangement closer to the original), say
+so in the report — I'll decide based on your numbers.
 
-### ⚠️ Правка Mavis (13.11.2026, вечер): WSA = 135, а не 337
+### ⚠️ Mavis correction (13.11.2026, evening): WSA = 135, not 337
 
-В прошлой редакции этого задания было «**WSA: 337** = 96 + 39» — это была **моя ошибка**
-(арифметика: 96 + 39 = 135). Пересчитано на хосте 13.11.2026 по каталогам
-`extracted/data/eng/*.pak` и `extracted/data/general.pak/`:
+In the previous revision of this task it said "**WSA: 337** = 96 + 39" — that was **my mistake**
+(arithmetic: 96 + 39 = 135). Recounted on the host on 13.11.2026 by directories
+`extracted/data/eng/*.pak` and `extracted/data/general.pak/`:
 
 ```
-WSA  = 135 =  96 (eng/*.pak) + 39 (general.pak)   # music.pak и startup.pak — без WSA
-VOC  = 341 = 126 (eng/, включая introvoc.pak) + 215 (voc.pak)
+WSA  = 135 =  96 (eng/*.pak) + 39 (general.pak)   # music.pak and startup.pak — no WSA
+VOC  = 341 = 126 (eng/, including introvoc.pak) + 215 (voc.pak)
 XMI  =  21 =   3 (eng/*) + 1 (general.pak) + 15 (music.pak) + 2 (startup.pak)
 ADL  =  19 =   3 (eng/*) + 1 (general.pak) + 15 (music.pak)
 ```
 
-### ⚠️ Правка Mavis (13.11.2026, ночь): WSA — это анимации, а SFX лежат среди VOC
+### ⚠️ Mavis correction (13.11.2026, night): WSA are animations, while SFX are among VOC
 
-Первая правка (выше) починила **число** (337 → 135). Эта правка — **смысл**: моя строка
-«все SFX, не связанные с MIDI/ADL (`.WSA`) → WAV» была неверна по существу.
-`.WSA`-члены этого набора — shape-анимации (WSAMovie), звука в них нет; цифровые
-эффекты игры — это **члены VOC** (см. п. 2.1.1 с цепочкой доказательств).
+The first correction (above) fixed the **count** (337 → 135). This correction fixes the **meaning**: my line
+"all SFX not related to MIDI/ADL (`.WSA`) → WAV" was fundamentally wrong.
+The `.WSA` members of this set are shape animations (WSAMovie), there is no sound in them; the game's digital
+effects are **VOC members** (see item 2.1.1 with the chain of evidence).
 
-Что меняется в задании:
+What changes in the task:
 
-* WAV делается для **341 VOC** (речь + эффекты) и для **21 XMI** (MIDI + рендер).
-* **135 WSA не конвертируются** и идут в исключения с доказательством из заголовка;
-  плейсхолдер-WAV для них запрещён (тишина выглядит как «звук есть»).
-* Перепись по-прежнему по членам: **341 / 135 / 21 / 19**.
+* WAV is made for **341 VOC** (speech + effects) and for **21 XMI** (MIDI + render).
+* **135 WSA are not converted** and go into exceptions with evidence from the header;
+  a placeholder WAV for them is forbidden (silence looks like "there is sound").
+* The census is still by members: **341 / 135 / 21 / 19**.
 
-Перепись членов набора = **341 VOC + 135 WSA + 21 XMI + 19 ADL** — это число *разных членов*,
-а не число строк манифеста (строк больше: отдельная строка на каждый MIDI-трек).
+Census of set members = **341 VOC + 135 WSA + 21 XMI + 19 ADL** — this is the number of *distinct members*,
+not the number of manifest rows (there are more rows: a separate row for each MIDI track).
 
-### Форма манифеста (одна таблица, строка на каждый конвертируемый ассет)
+### Manifest form (one table, a row for each convertible asset)
 
-| source_format | строк | midi_path | wav_path |
+| source_format | rows | midi_path | wav_path |
 |---|---|---|---|
-| `VOC` | 341 | пусто | WAV этого голоса |
-| `WSA` | 135 | пусто | WAV этого эффекта |
-| `XMI` | по числу треков (субсонгов) | файл трека (`midi_format` = **2** для многотрековых XMI и **0** для однотрековых — `LOLSYSEX`, `LOLTITLE`; `ntrks=1`; `track_index=0..N-1`) | WAV трека: `wav/music/<ФАЙЛ>/<ФАЙЛ>-<N>.wav` |
-| `ADL` | по числу треков XMI-сиблинга | пусто | WAV одноимённого XMI-сиблинга **с тем же track_index** + причина в отдельной колонке (`wav_status = ALIAS_XMI_SIBLING`) |
+| `VOC` | 341 | empty | WAV of this voice |
+| `WSA` | 135 | empty | WAV of this effect |
+| `XMI` | by number of tracks (subsongs) | track file (`midi_format` = **2** for multi-track XMI and **0** for single-track — `LOLSYSEX`, `LOLTITLE`; `ntrks=1`; `track_index=0..N-1`) | WAV of the track: `wav/music/<FILE>/<FILE>-<N>.wav` |
+| `ADL` | by number of tracks of the XMI sibling | empty | WAV of the same-name XMI sibling **with the same track_index** + reason in a separate column (`wav_status = ALIAS_XMI_SIBLING`) |
 
-**Колонка `notes`** (число note_on в SMF) обязательна для строк XMI: 121 субсонг из 281 — пустые
-SMF без нот, их рендер = 998.458 мс цифровой тишины, и без отдельного признака они по
-`sha256_wav` неотличимы от музыки (тишина не должна выглядеть как «звук есть»).
+The **`notes` column** (number of note_on in SMF) is mandatory for XMI rows: 121 subsongs out of 281 are empty
+SMFs without notes, their render = 998.458 ms of digital silence, and without a separate flag they are
+indistinguishable from music by `sha256_wav` (silence must not look like "there is sound").
 
-У каждого из 19 ADL есть одноимённый XMI-сиблинг в том же `.pak`
-(`LORE01A.ADL` ↔ `LORE01A.XMI` … `LORESFX.ADL` ↔ `LORESFX.XMI`); `LOLSYSEX.XMI` и
-`LOLTITLE.XMI` — два XMI без ADL. Отдельного конвертера ADL→MIDI в libADLMIDI нет
-(в исходниках нет ни `adl2midi`, ни `Convert_adl`), поэтому музыка берётся из XMI-сиблинга.
+Each of the 19 ADLs has a same-name XMI sibling in the same `.pak`
+(`LORE01A.ADL` ↔ `LORE01A.XMI` … `LORESFX.ADL` ↔ `LORESFX.XMI`); `LOLSYSEX.XMI` and
+`LOLTITLE.XMI` are two XMIs without ADL. There is no separate ADL→MIDI converter in libADLMIDI
+(in the sources there is neither `adl2midi` nor `Convert_adl`), so the music is taken from the XMI sibling.
 
-Приёмочные чекеры лежат в репозитории: `docs/port/acceptance/check_midi_manifest.py`,
+Acceptance checkers are in the repository: `docs/port/acceptance/check_midi_manifest.py`,
 `docs/port/acceptance/check_wav_manifest.py`,
-`docs/port/acceptance/test_check_midi_manifest.py` (самопроверка 7/7).
+`docs/port/acceptance/test_check_midi_manifest.py` (self-check 7/7).
 
-### ⚠️ Правка Mavis (13.11.2026, вечер, ч.2): формат SMF — 2 **или** 0, и перепись = 21 член
+### ⚠️ Mavis correction (13.11.2026, evening, part 2): SMF format — 2 **or** 0, and census = 21 members
 
-Измерено на хосте по каноническому набору `w7b/work/midi/` (**281 MIDI-файл** из 21 XMI):
-
-```
-279 файлов: MThd format=2, ntrks=1   (все многотрековые XMI)
-  2 файла: MThd format=0, ntrks=1   (однотрековые XMI: LOLSYSEX, LOLTITLE)
-```
-
-Готовый инструмент `xmi2mid` для однотрекового XMI пишет **Type 0** — это его штатный вывод,
-а не дефект. Поэтому в манифесте пиши **то, что в файле**: `midi_format=2` у 279 треков и
-`midi_format=0` у двух однотрековых; `ntrks=1` везде. Слово «Type 1» не пиши нигде.
-
-Перепись набора — это **члены**, а не уникальные содержимое: 21 член XMI даёт **20 каталогов**
-вывода, потому что `eng/general.pak/LORESFX.XMI` и `general.pak/LORESFX.XMI` **побайтово идентичны**
-(sha256 `583b2e7907af9462…`). В манифесте перечисли **оба** члена (с одинаковым sha256 и
-одинаковыми midi-выходами) — иначе перепись даст 20 вместо 21.
-
-Каталоги `w7b/work/xmi/` (33 файла — первый проход по трём XMI) — устаревшие дубликаты;
-канон — `w7b/work/midi/`. В манифест бери только канон, иначе `track_index` продублируется.
-
-Приёмочный чекер `docs/port/acceptance/check_midi_manifest.py` обновлён: принимает
-tool-native форматы **0 и 2** (Type 1 — отказ), считает членов по всем строкам.
-Самопроверка `test_check_midi_manifest.py` — **8/8**.
-
-### ⚠️ Правка Mavis (13.11.2026, вечер, ч.3): команда рендера WAV
-
-В прошлых редакциях здесь и в моих steer'ах было `adlmidiplay -w -s16 -mono <track.mid>` —
-**порядок был неверный, это моя ошибка**. Измерено на хосте 13.11.2026:
+Measured on the host against the canonical set `w7b/work/midi/` (**281 MIDI files** from 21 XMI):
 
 ```
-adlmidiplay <файл> -mono -s16      # rc=0, WAV = <файл>.wav рядом с исходником
-                                   # 44100 Гц / 16 бит / 1 канал
-adlmidiplay <файл> -w -s16 -mono   # rc=1, "Can't open a custom bank file: Invalid data stream"
-                                   # (флаги перед именем файла: -w уходит в слот банка)
-adlmidiplay <файл> -s16 -mono      # то же самое
+279 files: MThd format=2, ntrks=1   (all multi-track XMI)
+  2 files: MThd format=0, ntrks=1   (single-track XMI: LOLSYSEX, LOLTITLE)
 ```
 
-* **Имя файла — первым**, опции — после. Флаг `-w` в этой сборке не нужен и вреден: WAV и так пишется.
-* **`-mono` обязателен**: без него инструмент пишет **стерео** (2 канала). `-s16` можно оставить
-  (16 бит и так по умолчанию).
-* Выход: `<файл>.wav` **рядом с входным файлом** — учитывай это в раскладке вывода.
-* **Type 2 читается**: `adlmidiplay` без проблем читает SMF Type 2 (то, что даёт `xmi2mid`),
-  так что путь MIDI → WAV работает.
-* **ADL эта сборка не читает**: `adlmidiplay LORE01A.ADL -mono -s16` → rc=2,
-  «Unknown or unsupported file format» (и в верхнем регистре, и в нижнем). Значит, WAV для
-  ADL-строки манифеста = WAV одноимённого XMI-сиблинга, причина — в отдельной колонке.
-* **Рендер XMI целиком даёт только первый трек** (LORE01A.XMI → 44032 сэмпла = трек 0, и он
-  пуст: 998.458 мс цифровой тишины), а `xmi2mid <файл>` без `--all` тоже даёт только первый
-  субсонг. Значит путь только по трекам: `xmi2mid <файл> --all` → по SMF на субсонг, затем
-  `adlmidiplay <track.mid> -mono -s16`. **WAV песни = WAV одного трека, не конкатенация**
-  (правка Mavis ч.3 ниже: треки XMI — это *разные темы*, а не партии одной песни).
+The ready-made tool `xmi2mid` for single-track XMI writes **Type 0** — that is its standard output,
+not a defect. So in the manifest write **what is in the file**: `midi_format=2` for the 279 tracks and
+`midi_format=0` for the two single-track ones; `ntrks=1` everywhere. Do not write the words "Type 1" anywhere.
 
-### ⚠️ Правка Mavis (13.11.2026, ночь, ч.3): музыка — это (файл, индекс трека), а не «песня»
+The set census counts **members**, not unique contents: 21 XMI members yield **20 output
+directories**, because `eng/general.pak/LORESFX.XMI` and `general.pak/LORESFX.XMI` are **byte-for-byte identical**
+(sha256 `583b2e7907af9462…`). In the manifest list **both** members (with the same sha256 and
+the same midi outputs) — otherwise the census will give 20 instead of 21.
 
-Измерено 13.11.2026 на хосте (libADLMIDI `7e6e045`, XMI из `extracted/data/`).
+The directories `w7b/work/xmi/` (33 files — the first pass over three XMI) are outdated duplicates;
+the canonical one is `w7b/work/midi/`. Include only the canonical one in the manifest, otherwise `track_index` will be duplicated.
 
-* **Оракул играет один трек внутри файла** — `sound_lol.cpp:247-270`: `loadSoundFile("LORE%02d%c")`
-  + `playTrack(_musicTrackMap[t + 2])`. В ADL-файле несколько песен, игра выбирает индексом.
-* **В XMI эти треки — разные темы, а не одновременные партии.** `adlmidiplay` печатает
-  «Track count: 1» и «Attempt to load song number: 0 / 11» для `LORE01A.XMI` ⇒ 11 субсонгов,
-  каждый со своей темой. Длины субсонгов LORE01A (с): 1.0, 1.0, 36.7, 18.1, 39.6, 27.8, **90.3**,
-  41.0, 27.7, 35.3, 1.0 ⇒ сумма 319.6 с при максимуме 90.3 с. **Склейка раздувает музыку в
-  3–4 раза и играет разные темы подряд** — этого делать нельзя.
-* **Путь инструмента:** `xmi2mid <файл> --all` → по SMF на субсонг (Type 2, ntrks=1);
-  `adlmidiplay <track.mid> -mono -s16` → WAV трека; эквивалентно
-  `adlmidiplay <файл>.xmi -mono -s16 --song N` (проверено: LORE01A `--song 2` = 36.7 с = трек 2).
-  `adlmidiplay <файл>.xmi` **без** `--song` даёт 1 с тишины — не использовать.
-* **Пустые субсонги:** 121 из 281 = 998.458 мс цифровой тишины (peak 0, ноль ненулевых
-  сэмплов) ⇒ отдельная колонка в манифесте обязательна.
-* **Темпо (исправлено 13.11.2026):** темпо-события в исходнике ЕСТЬ, и конвертер их
-  сохраняет — во всех 281 SMF есть FF 51, значения 24–180 BPM (чаще 120/84/60/72/96).
-  Прежнее утверждение Mavis («темпо-событий нет, рендер на 120 BPM») было ошибкой
-  сломанного парсера SMF — в `PROVENANCE.md` это ограничение НЕ указывать.
-* **Не музыка:** `LOLTITLE.XMI` и `LOLSYSEX.XMI` ⇒ 100 % тишина (11.4 с / 11.3 с): в их SMF только
-  SysEx и текстовые мета-данные («WESTWOOD STUDIOS Presents Lands of Lore»), нот нет ⇒ это титры
-  и банк инструментов ⇒ в `excluded.tsv` с обоснованием, из `wav/music/` убрать.
-* **Что проверяет приёмка:** строка манифеста на каждый (член XMI, track_index) с `track_index`,
-  колонкой `notes`/`wav_status`, WAV 44100/16/моно по пути `wav/music/<ФАЙЛ>/<ФАЙЛ>-<N>.wav`;
-  census по членам прежний (341 VOC / 135 WSA / 21 XMI / 19 ADL); **склейки в `wav/music/` нет**.
-* **Соответствие индексов оригиналу** (какой трек ADL = какой субсонг XMI) исполнитель
-  **проверяет против оракула** — через `snd_playTrack` и таблицу `_musicTrackMap` в STATICRES;
-  это не «догадка по имени файла».
+The acceptance checker `docs/port/acceptance/check_midi_manifest.py` has been updated: it accepts
+tool-native formats **0 and 2** (Type 1 — rejected), and counts members across all rows.
+The self-test `test_check_midi_manifest.py` — **8/8**.
+
+### ⚠️ Mavis correction (13.11.2026, evening, part 3): the WAV render command
+
+In previous revisions here and in my steers there was `adlmidiplay -w -s16 -mono <track.mid>` —
+**the order was wrong, this was my mistake**. Measured on host 13.11.2026:
+
+```
+adlmidiplay <file> -mono -s16      # rc=0, WAV = <file>.wav next to the source
+                                   # 44100 Hz / 16 bit / 1 channel
+adlmidiplay <file> -w -s16 -mono   # rc=1, "Can't open a custom bank file: Invalid data stream"
+                                   # (flags before the file name: -w goes into the bank slot)
+adlmidiplay <file> -s16 -mono      # the same thing
+```
+
+* **The file name comes first**, options after. The `-w` flag is not needed in this build and is harmful: the WAV is written anyway.
+* **`-mono` is mandatory**: without it the tool writes **stereo** (2 channels). `-s16` can be left in
+  (16 bit is the default anyway).
+* Output: `<file>.wav` **next to the input file** — take this into account in the output layout.
+* **Type 2 is read**: `adlmidiplay` reads SMF Type 2 without problems (what `xmi2mid` produces),
+  so the MIDI → WAV path works.
+* **This build does not read ADL**: `adlmidiplay LORE01A.ADL -mono -s16` → rc=2,
+  "Unknown or unsupported file format" (both in uppercase and lowercase). So the WAV for
+  the ADL row of the manifest = the WAV of the same-named XMI sibling, with the reason in a separate column.
+* **Rendering XMI as a whole gives only the first track** (LORE01A.XMI → 44032 samples = track 0, and it
+  is empty: 998.458 ms of digital silence), and `xmi2mid <file>` without `--all` also gives only the first
+  subsong. So the path is track-by-track only: `xmi2mid <file> --all` → one SMF per subsong, then
+  `adlmidiplay <track.mid> -mono -s16`. **The song's WAV = the WAV of a single track, not a concatenation**
+  (Mavis correction part 3 below: XMI tracks are *different themes*, not parts of one song).
+
+### ⚠️ Mavis correction (13.11.2026, night, part 3): music is (file, track index), not a "song"
+
+Measured on 13.11.2026 on the host (libADLMIDI `7e6e045`, XMI from `extracted/data/`).
+
+* **The Oracle plays one track inside the file** — `sound_lol.cpp:247-270`: `loadSoundFile("LORE%02d%c")`
+  + `playTrack(_musicTrackMap[t + 2])`. An ADL file contains several songs; the game selects one by index.
+* **In XMI these tracks are different themes, not simultaneous parts.** `adlmidiplay` prints
+  «Track count: 1» and «Attempt to load song number: 0 / 11» for `LORE01A.XMI` ⇒ 11 subsongs,
+  each with its own theme. Subsong lengths of LORE01A (s): 1.0, 1.0, 36.7, 18.1, 39.6, 27.8, **90.3**,
+  41.0, 27.7, 35.3, 1.0 ⇒ total 319.6 s with a maximum of 90.3 s. **Concatenation inflates the music by
+  3–4 times and plays different themes in sequence** — this must not be done.
+* **Tool path:** `xmi2mid <file> --all` → one SMF per subsong (Type 2, ntrks=1);
+  `adlmidiplay <track.mid> -mono -s16` → WAV of the track; equivalently
+  `adlmidiplay <file>.xmi -mono -s16 --song N` (verified: LORE01A `--song 2` = 36.7 s = track 2).
+  `adlmidiplay <file>.xmi` **without** `--song` gives 1 s of silence — do not use.
+* **Empty subsongs:** 121 of 281 = 998.458 ms of digital silence (peak 0, zero non-zero
+  samples) ⇒ a separate column in the manifest is mandatory.
+* **Tempo (fixed 13.11.2026):** tempo events ARE present in the source, and the converter
+  preserves them — all 281 SMFs have FF 51, values 24–180 BPM (most often 120/84/60/72/96).
+  The earlier Mavis claim («no tempo events, rendering at 120 BPM») was an error
+  of a broken SMF parser — do NOT state this limitation in `PROVENANCE.md`.
+* **Not music:** `LOLTITLE.XMI` and `LOLSYSEX.XMI` ⇒ 100 % silence (11.4 s / 11.3 s): their SMFs contain only
+  SysEx and text metadata («WESTWOOD STUDIOS Presents Lands of Lore»), no notes ⇒ these are credits
+  and an instrument bank ⇒ put in `excluded.tsv` with justification, remove from `wav/music/`.
+* **What acceptance checks:** a manifest row for each (XMI member, track_index) with `track_index`,
+  a `notes`/`wav_status` column, WAV 44100/16/mono at path `wav/music/<FILE>/<FILE>-<N>.wav`;
+  census by members unchanged (341 VOC / 135 WSA / 21 XMI / 19 ADL); **no concatenations in `wav/music/`**.
+* **Index correspondence to the original** (which ADL track = which XMI subsong) the implementer
+  **verifies against the oracle** — via `snd_playTrack` and the `_musicTrackMap` table in STATICRES;
+  this is not a «guess by file name».

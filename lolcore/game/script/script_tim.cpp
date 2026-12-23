@@ -693,15 +693,15 @@ void TIMInterpreter::setupTextPalette(uint index, int fadePalette) {
 int TIMInterpreter::initAnimStruct(int index, const char *filename, int x, int y, int, int offscreenBuffer, uint16 wsaFlags) {
 	Movie *wsa = nullptr;
 
-	const bool isLoLDemo = _vm->gameFlags().isDemo && !_vm->gameFlags().isTalkie && _vm->game() == lol::kGameLol;
+	const bool isDemoMode = _vm->gameFlags().isDemo && !_vm->gameFlags().isTalkie && _vm->game() == lol::kGameLol;
 
-	if (isLoLDemo || _vm->gameFlags().platform == lol::kPlatformPC98 || _currentTim->isLoLOutro)
+	if (isDemoMode || _vm->gameFlags().platform == lol::kPlatformPC98 || _currentTim->isLoLOutro)
 		_drawPage2 = 0;
 	else
 		_drawPage2 = 8;
 
 	uint16 wsaOpenFlags = 0;
-	if (isLoLDemo) {
+	if (isDemoMode) {
 		if (!(wsaFlags & 0x10))
 			wsaOpenFlags |= 1;
 	} else {
@@ -722,7 +722,7 @@ int TIMInterpreter::initAnimStruct(int index, const char *filename, int x, int y
 	// it.
 	if (_screen->trueColour() ? _screen->portHasMember(file.c_str(), true)
 		                          : _vm->resource()->exists(file.c_str())) {
-		if (isLoLDemo)
+		if (isDemoMode)
 			wsa = new WSAMovie_v1(_vm);
 		else
 			wsa = new WSAMovie_v2(_vm);
@@ -732,7 +732,7 @@ int TIMInterpreter::initAnimStruct(int index, const char *filename, int x, int y
 	}
 
 	if (wsa && wsa->opened()) {
-		if (isLoLDemo) {
+		if (isDemoMode) {
 			if (x == -1) {
 				int16 t = int8(320 - wsa->width());
 				uint8 v = int8(t & 0x00FF) - int8((t & 0xFF00) >> 8);
@@ -916,8 +916,8 @@ int TIMInterpreter::cmd_initWSA(const uint16 *param) {
 
 	// The flag of the camp of the prologue (SITEFLAG.WSA): the animation of
 	// it is left out (the ruling of the operator of the 17th of December:
-	// "во время prologue выключить анимацию SITEFLAG.WSA, проще ей
-	// пожертвовать").  The slot of the flag of the animator is reset, so
+	// "during the prologue disable the SITEFLAG.WSA animation, it's easier
+	// to sacrifice it").  The slot of the flag of the animator is reset, so
 	// that the frames of the function draw nothing.
 	if (!strcasecmp(filename, "SITEFLAG") || !strcasecmp(filename, "SITEFLAG.WSA")) {
 		if (getenv("LOL_TRACE_SCENES"))

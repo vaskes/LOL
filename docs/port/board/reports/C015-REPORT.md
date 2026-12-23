@@ -11,8 +11,8 @@ for 'https://github.com'"), the branch was pushed to gitea instead:
 
 ## What was done
 
-The operator (17.12): "HIST27.CPS — опять поломана палитра — не сохранилась
-твоя правка". Measured on the kit (both packs and the table):
+The operator (17.12): "HIST27.CPS — the palette is broken again — your fix
+was not saved". Measured on the kit (both packs and the table):
 
 * the base pack `game/graphics/png/CPS/HIST27.CPS/frame_000.png` is the
   sepia of W42.66 (sha `c6c12220…`, 19139 B) and the table

@@ -7,8 +7,8 @@ Card date: 2026-12-17, base: main 7a11585
 
 ## The report
 
-The operator (17.12.2026): "HIST27.CPS — опять поломана палитра — не
-сохранилась твоя правка". W42.66 (16.12) made the page the sepia of the
+The operator (17.12.2026): "HIST27.CPS — the palette is broken again — your
+fix was not saved". W42.66 (16.12) made the page the sepia of the
 history (`docs/port/notes/W42.66-THE-SEPIA-OF-HIST27.md`); the page the
 operator runs shows the broken palette again (the wrapped sepia / cyan
 `(0,222,190)` of the W42.66 analysis, or another wrong palette — look at

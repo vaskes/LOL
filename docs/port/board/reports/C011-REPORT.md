@@ -28,7 +28,7 @@ Base: origin/main 5e557838 (the main after C009; C010 ran in parallel, own workt
   channels), a ring of 16 prepared buffers; the write gives the device the
   samples and goes on (a full ring loses the step, the device keeps
   playing); a device that is not there is reported once
-  (`lolcore: звука нет (%s), попытки продолжаются без сообщений`), retried
+  (`lolcore: no sound (%s), retries continue without messages`), retried
   with the growing wait of the Linux loop, and the mixer keeps its tempo;
   at the end `lolcore: the mixer was late %u times, the longest delay %u
   ms`. The pacing is `std::chrono::steady_clock` against the step length.

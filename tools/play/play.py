@@ -1,61 +1,61 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""play.py — кадры и ввод для Lands of Lore. Все координаты — канвас игры 320x200.
+"""play.py — frames and input for Lands of Lore. All coordinates are the game canvas 320x200.
 
-    python3 play.py launch             запустить игру (native 320x200) на своём DISPLAY
-    python3 play.py fresh              начать С НУЛЯ: свой сейв-каталог, без загрузки сейва
-    python3 play.py shot [имя] [--note ТЕКСТ]
-                                       кадр -> <каталог сессии>/frame.png (ровно 320x200)
-                                       копия -> <каталог сессии>/frames/NNNN-подпись.png
-                                       печатает готовый тег MEDIA:<путь> для отчёта
-    python3 play.py click X Y          левый клик по координатам канваса
-    python3 play.py rclick X Y         правый клик
-    python3 play.py dclick X Y         двойной клик
-    python3 play.py move X Y           переместить курсор (без клика)
-    python3 play.py key Return Up      нажать клавиши ( имена xdotool )
-    python3 play.py type ТЕКСТ         напечатать текст
-    python3 play.py crop X Y W H       вырезка области, увеличенная x4
-    python3 play.py frames [N]         последние N кадров с подписями
-    python3 play.py state              геометрия окна + хвост телеметрии
-    python3 play.py who                кто я: сессия, DISPLAY, pid, окно, сейвы, кадры
-    python3 play.py enforce            принудительно 320x200 @ (0,0)
-    python3 play.py verify             проверить native 320x200 (рамка контента)
-    python3 play.py restart            перезапустить игру native (своя сессия!)
-    python3 play.py stop               остановить ТОЛЬКО свой экземпляр игры
-    python3 play.py note ТЕКСТ ...     дописать в ОБЩИЙ playbook (append, flock)
-    python3 play.py playbook [N]       показать хвост общего playbook
+    python3 play.py launch             launch the game (native 320x200) on your own DISPLAY
+    python3 play.py fresh              start FROM SCRATCH: own save directory, without loading a save
+    python3 play.py shot [name] [--note TEXT]
+                                       frame -> <session directory>/frame.png (exactly 320x200)
+                                       copy -> <session directory>/frames/NNNN-caption.png
+                                       prints a ready MEDIA:<path> tag for the report
+    python3 play.py click X Y          left click at canvas coordinates
+    python3 play.py rclick X Y         right click
+    python3 play.py dclick X Y         double click
+    python3 play.py move X Y           move the cursor (without clicking)
+    python3 play.py key Return Up      press keys (xdotool names)
+    python3 play.py type TEXT          type text
+    python3 play.py crop X Y W H       crop a region, enlarged x4
+    python3 play.py frames [N]         last N frames with captions
+    python3 play.py state              window geometry + telemetry tail
+    python3 play.py who                who am I: session, DISPLAY, pid, window, saves, frames
+    python3 play.py enforce            force 320x200 @ (0,0)
+    python3 play.py verify             verify native 320x200 (content frame)
+    python3 play.py restart            restart the game native (own session!)
+    python3 play.py stop               stop ONLY your own game instance
+    python3 play.py note TEXT ...      append to the SHARED playbook (append, flock)
+    python3 play.py playbook [N]       show the tail of the shared playbook
 
-Правила, зашитые в код:
-  * окно игры всегда держится ровно 320x200 и в (0,0) — каждая команда это проверяет;
-  * координаты, которые ты передаёшь, — это пиксели канваса игры (0..319, 0..199);
-    они же координаты в frame.png; двигать мышь в «экранных» координатах не нужно;
-  * frame.png всегда ровно 320x200. frame@2x.png — тот же кадр x2, только для чтения
-    мелкого текста; координаты для клика бери из frame.png, а не из frame@2x.png;
-  * каждый кадр копируется в frames/ под номером и подписью, и команда печатает строку
-    "MEDIA:<путь>" — вставь её в отчёт, и оператор увидит картинку;
-  * если нужен читаемый кусок — crop X Y W H, он печатает координаты своего куска.
+Rules baked into the code:
+  * the game window is always exactly 320x200 at (0,0) — every command checks this;
+  * the coordinates you pass are pixels of the game canvas (0..319, 0..199);
+    they are also the coordinates in frame.png; there is no need to move the mouse in "screen" coordinates;
+  * frame.png is always exactly 320x200. frame@2x.png is the same frame x2, only for reading
+    small text; take click coordinates from frame.png, not from frame@2x.png;
+  * every frame is copied to frames/ with a number and a caption, and the command prints the line
+    "MEDIA:<path>" — insert it into the report, and the operator will see the image;
+  * if you need a readable piece — crop X Y W H, it prints the coordinates of its piece.
 
-ИЗОЛЯЦИЯ СЕССИЙ (две модели играют одновременно в одной песочнице):
-  * PLAY_SESSION задаёт имя сессии (ws, lh, main...). Каждый кадр, сейв и телеметрия
-    лежат в СВОЁМ каталоге /workspace/play/s-<session>/ — две сессии не мешают друг другу;
-  * PLAY_DISPLAY задаёт X-дисплей (:98, :97...). На разных дисплеях — разные окна
-    игры, xdotool их не путает;
-  * restart/stop убивают ТОЛЬКО свой экземпляр (по --savepath своей папки);
-  * ОБЩИЙ playbook — один файл /workspace/play/PLAYBOOK.md: обе сессии читают его и
-    дописывают в него через `note` (запись под flock, чужие блоки не трогаются).
+SESSION ISOLATION (two models play simultaneously in one sandbox):
+  * PLAY_SESSION sets the session name (ws, lh, main...). Every frame, save, and telemetry
+    lives in ITS OWN directory /workspace/play/s-<session>/ — the two sessions do not interfere with each other;
+  * PLAY_DISPLAY sets the X display (:98, :97...). On different displays there are different game
+    windows, xdotool does not confuse them;
+  * restart/stop kill ONLY their own instance (by --savepath of their own folder);
+  * SHARED playbook — one file /workspace/play/PLAYBOOK.md: both sessions read it and
+    append to it via `note` (writing under flock, other people's blocks are not touched).
 
-Native 320x200 (измерено 04.11, обязательно):
-  * ИГРА ЗАПУСКАЕТСЯ С --no-aspect-ratio. Тогда ScummVM рисует родное 320x200
-    на весь кадр: ни чёрных полей, ни сплющенного текста, координаты канваса ==
-    координаты кадра == координаты мыши, 1:1.
-  * БЕЗ этого флага ScummVM вписывает игру в 4:3 и в окне 320x200 рисует полосу
-    266x200 с чёрными полями 27 px слева и справа. Тогда картинка и клики
-    смещены: клик по канвасу уходит мимо цели (до 27 px), и "не нажимается ни
-    одна кнопка" — это НЕ дефект игры, а режим запуска.
-  * shot/verify печатают "native 320x200: ДА/НЕТ" и рамку контента;
-    restart перезапускает игру правильно (native + автосейв своей сессии).
-  * если окно сжато, harness всё равно чинит геометрию: кадр приводится к
-    320x200 обрезкой полосы, а клик переводится через измеренную рамку.
+Native 320x200 (measured 04.11, mandatory):
+  * THE GAME LAUNCHES WITH --no-aspect-ratio. Then ScummVM draws native 320x200
+    across the whole frame: no black bars, no squished text, canvas coordinates ==
+    frame coordinates == mouse coordinates, 1:1.
+  * WITHOUT this flag ScummVM fits the game into 4:3 and in a 320x200 window draws a strip
+    266x200 with black bars 27 px on the left and right. Then the image and clicks
+    are offset: a click on the canvas misses the target (by up to 27 px), and "no button
+    can be pressed" — this is NOT a game defect, but a launch mode.
+  * shot/verify print "native 320x200: YES/NO" and the content frame;
+    restart relaunches the game correctly (native + autosave of its own session).
+  * if the window is squished, the harness still fixes the geometry: the frame is brought to
+    320x200 by cropping the strip, and the click is translated through the measured frame.
 """
 import fcntl
 import json
@@ -82,7 +82,7 @@ PLAYBOOK = os.environ.get("PLAY_PLAYBOOK", os.path.join(PLAY_ROOT, "PLAYBOOK.md"
 W, H = 320, 200
 WIN_RE = "Lands of Lore"
 NATIVE_FLAG = "--no-aspect-ratio"
-# Метка "игра сжата в полосу" по измерению: 266x200 в окне 320x200 (4:3 -> 200*4/3)
+# Label "game squished into a strip" by measurement: 266x200 in a 320x200 window (4:3 -> 200*4/3)
 SQUEEZE_MAX_RATIO = 1.50
 XVFB_GEOM = "1024x768x24"
 
@@ -109,19 +109,19 @@ def ensure_dirs():
 
 
 def ensure_display():
-    """Поднять свой X-дисплей, если его нет (две сессии = два дисплея)."""
+    """Bring up your own X display if it is not there (two sessions = two displays)."""
     if sh(f"xdpyinfo -display {DISPLAY} 2>/dev/null").returncode == 0:
         return True
     num = DISPLAY.lstrip(":")
-    print(f"дисплей {DISPLAY} не отвечает — поднимаю Xvfb {DISPLAY} ({XVFB_GEOM})")
+    print(f"display {DISPLAY} is not responding — bringing up Xvfb {DISPLAY} ({XVFB_GEOM})")
     sh(f"setsid nohup Xvfb {DISPLAY} -screen 0 {XVFB_GEOM} -nolisten tcp "
        f"> /tmp/xvfb-{num}.log 2>&1 &")
     for _ in range(10):
         time.sleep(0.5)
         if sh(f"xdpyinfo -display {DISPLAY} 2>/dev/null").returncode == 0:
-            print(f"дисплей {DISPLAY} поднят")
+            print(f"display {DISPLAY} is up")
             return True
-    print(f"ВНИМАНИЕ: дисплей {DISPLAY} не поднялся")
+    print(f"WARNING: display {DISPLAY} did not come up")
     return False
 
 
@@ -173,10 +173,10 @@ def geometry(wid):
 
 
 def enforce(wid=None):
-    """Окно игры = ровно 320x200 в точке (0,0)."""
+    """Game window = exactly 320x200 at point (0,0)."""
     wid = wid or find_window()
     if not wid:
-        print("ОШИБКА: окно игры не найдено. Запусти: python3 play.py launch")
+        print("ERROR: game window not found. Run: python3 play.py launch")
         return None
     for _ in range(3):
         geo = geometry(wid)
@@ -188,17 +188,17 @@ def enforce(wid=None):
     geo = geometry(wid)
     if geo and geo["w"] == W and geo["h"] == H:
         return geo
-    print(f"ВНИМАНИЕ: окно не селось в {W}x{H}: {geo}")
+    print(f"WARNING: window did not settle at {W}x{H}: {geo}")
     return geo
 
 
 def to_screen(wid, x, y):
-    """Канвас игры -> экранные координаты дисплея.
+    """Game canvas -> screen coordinates of the display.
 
-    В native-режиме окно 320x200 == канвас, всё 1:1.
-    Если игра отрисована сжатой (чёрные поля), канвас занимает только полосу
-    внутри окна — тогда координату надо переводить через эту полосу,
-    иначе клик уходит мимо цели.
+    In native mode the 320x200 window == canvas, everything is 1:1.
+    If the game is rendered squished (black bars), the canvas occupies only the strip
+    inside the window — then the coordinate must be translated through this strip,
+    otherwise the click misses the target.
     """
     geo = geometry(wid) or {"x": 0, "y": 0, "w": W, "h": H}
     rect = measure_rect(wid)
@@ -213,11 +213,11 @@ def to_screen(wid, x, y):
 
 
 def analyze_png(path):
-    """Рамка контента в снятом окне: (x0, y0, x1, y1) или None.
+    """Content frame in the captured window: (x0, y0, x1, y1) or None.
 
-    None = native (контент во весь кадр). Иначе — координаты полосы с игрой.
-    Letterbox-подобная рамка: симметричные чёрные поля слева/справа на всю
-    высоту, ширина полосы заметно меньше 320 (при 200-строчном окне).
+    None = native (content fills the whole frame). Otherwise — coordinates of the game strip.
+    Letterbox-like frame: symmetric black bars on the left/right at full
+    height, strip width noticeably less than 320 (with a 200-line window).
     """
     try:
         from PIL import Image
@@ -242,12 +242,12 @@ def analyze_png(path):
     if l == 0 or r == w - 1 or l != (w - 1 - r):
         return None
     if (r - l + 1) / h > SQUEEZE_MAX_RATIO:
-        return None  # не полоса, а тёмная сцена — трактуем как native
+        return None  # not a strip but a dark scene — treat as native
     return (l, 0, r, h - 1)
 
 
 def measure_rect(wid, fresh=False):
-    """Рамка контента в окне (с кэшем на пару секунд)."""
+    """Content frame in the window (with a couple-second cache)."""
     now = time.time()
     if (not fresh and _RECT_CACHE["wid"] == wid
             and now - _RECT_CACHE["at"] < 2.0):
@@ -262,15 +262,15 @@ def measure_rect(wid, fresh=False):
 
 
 def capture(wid, path):
-    """Снять окно и привести кадр к канвасу игры 320x200."""
+    """Capture the window and bring the frame to the game canvas 320x200."""
     tmp = f"/tmp/_play_frame_{SESSION}.png"
     r = sh(f"import -window {wid} {tmp}")
     if r.returncode != 0 or not os.path.exists(tmp):
-        print("ОШИБКА: не удалось снять кадр:", r.stderr.strip()[:160])
+        print("ERROR: failed to capture frame:", r.stderr.strip()[:160])
         return None
     rect = analyze_png(tmp)
     if rect:
-        # игра сжата в полосу: вырезаем её и растягиваем обратно в 320x200
+        # game is squeezed into a strip: crop it and stretch back to 320x200
         x0, y0, x1, y1 = rect
         sh(f"convert {tmp} -crop {x1-x0+1}x{y1-y0+1}+{x0}+{y0} +repage "
            f"-resize {W}x{H}! {path}")
@@ -286,7 +286,7 @@ def capture(wid, path):
 def cmd_shot(name="frame", note=""):
     wid = find_window()
     if not wid:
-        print("ОШИБКА: окно игры не найдено. Запусти: python3 play.py launch")
+        print("ERROR: game window not found. Run: python3 play.py launch")
         return 1
     enforce(wid)
     ensure_dirs()
@@ -294,26 +294,26 @@ def cmd_shot(name="frame", note=""):
     capture(wid, path)
     geo = geometry(wid)
     rect = measure_rect(wid, fresh=True)
-    print(f"[сессия {SESSION} | дисплей {DISPLAY}] кадр: {path} ({W}x{H})  окно: {geo['w']}x{geo['h']} @ {geo['x']},{geo['y']}")
-    print(f"увеличенный x2 для чтения: {path.replace('.png', '@2x.png')}")
+    print(f"[session {SESSION} | display {DISPLAY}] frame: {path} ({W}x{H})  window: {geo['w']}x{geo['h']} @ {geo['x']},{geo['y']}")
+    print(f"x2 upscaled for reading: {path.replace('.png', '@2x.png')}")
     if rect:
         x0, y0, x1, y1 = rect
-        print(f"native 320x200: НЕТ — контент {x1-x0+1}x{y1-y0+1} в ({x0},{y0}), "
-              f"чёрные поля {x0} px слева и {W-1-x1} px справа.")
-        print("  => игра сжата (aspect_ratio=ON). Клики пересчитываются, но лучше: "
+        print(f"native 320x200: NO — content {x1-x0+1}x{y1-y0+1} at ({x0},{y0}), "
+              f"black bars {x0} px left and {W-1-x1} px right.")
+        print("  => game is squeezed (aspect_ratio=ON). Clicks are recalculated, but better: "
               "python3 play.py restart")
     else:
-        print("native 320x200: ДА (контент во весь кадр, координаты 1:1)")
-    print(f"координаты клика = координаты пикселей в {path}")
+        print("native 320x200: YES (content fills the whole frame, coordinates 1:1)")
+    print(f"click coordinates = pixel coordinates in {path}")
     ap = archive(path, note or name)
-    print(f"архив кадра: {ap}")
+    print(f"frame archive: {ap}")
     print(f"MEDIA:{ap}")
     return 0
 
 
 def cmd_frames(n=12):
     if not os.path.exists(INDEX):
-        print("архива кадров пока нет")
+        print("no frame archive yet")
         return 0
     rows = []
     for line in open(INDEX, errors="replace"):
@@ -323,13 +323,13 @@ def cmd_frames(n=12):
             pass
     for r in rows[-int(n):]:
         print(f"  {r['n']:04d} {r.get('t','')} {os.path.basename(r['file'])}  {r.get('note','')}")
-    print(f"всего кадров: {len(rows)}; папка: {FRAMES}")
-    print(f"оператор видит ту же папку на хосте: {FRAMES} (через общий mount /workspace)")
+    print(f"total frames: {len(rows)}; folder: {FRAMES}")
+    print(f"operator sees the same folder on the host: {FRAMES} (via shared mount /workspace)")
     return 0
 
 
 def auto_frame(note):
-    """Снять и заархивировать кадр после действия — оператор видит прогресс вживую."""
+    """Capture and archive a frame after an action — the operator sees progress live."""
     wid = find_window()
     if not wid:
         return None
@@ -337,7 +337,7 @@ def auto_frame(note):
     path = os.path.join(OUTDIR, "frame.png")
     capture(wid, path)
     ap = archive(path, note)
-    print(f"кадр после действия: {ap}")
+    print(f"frame after action: {ap}")
     print(f"MEDIA:{ap}")
     return ap
 
@@ -345,7 +345,7 @@ def auto_frame(note):
 def cmd_click(x, y, button=1, clicks=1):
     wid = find_window()
     if not wid:
-        print("ОШИБКА: окно игры не найдено.")
+        print("ERROR: game window not found.")
         return 1
     enforce(wid)
     sx, sy = to_screen(wid, x, y)
@@ -353,20 +353,20 @@ def cmd_click(x, y, button=1, clicks=1):
     if clicks == 2:
         time.sleep(0.08)
         sh(f"xdotool click {button}")
-    print(f"[{SESSION}:{DISPLAY}] клик: канвас ({x},{y}) -> экран ({sx},{sy}), кнопка {button}")
-    auto_frame(f"клик {x},{y}")
+    print(f"[{SESSION}:{DISPLAY}] click: canvas ({x},{y}) -> screen ({sx},{sy}), button {button}")
+    auto_frame(f"click {x},{y}")
     return 0
 
 
 def cmd_move(x, y):
     wid = find_window()
     if not wid:
-        print("ОШИБКА: окно игры не найдено.")
+        print("ERROR: game window not found.")
         return 1
     enforce(wid)
     sx, sy = to_screen(wid, x, y)
     sh(f"xdotool mousemove --sync {sx} {sy}")
-    print(f"курсор: канвас ({x},{y}) -> экран ({sx},{sy})")
+    print(f"cursor: canvas ({x},{y}) -> screen ({sx},{sy})")
     return 0
 
 
@@ -377,8 +377,8 @@ def cmd_key(*keys):
     for k in keys:
         sh(f"xdotool key --window {wid} {k}" if wid else f"xdotool key {k}")
         time.sleep(0.15)
-    print(f"[{SESSION}:{DISPLAY}] клавиши: " + " ".join(keys))
-    auto_frame("клавиши " + " ".join(keys))
+    print(f"[{SESSION}:{DISPLAY}] keys: " + " ".join(keys))
+    auto_frame("keys " + " ".join(keys))
     return 0
 
 
@@ -388,14 +388,14 @@ def cmd_type(text):
         enforce(wid)
     q = "'" + text.replace("'", "'\\''") + "'"
     sh(f"xdotool type --window {wid} --delay 40 {q}" if wid else f"xdotool type --delay 40 {q}")
-    print("текст: " + text)
+    print("text: " + text)
     return 0
 
 
 def cmd_crop(x, y, w, h):
     wid = find_window()
     if not wid:
-        print("ОШИБКА: окно игры не найдено.")
+        print("ERROR: game window not found.")
         return 1
     enforce(wid)
     ensure_dirs()
@@ -403,27 +403,27 @@ def cmd_crop(x, y, w, h):
     sh(f"import -window {wid} {tmp}")
     out = os.path.join(OUTDIR, "crop.png")
     sh(f"convert {tmp} -crop {w}x{h}+{x}+{y} +repage -resize {int(w*4)}x{int(h*4)} {out}")
-    print(f"вырезка: {out} — канвас ({x},{y})-({x+w},{y+h}), увеличено x4")
-    print(f"координаты клика в этом вырезе = (пиксель в картинке / 4) + ({x},{y})")
+    print(f"crop: {out} — canvas ({x},{y})-({x+w},{y+h}), scaled x4")
+    print(f"click coordinates in this crop = (pixel in image / 4) + ({x},{y})")
     return 0
 
 
 def cmd_state():
     wid = find_window()
     geo = geometry(wid) if wid else None
-    print(f"[{SESSION}:{DISPLAY}] окно: {wid} {geo}")
+    print(f"[{SESSION}:{DISPLAY}] window: {wid} {geo}")
     if os.path.exists(TEL):
         lines = open(TEL, errors="replace").read().strip().splitlines()[-6:]
-        print("телеметрия (хвост):")
+        print("telemetry (tail):")
         for ln in lines:
             print("  " + ln[:200])
     else:
-        print(f"телеметрии нет: {TEL}")
+        print(f"no telemetry: {TEL}")
     return 0
 
 
 def my_pid():
-    """PID своего экземпляра игры (по его --savepath)."""
+    """PID of our own game instance (by its --savepath)."""
     out = sh("ps -eo pid,args | grep scummvm | grep -v grep").stdout
     for line in out.splitlines():
         if f"--savepath={SAVE}" in line:
@@ -434,7 +434,7 @@ def my_pid():
 
 
 def kill_mine():
-    """Убить ТОЛЬКО свой экземпляр игры (чужую сессию не трогаем)."""
+    """Kill ONLY your own instance of the game (don't touch someone else's session)."""
     sh(f"pkill -f -- '--savepath={SAVE}'")
     time.sleep(2)
     return my_pid() is None
@@ -442,13 +442,13 @@ def kill_mine():
 
 def cmd_stop():
     ok = kill_mine()
-    print(f"[{SESSION}:{DISPLAY}] свой экземпляр игры остановлен: "
-          f"{'да' if ok else 'НЕТ (процесс жив)'}")
+    print(f"[{SESSION}:{DISPLAY}] own game instance stopped: "
+          f"{'yes' if ok else 'NO (process alive)'}")
     return 0
 
 
 def start_game(slot=None):
-    """Запустить игру на своём дисплее. slot=None — без загрузки сейва (с нуля)."""
+    """Launch the game on your display. slot=None — without loading a save (from scratch)."""
     ensure_dirs()
     ensure_display()
     env = (f"DISPLAY={DISPLAY} LOL_TELEMETRY_FILE={TEL} "
@@ -457,7 +457,7 @@ def start_game(slot=None):
     cmd = (f"{env} {ENGINE} --path={GAME} --savepath={SAVE} --language=en "
            f"--extrapath={EXTRAPATH} {NATIVE_FLAG}{slotarg} kyra:lol "
            f"> {OUTDIR}/engine.log 2>&1 &")
-    print(f"[{SESSION}:{DISPLAY}] запускаю:", cmd.strip())
+    print(f"[{SESSION}:{DISPLAY}] launching:", cmd.strip())
     sh(cmd)
     for _ in range(40):
         time.sleep(1)
@@ -468,26 +468,26 @@ def start_game(slot=None):
             rect = measure_rect(wid, fresh=True)
             if rect:
                 x0, y0, x1, y1 = rect
-                print(f"ВНИМАНИЕ: сжато — контент {x1-x0+1}x{y1-y0+1}")
+                print(f"WARNING: compressed — content {x1-x0+1}x{y1-y0+1}")
                 return 1
-            print(f"окно игры: {wid} — native 320x200 OK"
-                  + (" (загружен автосейв)" if slot else " (с нуля, без сейва)"))
-            print(f"лог: {OUTDIR}/engine.log")
-            print(f"сейвы: {SAVE}")
+            print(f"game window: {wid} — native 320x200 OK"
+                  + (" (autosave loaded)" if slot else " (from scratch, no save)"))
+            print(f"log: {OUTDIR}/engine.log")
+            print(f"saves: {SAVE}")
             return 0
-    print("ОШИБКА: окно не появилось за 40 c. Лог:", OUTDIR + "/engine.log")
+    print("ERROR: window did not appear within 40 s. Log:", OUTDIR + "/engine.log")
     return 1
 
 
 def cmd_launch():
-    """Запустить игру. Если в своей папке есть автосейв — продолжить его."""
+    """Launch the game. If there is an autosave in your folder — continue it."""
     auto = os.path.join(SAVE, "lol.999")
     slot = "999" if os.path.exists(auto) else None
     return start_game(slot)
 
 
 def cmd_fresh():
-    """НАЧАТЬ С НУЛЯ: свой чистый сейв-каталог, никакого сейва не грузим."""
+    """START FROM SCRATCH: your own clean save directory, no save loaded."""
     kill_mine()
     ensure_dirs()
     if os.path.isdir(SAVE):
@@ -499,13 +499,13 @@ def cmd_fresh():
                 else:
                     os.remove(p)
             except Exception as e:
-                print("не удалось удалить", p, e)
-    print(f"[{SESSION}:{DISPLAY}] сейв-каталог очищен: {SAVE}")
+                print("failed to delete", p, e)
+    print(f"[{SESSION}:{DISPLAY}] save directory cleared: {SAVE}")
     return start_game(None)
 
 
 def cmd_restart():
-    """Перезапустить игру в native-режиме (native + автосейв своей сессии)."""
+    """Restart the game in native mode (native + autosave of your own session)."""
     kill_mine()
     auto = os.path.join(SAVE, "lol.999")
     slot = "999" if os.path.exists(auto) else None
@@ -513,38 +513,38 @@ def cmd_restart():
 
 
 def cmd_verify():
-    """Проверить, что игра в native 320x200 (иначе клики уходят мимо цели)."""
+    """Verify that the game is in native 320x200 (otherwise clicks miss the target)."""
     wid = find_window()
     if not wid:
-        print("ОШИБКА: окно игры не найдено. Запусти: python3 play.py launch")
+        print("ERROR: game window not found. Run: python3 play.py launch")
         return 1
     geo = enforce(wid)
     rect = measure_rect(wid, fresh=True)
-    print(f"[{SESSION}:{DISPLAY}] окно: {wid} {geo}")
+    print(f"[{SESSION}:{DISPLAY}] window: {wid} {geo}")
     if rect:
         x0, y0, x1, y1 = rect
-        print(f"native 320x200: НЕТ  контент {x1-x0+1}x{y1-y0+1} в ({x0},{y0})")
-        print(f"  чёрные поля: слева {x0} px, справа {W-1-x1} px")
-        print("  => клики уходят мимо цели. Лечится: python3 play.py restart")
+        print(f"native 320x200: NO  content {x1-x0+1}x{y1-y0+1} at ({x0},{y0})")
+        print(f"  black bars: left {x0} px, right {W-1-x1} px")
+        print("  => clicks miss the target. Fix: python3 play.py restart")
         return 1
-    print("native 320x200: ДА  (контент 320x200, координаты канваса == координаты кадра)")
+    print("native 320x200: YES  (content 320x200, canvas coordinates == frame coordinates)")
     return 0
 
 
 def cmd_enforce():
     wid = find_window()
     if not wid:
-        print("ОШИБКА: окно игры не найдено.")
+        print("ERROR: game window not found.")
         return 1
     geo = enforce(wid)
-    print(f"[{SESSION}:{DISPLAY}] окно: {wid} {geo}")
+    print(f"[{SESSION}:{DISPLAY}] window: {wid} {geo}")
     return 0
 
 
 def cmd_note(text):
-    """Дописать заметку в ОБЩИЙ playbook. Append-only, под flock."""
+    """Append a note to the SHARED playbook. Append-only, under flock."""
     if not text:
-        print("ОШИБКА: пустая заметка")
+        print("ERROR: empty note")
         return 1
     body = " ".join(text).rstrip()
     os.makedirs(os.path.dirname(PLAYBOOK) or ".", exist_ok=True)
@@ -553,20 +553,20 @@ def cmd_note(text):
     with open(lock, "a") as lk:
         fcntl.flock(lk, fcntl.LOCK_EX)
         with open(PLAYBOOK, "a") as f:
-            f.write(f"\n### Заметка сессии {SESSION} — {stamp}\n\n{body}\n")
+            f.write(f"\n### Session note {SESSION} — {stamp}\n\n{body}\n")
         fcntl.flock(lk, fcntl.LOCK_UN)
-    print(f"записано в общий playbook: {PLAYBOOK} (сессия {SESSION})")
+    print(f"written to shared playbook: {PLAYBOOK} (session {SESSION})")
     return 0
 
 
 def cmd_playbook(n=40):
     if not os.path.exists(PLAYBOOK):
-        print(f"playbook ещё не создан: {PLAYBOOK}")
+        print(f"playbook not created yet: {PLAYBOOK}")
         return 1
     lines = open(PLAYBOOK, errors="replace").read().splitlines()
     for ln in lines[-int(n):]:
         print(ln)
-    print(f"--- общий playbook: {PLAYBOOK} (строк всего {len(lines)}) ---")
+    print(f"--- shared playbook: {PLAYBOOK} (total lines {len(lines)}) ---")
     return 0
 
 
@@ -586,15 +586,15 @@ def cmd_who():
                 last = os.path.basename(json.loads(rows[-1])["file"])
             except Exception:
                 last = "?"
-    print(f"сессия      : {SESSION}")
-    print(f"дисплей     : {DISPLAY} (свой X-сервер, чужие окна не видны)")
-    print(f"pid игры    : {pid}")
-    print(f"окно        : {wid} {geo}")
-    print(f"каталог     : {SDIR}")
-    print(f"сейвы       : {saves}")
-    print(f"кадров      : {nframes} (последний: {last})")
-    print(f"телеметрия  : {TEL}")
-    print(f"общий плейбук: {PLAYBOOK}")
+    print(f"session     : {SESSION}")
+    print(f"display     : {DISPLAY} (own X server, other windows not visible)")
+    print(f"game pid    : {pid}")
+    print(f"window      : {wid} {geo}")
+    print(f"directory   : {SDIR}")
+    print(f"saves       : {saves}")
+    print(f"frames      : {nframes} (last: {last})")
+    print(f"telemetry   : {TEL}")
+    print(f"shared playbook: {PLAYBOOK}")
     return 0
 
 
@@ -648,9 +648,9 @@ def main(argv):
         if cmd == "who":
             return cmd_who()
     except (IndexError, ValueError):
-        print("НЕВЕРНЫЕ АРГУМЕНТЫ. Формат:\n" + __doc__)
+        print("INVALID ARGUMENTS. Format:\n" + __doc__)
         return 2
-    print("НЕИЗВЕСТНАЯ КОМАНДА:", cmd, "\n" + __doc__)
+    print("UNKNOWN COMMAND:", cmd, "\n" + __doc__)
     return 2
 
 

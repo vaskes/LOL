@@ -1,53 +1,53 @@
-# Прохождение, записанное в репозитории
+# Playthrough recorded in the repository
 
-Порт умеет брать мышь и клавиатуру от человека (волна W4) — но человек
-живёт только в интерактивном режиме, и пройти игру «сам по себе» порт не
-мог. Волна W6 даёт порту записанный ввод: текстовый сценарий, который
-лежит в репозитории и который порт играет сам.
+The port can take mouse and keyboard input from a human (wave W4) — but a human
+only exists in interactive mode, and the port couldn't play the game "on its own".
+Wave W6 gives the port recorded input: a text script that
+lives in the repository and that the port plays by itself.
 
-## 1. Сценарий ввода
+## 1. Input script
 
-Сценарий — текстовый файл, по одному событию на строку. Комментарий
-начинается с `#`.
+The script is a text file, one event per line. A comment
+starts with `#`.
 
-| строка | что делает |
+| line | what it does |
 | --- | --- |
-| `mouse move X Y` | мышь идёт в точку `X,Y` окна (320×200) |
-| `mouse down` | левая кнопка идёт вниз |
-| `mouse up` | левая кнопка приходит вверх |
-| `key CODE` | клавиша нажимается и отпускается (`CODE` — код игры) |
-| `wait N` | пауза на `N` **итераций движка** |
+| `mouse move X Y` | the mouse goes to point `X,Y` of the window (320×200) |
+| `mouse down` | the left button goes down |
+| `mouse up` | the left button comes up |
+| `key CODE` | the key is pressed and released (`CODE` — game code) |
+| `wait N` | pause for `N` **engine iterations** |
 
-Кнопка мыши помнит место, где мышь была: `mouse down`/`mouse up` несут
-координаты последнего `mouse move` — игра читает место события, а не
-последнего движения.
+The mouse button remembers the place where the mouse was: `mouse down`/`mouse up` carry
+the coordinates of the last `mouse move` — the game reads the place of the event, not
+of the last movement.
 
-Пауза измеряется **итерациями движка**, а не секундами и не кадрами
-(решение арбитра, 11.11.2026). Итерация — это один проход опроса ввода:
-движок спросил хост, хост не дал ничего, значит итерация прошла. Пока
-игра ждёт игрока, она не рисует ничего — счётчик кадров стоит, а счётчик
-итераций идёт. Поэтому сценарий, привязанный к кадрам, в этом месте
-вставал бы, а привязанный к итерациям — идёт дальше.
+The pause is measured in **engine iterations**, not seconds and not frames
+(arbiter's decision, 11.11.2026). An iteration is one input polling pass:
+the engine asked the host, the host gave nothing, so the iteration passed. While
+the game waits for the player, it draws nothing — the frame counter stands still, while the iteration
+counter advances. Therefore, a scenario tied to frames would stall at this point,
+while one tied to iterations keeps going.
 
-Счётчик кадров хоста при этом **не трогается**: на нём стоит паритет с
-оракулом (гейт кадра), и «кадр ожидания» сдвинул бы его ровно в той
-точке, где игра ждёт игрока.
+The host's frame counter is **not touched** here: parity with the
+oracle (frame gate) rests on it, and a "wait frame" would shift it exactly at the
+point where the game waits for the player.
 
-Итерации детерминированы (виртуальные часы ⇒ детерминированный порядок
-событий), поэтому прохождение по итерациям воспроизводимо так же, как
-по кадрам. Без `wait` сценарий недетерминирован — это прямо написано в
-задании W6.
+Iterations are deterministic (virtual clock ⇒ deterministic event order),
+so an iteration-based playthrough is reproducible just like a frame-based one.
+Without `wait`, the scenario is nondeterministic — this is stated directly in
+the W6 task.
 
-Запуск:
+Launch:
 
 ```
 lolcore --path=/workspace/lol --lang=en --virtual-clock \
-        --input=docs/port/playthrough/<файл>.txt
+        --input=docs/port/playthrough/<file>.txt
 ```
 
-Ключ `--key=CODE` и `--trace-input` продолжают работать как раньше. В
-трассу ввода добавлены **итерация и кадр** — обе величины, чтобы было
-видно, где стоял сценарий:
+The `--key=CODE` and `--trace-input` options continue to work as before. The
+input trace now includes **iteration and frame** — both values, so you can
+see where the script was:
 
 ```
 input: iteration 1400 frame 1400: mouse move to 170,31
@@ -55,13 +55,13 @@ input: iteration 1400 frame 1400: mouse down at 170,31
 input: iteration 1400 frame 1400: mouse up at 170,31
 ```
 
-## 2. Журнал прохождения
+## 2. Playthrough log
 
-Порт говорит, где он. Игра сама пишет в свой журнал, какие флаги она
-ставит, какие предметы выдаёт, какой уровень грузит; хост читает этот
-журнал и ведёт свой.
+The port says where it is. The game itself writes to its own log which flags it
+sets, which items it gives, which level it loads; the host reads this
+log and keeps its own.
 
-`--dump-progress=FILE` — журнал прохождения в файл:
+`--dump-progress=FILE` — playthrough log to a file:
 
 ```
 the journal of the playthrough
@@ -69,22 +69,22 @@ scenes drawn: N
 items given: N
 flags set: N
 levels loaded: N
-location: <имя файла локации>
+location: <location file name>
 room: N
 ---
-<строки журнала, по одной на событие>
+<log lines, one per event>
 ```
 
-Строки журнала идут в stderr по ходу игры (`progress: ...`), и целиком
-пишутся в файл в конце прогона.
+The log lines go to stderr as the game runs (`progress: ...`), and are written
+in full to the file at the end of the run.
 
-Игра не менялась: журнал собран из того, что игра и так печатает
+The game was not modified: the log is assembled from what the game already prints
 (`olol_setGameFlag`, `olol_giveItem`, `olol_loadLevelGraphics`,
-`olol_loadNewLevel`, `olol_drawScene`). Для прослушивания журнала игры
-в слое платформы появился `setLogSink` — игра пишет туда же, куда
-писала.
+`olol_loadNewLevel`, `olol_drawScene`). To listen to the game's log,
+`setLogSink` appeared in the platform layer — the game writes to the same place it
+wrote to before.
 
-Проверка разбора журнала (настоящие строки лога игры):
+Log parsing check (real game log lines):
 
 ```
 $ make -f lolcore/Makefile progress-check
@@ -104,134 +104,134 @@ level loaded: GLASTON.WSA (1 levels)
 new level 2 (2 levels)
 ```
 
-## 3. Гейты
+## 3. Gates
 
-| гейт | что проверяет | чем | результат |
+| gate | what it checks | with what | result |
 | --- | --- | --- | --- |
-| Г1 | два прогона одного сценария с `--virtual-clock` дают один кадр | `lolcore/tools/check_playthrough.py` | §5 |
-| Г2 | сценарий лежит в `docs/port/playthrough/`, кадры — в `docs/port/images/` | дерево репозитория | §4 |
-| Г3 | порт печатает, где он: сцена, локация, предметы, флаги | `--dump-progress=FILE`, `make -f lolcore/Makefile progress-check` | §2 |
-| Г4 | регресс кадра `FRAMES=600` побайтово зелёный; игровая логика не тронута | `make -f lolcore/Makefile frame-gate FRAMES=600`; `git diff 61bd96b3..HEAD -- lolcore/game/script lolcore/game/engine port/src/engines` | §5 |
-| Г5 | палитра зелёная | `lolcore/tools/check_palette.py` | §5 |
+| G1 | two runs of the same scenario with `--virtual-clock` produce one frame | `lolcore/tools/check_playthrough.py` | §5 |
+| G2 | the scenario lives in `docs/port/playthrough/`, frames — in `docs/port/images/` | repository tree | §4 |
+| G3 | the port prints where it is: scene, location, items, flags | `--dump-progress=FILE`, `make -f lolcore/Makefile progress-check` | §2 |
+| G4 | the `FRAMES=600` frame regression is byte-for-byte green; game logic untouched | `make -f lolcore/Makefile frame-gate FRAMES=600`; `git diff 61bd96b3..HEAD -- lolcore/game/script lolcore/game/engine port/src/engines` | §5 |
+| G5 | palette is green | `lolcore/tools/check_palette.py` | §5 |
 
-Гейт прохождения:
+Playthrough gate:
 
 ```
 python3 lolcore/tools/check_playthrough.py \
         --script docs/port/playthrough/title-screen.txt --frames 600
 ```
 
-Скрипт играет сценарий дважды на виртуальных часах и сравнивает кадры
-побайтово (SHA-256).
+The script plays the scenario twice on the virtual clock and compares frames
+byte-for-byte (SHA-256).
 
-## 4. Прохождение
+## 4. Playthrough
 
-Записано два сценария:
+Two scenarios are recorded:
 
-* `docs/port/playthrough/title-screen.txt` — титульный экран;
-* `docs/port/playthrough/level1.txt` — **прохождение до первого
-  уровня**: титул → меню → выбор Конрада → LEVEL1.
+* `docs/port/playthrough/title-screen.txt` — title screen;
+* `docs/port/playthrough/level1.txt` — **playthrough to the first
+  level**: title → menu → Conrad selection → LEVEL1.
 
-Путь по координатам окна 320×200 (все измерены на экране):
+Path by coordinates in the 320×200 window (all measured on screen):
 
-| где | что | координаты |
+| where | what | coordinates |
 | --- | --- | --- |
-| титул | клик пропускает заставку | `(170,31)` |
-| меню | первый пункт: текст `x=152..195, y=144..151` | клик `(170,147)` |
-| выбор героя | Конрад — четвёртое превью `x=271..302, y=127..158` | клик `(287,142)` |
-| info героя | левая кнопка «принять» `x=88..128, y=180..194` | клик `(100,187)` |
-| диалог уровня | пробел останавливает речь | `key 32` |
+| title | click skips the intro | `(170,31)` |
+| menu | first item: text `x=152..195, y=144..151` | click `(170,147)` |
+| hero selection | Conrad — fourth preview `x=271..302, y=127..158` | click `(287,142)` |
+| hero info | left "accept" button `x=88..128, y=180..194` | click `(100,187)` |
+| level dialogue | space stops speech | `key 32` |
 
-**Замечание по координатам.** В задании координата пункта меню «Start»
-указана как `(170,31)`. По факту клик по `(170,31)` не выбирает пункт
-меню — он попадает в картинку над меню; прогон на этой координате не
-доходит даже до LEVEL1 (в трассе 10 строк, маркеров LEVEL1 нет).
-Рабочий клик по первому пункту — `(170,147)`, это и записано в
-сценарии. Клик `(170,31)` в сценарии оставлен как клик по титульной
-заставке, которым она и пропускается.
+**Note on coordinates.** In the task, the coordinate of the "Start" menu
+item is given as `(170,31)`. In fact, a click at `(170,31)` does not select the
+menu item — it lands on the picture above the menu; a run at this coordinate does not
+even reach LEVEL1 (the trace has 10 lines, no LEVEL1 markers).
+The working click on the first item is `(170,147)`, and that is what is recorded in
+the scenario. The click `(170,31)` is left in the scenario as a click on the title
+intro, which is how it is skipped.
 
-Кадры — в `docs/port/images/`:
+Frames — in `docs/port/images/`:
 
-| файл | что на кадре |
+| file | what is on the frame |
 | --- | --- |
-| `w6-menu.png` | титульное меню (итерация 12000) |
-| `w6-level1.png` | экран героя после загрузки уровня: портрет Конрада и панель инвентаря (итерация 24840) |
-| `w6-dialogue.png` | диалог уровня, портрет Конрада и рамка реплики (итерация 24900) |
-| `w6-room.png` | комната первого уровня: коридор, шахматный пол, дверь, знамёна (стенные часы, кадр 6000) |
+| `w6-menu.png` | title menu (iteration 12000) |
+| `w6-level1.png` | hero screen after level load: Conrad's portrait and inventory panel (iteration 24840) |
+| `w6-dialogue.png` | level dialogue, Conrad's portrait and speech frame (iteration 24900) |
+| `w6-room.png` | first level room: corridor, checkerboard floor, door, banners (wall clock, frame 6000) |
 
-### Где сценарий стоит: диалог на виртуальных часах
+### Where the scenario stands: dialogue on the virtual clock
 
-После закрытия речи (`key 32`) TIM-скрипт паркуется: он ждёт
-`nextTime=398640`, а часы стоят на `398480`. Виртуальное время двигает
-**только** то, что игра сама запросила через `delay()`:
+After the speech closes (`key 32`), the TIM script parks: it waits for
+`nextTime=398640`, while the clock stands at `398480`. Virtual time is advanced
+**only** by what the game itself requested via `delay()`:
 
-* наш хост — `host/linux/lol_host_linux.cpp:429` (`getMillis()` =
-  `_virtualTicks*kVirtualTickLength`), `:440` (`delayMillis()` — шаг
-  тиков, без сна);
-* оракул — `port/src/port/system.cpp:156` (`getMillis()` =
+* our host — `host/linux/lol_host_linux.cpp:429` (`getMillis()` =
+  `_virtualTicks*kVirtualTickLength`), `:440` (`delayMillis()` — tick
+  step, without sleep);
+* oracle — `port/src/port/system.cpp:156` (`getMillis()` =
   `_events->virtualMillis()`), `:168` (`delayMillis()` =
-  `_events->advanceVirtualTime(msecs)`, без сна).
+  `_events->advanceVirtualTime(msecs)`, no sleep).
 
-Цикл ожидания TIM у нас и у оракула идентичен:
+The TIM wait loop is identical in ours and in the oracle:
 
 * `lolcore/game/script/script_tim.cpp:241` — `while (cur.ip && cur.nextTime <= _host->getMillis() && running)`
 * `port/src/engines/kyra/script/script_tim.cpp:225` — `while (cur.ip && cur.nextTime <= _system->getMillis() && running)`
 
-Нормализованный diff этих файлов: 849 строк против 849, 44 отличия, и
-все 44 — чистые переименования API (`lol::Host`→`OSystem`,
-`lol::IFFChunk`→`Common::IFFChunk`, `GI_LOL`→`lol::kGameLol` и т.п.),
-поведенческих расхождений ноль. **Оракул на виртуальных часах в диалоге
-тоже стоит ⇒ «зависание» = паритет**, а не дефект порта. Правку
-микшера/часов «чтобы голос заканчиваться» делать нельзя: это увело бы
-поведение от оракула и сломало бы гейт кадра.
+Normalized diff of these files: 849 lines vs 849, 44 differences, and
+all 44 are pure API renames (`lol::Host`→`OSystem`,
+`lol::IFFChunk`→`Common::IFFChunk`, `GI_LOL`→`lol::kGameLol`, etc.),
+zero behavioral divergences. **The oracle on the virtual clock in the dialogue
+is also stuck ⇒ the "hang" = parity**, not a port defect. Fixing the
+mixer/clock "so the voice finishes" must not be done: it would take the
+behavior away from the oracle and break the frame gate.
 
-### Тот же сценарий на стенных часах: до первого осмотра
+### The same scenario on the wall clock: up to the first look-around
 
-На стенных часах речь идёт в реальном времени, поэтому голос
-заканчивается сам и скрипт идёт дальше. Тот же сценарий
-`docs/port/playthrough/level1.txt` без `--virtual-clock`:
+On the wall clock, speech runs in real time, so the voice
+finishes on its own and the script moves on. The same scenario
+`docs/port/playthrough/level1.txt` without `--virtual-clock`:
 
-| что | итерация | кадр |
+| what | iteration | frame |
 | --- | --- | --- |
-| LEVEL1 грузится (локация `KEEP`) | 25004 | 4758 |
-| диалог уровня (`olol_initSceneWindowDialogue`) | 25027 | 4789 |
-| **первый свободный осмотр** (`olol_updateBlockAnimations`) | **6164700** | **4903** |
+| LEVEL1 loads (location `KEEP`) | 25004 | 4758 |
+| level dialogue (`olol_initSceneWindowDialogue`) | 25027 | 4789 |
+| **first free look-around** (`olol_updateBlockAnimations`) | **6164700** | **4903** |
 
-Маркеров осмотра к концу прогона **488**, реальное время прогона —
-**5 мин 03 с** (процесс остановлен). На стенных часах итерации плавают,
-поэтому детерминизм меряется на виртуальных часах; этот прогон —
-диагностика: он показывает, что сценарий доходит до первого осмотра
-комнаты.
+Look-around markers by the end of the run: **488**, real run time —
+**5 min 03 s** (process stopped). On the wall clock iterations fluctuate,
+so determinism is measured on the virtual clock; this run is
+diagnostics: it shows that the scenario reaches the first look-around
+of the room.
 
-## 5. Числа
+## 5. Numbers
 
-Г1 — два прогона сценария `level1.txt`, `--virtual-clock`,
-`--quit-iterations=40000`, снимок на итерации 24900:
+G1 — two runs of the `level1.txt` scenario, `--virtual-clock`,
+`--quit-iterations=40000`, snapshot at iteration 24900:
 
-| прогон | rc | реальные секунды | SHA-256 кадра |
+| run | rc | real seconds | frame SHA-256 |
 | --- | --- | --- | --- |
 | A | 0 | 0.11 | `e57cd187d33697b8ed01f2c0d5a40e355a634532dc662e0a7dceeb777d4c5cc4` |
 | B | 0 | 0.06 | `e57cd187d33697b8ed01f2c0d5a40e355a634532dc662e0a7dceeb777d4c5cc4` |
 
-det = SAME. Тот же SHA даёт и перенесённый в репозиторий
-`docs/port/playthrough/level1.txt` (два прогона, rc=0, оба
+det = SAME. The same SHA is also produced by the one moved into the repository
+`docs/port/playthrough/level1.txt` (two runs, rc=0, both
 `e57cd187…`).
 
-Метрики прохождения:
+Playthrough metrics:
 
-| метрика | значение |
+| metric | value |
 | --- | --- |
-| итерации до меню (картинка меню на экране) | **113** |
-| итерации до первого уровня | **24821** |
-| кадр на первом уровне | **9058** |
-| уровней загружено | **1** (локация `KEEP`) |
-| предметов выдано | **4** |
-| флагов поставлено | **1** |
-| реальные секунды прогона (виртуальные часы) | **0.11 / 0.06** |
-| кадров набрано за прогон | **9139** (счётчик стоит, пока игра ждёт игрока — это норма) |
-| последняя итерация трассы | **24923** (`cmd_continueLoop`, диалог) |
+| iterations to menu (menu image on screen) | **113** |
+| iterations to first level | **24821** |
+| frame on first level | **9058** |
+| levels loaded | **1** (location `KEEP`) |
+| items given | **4** |
+| flags set | **1** |
+| real seconds of the run (virtual clock) | **0.11 / 0.06** |
+| frames collected during the run | **9139** (the counter stops while the game waits for the player — that's normal) |
+| last iteration of the trace | **24923** (`cmd_continueLoop`, dialog) |
 
-Журнал прохождения прогона `level1.txt`:
+Playthrough log of the `level1.txt` run:
 
 ```
 the journal of the playthrough
@@ -250,18 +250,18 @@ iteration 24821 frame 9058: item given (4 items)
 iteration 24821 frame 9058: flag 108 = 0 (1 flags set)
 ```
 
-Г1 (титульный сценарий) — два прогона `title-screen.txt`,
+G1 (title scenario) — two runs of `title-screen.txt`,
 `--virtual-clock`, `--quit-frames=600`:
 
-| прогон | SHA-256 кадра |
+| run | frame SHA-256 |
 | --- | --- |
 | A | `071055dd59b87b303d49999826dfd1579b37a1bb36207b80776a2566c524f376` |
 | B | `071055dd59b87b303d49999826dfd1579b37a1bb36207b80776a2566c524f376` |
 
-det = SAME. Хэш совпал и с оракулом — сценарий на этом кадре ничего не
-меняет в картинке.
+det = SAME. The hash also matched the oracle — the scenario doesn't change
+anything in the picture at this frame.
 
-Г4 — регресс кадра (после починки ридера IFF и правки хоста):
+G4 — frame regression (after fixing the IFF reader and the host patch):
 
 ```
 $ python3 lolcore/tools/check_frame_reproducibility.py --frames 600 \
@@ -279,21 +279,21 @@ $ python3 lolcore/tools/check_frame_reproducibility.py --frames 2000 ...
   the frame is reproducible and identical to the oracle's
 ```
 
-Запрещённые пути (игровая логика) — пусто:
+Forbidden paths (game logic) — empty:
 
 ```
 $ git diff -- lolcore/game/engine port/src/engines
-(пусто)
+(empty)
 ```
 
-Г5 — палитра:
+G5 — palette:
 
 ```
 $ python3 lolcore/tools/check_palette.py --pal extracted/data/eng/intro8.pak/TENTPAL.PAL
-ГЕЙТ ПАЛИТРЫ: ЗЕЛЁНЫЙ
+PALETTE GATE: GREEN
 EXIT=0
 ```
 
-Метрики журнала — на настоящих строках лога игры (`progress-check`):
-сцен 1, предметов 1, флагов 2, уровней 2, локация `GLASTON.WSA`,
-комната 3.
+Journal metrics — on actual lines of the game log (`progress-check`):
+scenes 1, items 1, flags 2, levels 2, location `GLASTON.WSA`,
+room 3.

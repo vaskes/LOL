@@ -23,7 +23,7 @@ print(f"{cls}: {len(paths)} paths staged")
 EOF
   n=$(grep -c . .addlist.txt)
   xargs -a .addlist.txt -d '\n' git add
-  git commit -q -m "Wave 1: извлечён класс .$cls — $(echo "$line" | grep -o 'extracted [0-9]*' | awk '{print $2}') ассетов, sha256 сверено $(echo "$line" | grep -o 'verified [0-9]*' | awk '{print $2}')/$(echo "$line" | grep -o 'extracted [0-9]*' | awk '{print $2}')"
+  git commit -q -m "Wave 1: extracted class .$cls — $(echo "$line" | grep -o 'extracted [0-9]*' | awk '{print $2}') assets, sha256 verified $(echo "$line" | grep -o 'verified [0-9]*' | awk '{print $2}')/$(echo "$line" | grep -o 'extracted [0-9]*' | awk '{print $2}')"
 done
 rm -f .addlist.txt
 git push origin main 2>&1 | tail -1

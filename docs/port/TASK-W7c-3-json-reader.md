@@ -1,55 +1,55 @@
-# ПОДЗАДАЧА W7c-3 (исполнитель): ПОРТ ЧИТАЕТ ТАБЛИЦЫ ДВИЖКА ИЗ JSON
+# SUBTASK W7c-3 (implementer): THE PORT READS ENGINE TABLES FROM JSON
 
-**Дата:** 16.11.2026, 01:40 MSK. **Волна:** W7c. **Твой слой:** `lolcore/game/**`.
-**Мой слой:** `lolcore/data/**`, `tools/kyra/**`, `docs/port/**` — не трогай.
+**Date:** 16.11.2026, 01:40 MSK. **Wave:** W7c. **Your layer:** `lolcore/game/**`.
+**My layer:** `lolcore/data/**`, `tools/kyra/**`, `docs/port/**` — do not touch.
 
-## 0. КОНТЕКСТ (коротко)
+## 0. CONTEXT (brief)
 
-Порт сейчас читает бинарный `port/data/kyra.dat` (архив движка ScummVM, 77 таблиц,
-13 430 байт данных). Мы переводим эти таблицы в **человекочитаемый JSON** (не массивы
-байт, а именованные поля с типами и описанием). Твоя часть — **код порта**: он должен
-брать таблицы из JSON, а не из бинарника.
+The port currently reads the binary `port/data/kyra.dat` (ScummVM engine archive, 77 tables,
+13 430 bytes of data). We are converting these tables into **human-readable JSON** (not byte
+arrays, but named fields with types and descriptions). Your part is **the port code**: it must
+take tables from JSON, not from the binary.
 
-**Контракт формата — закон:** `docs/port/notes/KYRA-JSON.md`, раздел
-«The format of the file (version 2)». Прочитай его первым, до кода. Если контракт
-противоречит коду порта — **не правь контракт молча**, напиши мне в отчёт, какой пункт
-не сходится, и делай остальное.
+**The format contract is law:** `docs/port/notes/KYRA-JSON.md`, section
+«The format of the file (version 2)». Read it first, before coding. If the contract
+contradicts the port code — **do not silently fix the contract**, write to me in the report which point
+does not match, and do the rest.
 
-## 1. ЧТО СДЕЛАТЬ (три подзадачи, по порядку, по одному коммиту на шаг)
+## 1. WHAT TO DO (three subtasks, in order, one commit per step)
 
-### W7c-3a — ридер JSON в слое ресурсов (не переключая источник!)
+### W7c-3a — JSON reader in the resource layer (without switching the source!)
 
 ```
-где:  lolcore/game/resource/staticres.cpp  (loadStaticResourceFile, checkKyraDat,
+where:  lolcore/game/resource/staticres.cpp  (loadStaticResourceFile, checkKyraDat,
                                              loadIdMap, prefetchId)
-      + новый файл рядом, например lolcore/game/resource/staticres_json.{h,cpp}
-что:  класс/функция, которая читает файл формата v2 и отдаёт таблицу по id:
-      байты (для типов raw и lol_*) либо список строк (для типа strings).
-      Тип ридера таблицы — из поля "type" файла: raw, strings, lol_char_data,
+      + a new file alongside, e.g. lolcore/game/resource/staticres_json.{h,cpp}
+what:  a class/function that reads a v2 format file and returns a table by id:
+      bytes (for raw and lol_* types) or a list of strings (for the strings type).
+      The table reader type comes from the file's "type" field: raw, strings, lol_char_data,
       lol_spell_data, lol_compass_data, lol_flight_shp_data, lol_button_data.
-      Ридеры типов (loadCharData и т.д.) НЕ МЕНЯТЬ: они продолжают работать
-      над байтами, порт получает байты таблицы и разбирает их как раньше.
-как:  JSON-парсер: в дереве ScummVM 2026.4 в common/ его НЕТ. Возьми готовый:
-      upstream ScummVM (master) common/json.{h,cpp} — GPLv3, совместим с нашим кодом,
-      атрибуция ScummVM в дереве уже есть. Свой парсер — только если готовый
-      не подходит, и тогда объясни в отчёте, почему не подошёл.
-      Запрещено тащить тяжёлые зависимости (rapidjson и т.п.) без согласования.
-тест: маленький JSON-файл с одной таблицей (пример — в контракте, раздел
-      «The format of the file (version 2)»): ридер должен отдать ровно те же байты,
-      что лежат в архиве. Тест — в дереве, запускается без сети.
+      Type readers (loadCharData etc.) DO NOT CHANGE: they continue to work
+      on bytes; the port gets the table bytes and parses them as before.
+how:  JSON parser: in the ScummVM 2026.4 tree it is NOT in common/. Take a ready-made one:
+      upstream ScummVM (master) common/json.{h,cpp} — GPLv3, compatible with our code,
+      ScummVM attribution is already in the tree. Own parser — only if the ready-made one
+      does not fit, and then explain in the report why it did not fit.
+      Pulling heavy dependencies (rapidjson etc.) without approval is forbidden.
+test: a small JSON file with one table (example — in the contract, section
+      «The format of the file (version 2)»): the reader must return exactly the same bytes
+      as are in the archive. The test is in the tree, runs without network.
 ```
 
-### W7c-3b — переключение источника (когда я положу файл v2)
+### W7c-3b — switching the source (when I put the v2 file in place)
 
 ```
-что:  порт берёт таблицы из файла (путь — рядом с другими данными движка в дереве
-      игры; выбери путь, который находит твой поиск ресурсов, и напиши его в отчёт),
-      чтение port/data/kyra.dat удаляется; в исходниках (lolcore/**, host/**)
-      не остаётся ни одного упоминания "KYRA.DAT".
-      Пока файла v2 нет — этот шаг не начинай, я положу его и скажу.
+what:  the port takes tables from the file (path — next to other engine data in the game tree;
+      choose a path that your resource search finds, and write it in the report),
+      reading port/data/kyra.dat is removed; in the sources (lolcore/**, host/**)
+      not a single mention of "KYRA.DAT" remains.
+      While the v2 file is absent — do not start this step, I will put it in place and tell you.
 ```
 
-### W7c-3c — регрессы
+### W7c-3c — regressions
 
 ```
 sh docs/port/acceptance/check_voice_naming.sh          -> rc=0
@@ -59,38 +59,38 @@ python3 docs/port/acceptance/check_midi_manifest.py --manifest tools/audio/manif
         --midi-root game/audio/midi --expect-counts      -> rc=0
 ```
 
-## 2. КРИТЕРИИ ПРИЁМКИ (по одному требованию — один критерий)
+## 2. ACCEPTANCE CRITERIA (one requirement — one criterion)
 
 ```
-(a) ридер JSON отдаёт те же байты, что архив (тест в дереве, без сети);
-(b) после W7c-3b в исходниках нет ни одного упоминания KYRA.DAT;
+(a) the JSON reader returns the same bytes as the archive (test in the tree, no network);
+(b) after W7c-3b there is not a single mention of KYRA.DAT in the sources;
 (c) check_voice_naming.sh -> rc=0;
-(d) манифесты WAV и MIDI -> rc=0;
-(e) check_kyra_json.sh (моя приёмка файла) -> rc=0.
+(d) WAV and MIDI manifests -> rc=0;
+(e) check_kyra_json.sh (my file acceptance) -> rc=0.
 ```
 
-## 3. ЗАПРЕТЫ
+## 3. PROHIBITIONS
 
 ```
-* контракт формата не менять молча (см. §0);
-* файл с данными (референс) НЕ коммитить в публикуемый код: он остаётся
-  файлом-референсом, в дерере публикуемого кода его нет;
-* историю не переписывать, force-push не делать; коммит после каждого шага;
-* чужие файлы и артефакты не затирать, бэкап — копия;
-* выдумывать семантику таблиц нельзя: если поле не названо — так и оставить;
-* не читать весь репозиторий подряд: сначала ридер, потом тест, потом переключение.
+* do not silently change the format contract (see §0);
+* do NOT commit the data file (reference) into the published code: it remains
+  a reference file, it is not in the published code tree;
+* do not rewrite history, do not force-push; commit after each step;
+* do not overwrite other people's files and artifacts, backup — copy;
+* you cannot invent table semantics: if a field is not named — leave it as is;
+* do not read the whole repository in a row: first the reader, then the test, then the switch.
 ```
 
-## 4. ЕСЛИ БУКСУЕТ
+## 4. IF YOU GET STUCK
 
-Пиши в отчёт: что именно не получается и с какого места. Не крутись на одном месте:
-сделай то, что можно, закоммить, и напиши, что осталось. Короткий отчёт важнее длинного.
+Write in the report: what exactly is not working and from what point. Do not spin in one place:
+do what you can, commit, and write what remains. A short report is more important than a long one.
 
-## 5. ЧТО ГОТОВО С МОЕЙ СТОРОНЫ
+## 5. WHAT IS READY ON MY SIDE
 
 ```
-docs/port/notes/KYRA-JSON.md        контракт формата v2 (закон для обеих сторон)
-docs/port/TASK-W7c-json-tables.md   вся волна W7c, декомпозиция
-tools/kyra/make_kyra_json.py        генератор файла таблиц (мой слой)
-docs/port/acceptance/check_kyra_json.sh  моя приёмка файла
+docs/port/notes/KYRA-JSON.md        format contract v2 (law for both sides)
+docs/port/TASK-W7c-json-tables.md   the whole W7c wave, decomposition
+tools/kyra/make_kyra_json.py        table file generator (my layer)
+docs/port/acceptance/check_kyra_json.sh  my file acceptance
 ```
