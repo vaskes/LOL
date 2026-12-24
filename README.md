@@ -1,8 +1,15 @@
 # Lands of Lore: The Throne of Chaos — disassembly and a port for Linux and Windows
 
-**A reverse-engineering research toolkit: an independent C++ engine that
-reimplements the game mechanics of a 1994 DOS RPG for educational and
-preservation purposes. This is NOT a game — it is a devkit/proof-of-concept.**
+**An independent C++ engine for *Lands of Lore: The Throne of Chaos* (Westwood
+Studios, 1994) and a data pipeline that turns your own copy of the CD into
+modern assets — PNG, WAV, JSON and Lua — the same source runs them on Linux
+and Windows.  The optional neural pipelines of
+[AssetsImprovementPipelines](AssetsImprovementPipelines/) go further and
+improve the content: the GFX upscale ×4 via SeedVR2, the neural redrawing of
+the GFX and of the in-game animations (in progress).**
+
+**A research and preservation project: no game data is in this repository, and
+it is not a game distribution — bring your own copy of the game.**
 
 ## THE MILESTONES
 
