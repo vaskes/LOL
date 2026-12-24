@@ -45,9 +45,10 @@ file formats — PNG, WAV, JSON, Lua and so on.  It is a proof of concept that a
 * all the internal logic of the game is translated from the pseudo-assembly
   of 1994 into Lua.
 
-This repository is meant for the researchers and the developers who want to
-implement an improved version of the game on a modern game engine.  The
-engine is the same source on **two platforms**:
+**The secondary goal** is to make this repository ready for other game
+engines reimplementation.  This repository is meant for the researchers and
+the developers who want to implement an improved version of the game on a
+modern game engine.  The engine is the same source on **two platforms**:
 
 * **Linux** — the test environment (tested on Ubuntu) and the only home of
   the data pipeline (`build.sh`, `tools/build_from_iso.sh`, the Python tools):
