@@ -68,8 +68,8 @@ This project exists solely for:
 - Providing reference material for future game engine development
 
 This is NOT a product, NOT a game, and NOT intended for entertainment use.
-The maintainer has frozen development and will not provide support, bug fixes,
-or gameplay assistance.
+The project is maintained: the maintainer publishes the releases and fixes
+build and release issues; gameplay support is not provided.
 
 ## The ideas taken from others
 

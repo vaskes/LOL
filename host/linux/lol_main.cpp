@@ -48,6 +48,10 @@
 #include <string>
 #include <vector>
 
+#ifndef LOLCORE_VERSION
+#define LOLCORE_VERSION "0.0.0"
+#endif
+
 using namespace lol;
 
 int main(int argc, char *argv[]) {
@@ -78,7 +82,11 @@ int main(int argc, char *argv[]) {
 	std::vector<uint16_t> keys;
 
 	for (int i = 1; i < argc; ++i) {
-		if (!strncmp(argv[i], "--path=", 7))
+		if (!strcmp(argv[i], "--version")) {
+			printf("lolcore %s\n", LOLCORE_VERSION);
+			return 0;
+		}
+		else if (!strncmp(argv[i], "--path=", 7))
 			root = argv[i] + 7;
 		else if (!strncmp(argv[i], "--lang=", 7))
 			lang = argv[i] + 7;
@@ -142,7 +150,8 @@ int main(int argc, char *argv[]) {
 			       "[--dump-palette=PATH] [--outro=N] "
 			       "[--input=FILE] [--dump-progress=FILE] "
 			       "[--scripts=DIR] [--script-runtime=lua|emc] [--saves=DIR]\n"
-			       "[--save-roundtrip=N: the round trip of the savegame after N iterations of the field]\n");
+			       "[--save-roundtrip=N: the round trip of the savegame after N iterations of the field]\n"
+			       "[--version: print the version of lolcore and exit]\n");
 			return 2;
 		}
 	}

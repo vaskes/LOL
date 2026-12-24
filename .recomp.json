@@ -43,5 +43,5 @@
     "C++",
     "preservation"
   ],
-  "notes": "Linux and Windows x64 hosts (CI checks both); the Linux pipeline builds the data tree from your own copy of the CD; the runtime opens no original game file. Engine stability is not a goal — it is a frozen research artifact; use ScummVM to play. Public releases: v0.1.2 (2026-12-13, tested). The build-time x4 clip builder produces 296 clips at 24 fps and writes m007-x4-clip/2 WSA metadata. Ongoing reverse-engineering waves; frame parity with the ScummVM oracle (C013) and the native MSYS2/MinGW Windows build remain open."
+  "notes": "Linux and Windows x64 hosts (CI checks both); the Linux pipeline builds the data tree from your own copy of the CD; the runtime opens no original game file. Engine stability is not a goal — it is released as-is; use ScummVM to play. Public releases: v0.1.3 (2026-12-24, packaged: Linux and Windows kits with the Python pipeline). The build-time x4 clip builder produces 296 clips at 24 fps and writes m007-x4-clip/2 WSA metadata. Ongoing reverse-engineering waves; frame parity with the ScummVM oracle (C013) and the native MSYS2/MinGW Windows build remain open."
 }

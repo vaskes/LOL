@@ -49,8 +49,9 @@ Both platforms are checked by GitHub Actions on every push
 [Gates and continuous checks](docs/guide/GATES.md).
 
 The engine can load converted assets and run game logic, but stability is not
-a goal — this is a frozen research artifact.  So if you only want to play the
-game — take the original ScummVM engine.
+a goal — this is a research artifact, released as-is.  The maintainer ships
+the releases and fixes build and release issues.  So if you only want to play
+the game — take the original ScummVM engine.
 
 ## DOCUMENTATION
 

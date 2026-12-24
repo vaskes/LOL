@@ -20,6 +20,15 @@
 PLATFORM ?= linux
 CROSS    ?=
 
+# The version of the port: lolcore/VERSION holds it (one line).
+# The same value goes into the Windows VERSIONINFO of the exe and is
+# printed by --version on both platforms.
+ifeq ($(origin VERSION),undefined)
+VERSION := $(shell cat $(dir $(lastword $(MAKEFILE_LIST)))VERSION 2>/dev/null || echo 0.0.0)
+endif
+comma           := ,
+VERSION_COMMA   := $(subst .,$(comma),$(VERSION).0)
+
 # The host of the build.  host/windows has no sources yet (C009 brings it),
 # so its list is empty there; this build does not create host/windows.
 ifeq ($(PLATFORM),windows)
@@ -45,6 +54,10 @@ CXX      ?= g++
 CXXFLAGS ?= -std=c++17 -O1 -g -Wall -Wextra -Wno-unused-parameter \
             -I lolcore -I $(HOST_DIR) \
             -DENABLE_KYRA=1 -DENABLE_KYRA1=1 -DENABLE_LOL=1
+
+# The version reaches the binaries: --version prints it, and the Windows
+# resource carries it as FileVersion / ProductVersion.
+CXXFLAGS += -DLOLCORE_VERSION='"$(VERSION)"'
 LDFLAGS  ?=
 LDLIBS   ?= -lz -lm
 
@@ -124,7 +137,16 @@ endif
 # separate, so the names do not depend on the host.
 CORE_OBJS := $(patsubst %.cpp,$(OBJDIR)/%.o,$(PLATFORM_SRCS) $(DATA_SRCS) $(CORE_SRCS) $(GAME_SRCS))
 HOST_OBJS := $(patsubst %.cpp,$(OBJDIR)/%.o,$(HOST_SRCS))
-OBJS      := $(CORE_OBJS) $(HOST_OBJS)
+# The resource of the Windows exe: VERSIONINFO (ProductName, ProductVersion,
+# FileVersion, OriginalFilename).  Linux has no resource.
+ifeq ($(PLATFORM),windows)
+  RC_SRC  := host/windows/lolcore.rc
+  RC_OBJ  := $(OBJDIR)/host/windows/lolcore.rc.o
+else
+  RC_SRC  :=
+  RC_OBJ  :=
+endif
+OBJS      := $(CORE_OBJS) $(HOST_OBJS) $(RC_OBJ)
 DEPS      := $(OBJS:.o=.d) $(LUA_OBJS:.o=.d)
 
 ifeq ($(PLATFORM),windows)
@@ -158,6 +180,22 @@ $(TARGET): $(OBJS) $(LUA_OBJS)
 $(OBJDIR)/%.o: %.cpp
 	@mkdir -p $(dir $@)
 	$(CXX) $(CXXFLAGS) -MMD -MP -c $< -o $@
+
+# The VERSIONINFO of the Windows exe: windres turns the .rc into an object
+# that the link puts into the resource section.  The version comes from
+# lolcore/VERSION, so the metadata can never drift from the release.
+$(OBJDIR)/host/windows/lolcore.rc.o: host/windows/lolcore.rc $(OBJDIR)/host/windows/lolcore_version.h
+	@mkdir -p $(dir $@)
+	$(CROSS)windres --codepage=65001 -I . -I $(dir $@) -i $< -o $@
+# The version header of the Windows resource: lolcore/VERSION -> #defines.
+# windres preprocesses the .rc itself, and its command-line -D does not
+# reach the string values; the numbers come in as a header instead.
+$(OBJDIR)/host/windows/lolcore_version.h: lolcore/VERSION FORCE
+	@mkdir -p $(dir $@)
+	@printf '#define LOLCORE_VERSION_STR "%s"\n#define LOLCORE_FILEVERSION %s\n#define LOLCORE_PRODUCTVERSION %s\n' '$(VERSION)' '$(VERSION_COMMA)' '$(VERSION_COMMA)' > $@
+
+.PHONY: FORCE
+FORCE:
 
 # The Lua of the tree is C, not C++.
 $(OBJDIR)/%.o: %.c
