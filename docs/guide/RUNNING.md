@@ -2,7 +2,7 @@
 
 [Back to README](../../README.md)
 
-This assumes the assets of the [asset pipeline](ASSETS.md) are in place.
+This assumes the [Asset pipeline](ASSETS.md) has made the assets.
 
 ## Linux
 
@@ -75,5 +75,6 @@ The settings of the Windows host are kept in
 folder of the game.  Without `--path` the exe says
 `lolcore: --path is required (the asset root)` and exits 2.
 
-See also: [Graphics and upscaling](GRAPHICS.md) ·
-[Gates and continuous checks](GATES.md)
+Next: [Graphics and upscaling](GRAPHICS.md)
+
+See also: [Gates and continuous checks](GATES.md)

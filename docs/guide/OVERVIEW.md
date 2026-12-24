@@ -21,6 +21,15 @@ game runs under [ScummVM](https://www.scummvm.org/) today: install it, put
 your copy of the CD in the right place, and play.  The work of this project
 is not a better way to play the game — it is the understanding of it.
 
+## The kit
+
+**The kit** is this repository, the build artifacts made from it and the
+tools that produce them: the engine, the pipeline of the assets, the gates
+and the guides.  The kit holds no original game data — the files of the game
+are copyrighted and stay on your machine; the pipeline reads your own copy of
+the CD and writes the modern assets.  A release kit is the same tree plus the
+prebuilt engine binary.
+
 ## What we were striving for
 
 One format of the original game at a time, and the runtime stops reading that
@@ -107,3 +116,7 @@ files (W27), the acceptance of the mixer (W28).
   [Running the port → Windows x64](RUNNING.md#windows-x64): build
   `lolcore.exe`, put the data tree next to it, run `run-lol.bat`.  The
   pipeline of the data is always the Linux path.
+
+---
+
+Next: [Building](BUILDING.md)

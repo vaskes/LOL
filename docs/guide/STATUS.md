@@ -32,13 +32,17 @@ material for the next step: a port to a modern engine (UE5.9 or other).
 | 6 | **Engine runs on modern file formats** | done | 100% | the runtime reads the modern tree, not one file of 1994 |
 | 6.1 | the extra work for the GFX assets — depalettization | done | 100% | the palette is baked into the pictures |
 | 7 | **Assets improvement pipelines** | in progress | — | — |
-| 7.1 | music, SFX, voice | not needed — not planned | — | the rendered audio is final |
+| 7.1 | improvement of the music, SFX and the original EN voice | optional — deferred | — | the rendered audio is final: the improvement is not needed |
 | 7.1.1 | neural voice regeneration for the official translations (FRE, GER, ES, JAP) and the unofficial RUS, from the original voices of the ENG version | not started | — | — |
-| 7.2 | GFX upscale ×4 via SeedVR2 | done | 95% | the glyphs and the small assets (the short side of 1..3 pixels) are done by the nearest neighbour |
+| 7.2 | GFX upscale ×4 via SeedVR2 | in progress | 95% | the glyphs and the small assets (the short side of 1..3 pixels) are done by the nearest neighbour |
 | 8 | **Engine runs with GFX upscaled ×4** | done | 100% | the runtime reads the pack of the factor 4 (AssetsImproved, manifest_x4.tsv) |
 | 9 | GFX improvement via neural networks (complete redrawing) | in progress | — | — |
 | 10 | in-game animations improvement via neural networks | in progress | — | — |
 | 11 | **Port to UE5.9 or other game engines** | not started | — | the modern data tree is the raw material |
+
+The status model: **done** — 100%; **in progress** — the percentage where there
+is an estimate; **not started**; **optional — deferred** — the work is not needed
+now and is not planned.
 
 **Milestones 1–10 are the necessary minimum before the port to another engine
 (11).**  That is the ordinary engineering order: skip at least one of them and
@@ -63,10 +67,14 @@ by the nearest neighbour by the rule.
 * **10** — the in-game animations improvement via neural networks;
 * **11** — the port to UE5.9 or other game engines (not started).
 
-The **7.1** (music, SFX, voice) is closed: the rendered audio is final, the
-improvement is not needed and not planned.
+The **7.1** (the improvement of the music, SFX and the original EN voice) is
+not needed: the rendered audio is final, so the work is optional and deferred;
+the neural voice regeneration for the translations (7.1.1) is a separate work
+and is not started.
 
 ## See also
 
 [Project overview](OVERVIEW.md) · [Asset pipeline](ASSETS.md) ·
 [Graphics and upscaling](GRAPHICS.md) · [Gates and continuous checks](GATES.md)
+
+Next: [Legal notice](LEGAL.md)

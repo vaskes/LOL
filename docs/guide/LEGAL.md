@@ -16,8 +16,9 @@ characters remain with their owners.  Nothing here claims any right over
 the original work, and no content of the original game is redistributed by
 this repository.
 
-This project is not affiliated with, endorsed by or sponsored by Westwood
-Studios, Virgin Interactive or Electronic Arts.
+"Lands of Lore" and "The Throne of Chaos" are trademarks of Electronic Arts
+Inc.  This project is not affiliated with, endorsed by or sponsored by
+Westwood Studios, Virgin Interactive or Electronic Arts.
 
 ---
 

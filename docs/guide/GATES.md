@@ -41,4 +41,6 @@ interactive runs with the assets.  Those stay on the kit — see
 
 ---
 
+Next: [Status and milestones](STATUS.md)
+
 See also: [Building](BUILDING.md) · [Running the port](RUNNING.md)

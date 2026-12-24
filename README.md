@@ -67,13 +67,17 @@ What the project set out to do, what is done, and what is still ahead.
 | 6 | **Engine runs on modern file formats** | done | 100% |
 | 6.1 | the extra work for the GFX assets — depalettization | done | 100% |
 | 7 | **Assets improvement pipelines** | in progress | — |
-| 7.1 | music, SFX, voice | not needed — not planned | — |
+| 7.1 | improvement of the music, SFX and the original EN voice | optional — deferred | — |
 | 7.1.1 | neural voice regeneration for the official translations (FRE, GER, ES, JAP) and the unofficial RUS, from the original voices of the ENG version | not started | — |
-| 7.2 | GFX upscale ×4 via SeedVR2 | done | 95% (glyphs and small assets — nearest neighbour) |
+| 7.2 | GFX upscale ×4 via SeedVR2 | in progress | 95% — the glyphs and the small assets (the short side of 1..3 pixels) are done by the nearest neighbour |
 | 8 | **Engine runs with GFX upscaled ×4** | done | 100% |
 | 9 | GFX improvement via neural networks (complete redrawing) | in progress | — |
 | 10 | in-game animations improvement via neural networks | in progress | — |
 | 11 | **Port to UE5.9 or other game engines** | not started | — |
+
+The status model: **done** — 100%; **in progress** — the percentage where there is
+an estimate; **not started**; **optional — deferred** — the work is not needed now
+and is not planned.
 
 **Milestones 1–10 are the necessary minimum before the port to another engine (11).**
 That is the ordinary engineering order: skip at least one of them and starting 11
@@ -143,20 +147,10 @@ Who did what, and who owns what, is in `NOTICE.md`.
 
 ## LEGAL NOTICE
 
-> **LEGAL STATUS**: This repository contains NO copyrighted game content.
-> It is a reverse-engineering research project for educational purposes.
-> The engine reinterprets game mechanics observed from publicly documented
-> DOS executable behaviour. No original game assets, code, or media are
-> distributed or required to build this project.
->
-> **TRADEMARK NOTICE**: "Lands of Lore" and "The Throne of Chaos" are
-> trademarks of Electronic Arts Inc. This project is not affiliated with,
-> endorsed by, or sponsored by EA or Westwood Studios.
-
-> **No game content is in this repository.**  Not a picture, not a sound, not
-> a word of the dialogue, not a byte of the original files.  Everything the
-> engine needs is made by the pipeline, from the copy of the game that you
-> own.  The code keeps the code names of the game, because the engine is
-> the engine of that game.
+No original game file, asset, code or bytecode is in this repository, and it
+is not a game distribution: bring your own copy of the game.  "Lands of Lore"
+and "The Throne of Chaos" are trademarks of Electronic Arts Inc.; this
+project is not affiliated with, endorsed by or sponsored by Westwood Studios,
+Virgin Interactive or EA.
 
 The full legal notice is in [Legal notice](docs/guide/LEGAL.md).
