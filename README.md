@@ -53,6 +53,33 @@ a goal — this is a research artifact, released as-is.  The maintainer ships
 the releases and fixes build and release issues.  So if you only want to play
 the game — take the original ScummVM engine.
 
+## THE MILESTONES
+
+What the project set out to do, what is done, and what is still ahead.
+
+| # | the milestone | status | progress |
+|---|---|---|---|
+| 1 | **Own game engine** (derived from ScummVM 2026.4.0) | done | 100% |
+| 2 | **Assets extraction and decomposition in the original file formats** | done | 100% |
+| 3 | **Engine runs on the decomposed assets** (ours) | done | 100% |
+| 4 | **Assets conversion to modern file formats** | done | 100% |
+| 4.1 | in-game music | done | 100% |
+| 4.2 | in-game SFX | done | 100% |
+| 4.3 | actors' voice | done | 100% |
+| 4.4 | graphics (GFX) | done | 100% |
+| 4.5 | in-game animations | done | 100% |
+| 5 | **Other game assets** — game logic (pseudo-assembler) and static data (levels, …) | done | 100% |
+| 6 | **Engine runs on modern file formats** | done | 100% |
+| 6.1 | the extra work for the GFX assets — depalettization | done | 100% |
+| 7 | **Assets improvement pipelines** | in progress | — |
+| 7.1 | music, SFX, voice | not needed — not planned | — |
+| 7.2 | GFX upscale ×4 via SeedVR2 | done | 95% (glyphs and small assets — nearest neighbour) |
+| 7.3 | GFX improvement via neural networks (complete redrawing) | in progress | — |
+| 7.4 | in-game animations improvement via neural networks | in progress | — |
+| 8 | **Port to UE5.9 or other game engines** | not started | — |
+
+The detail of every line is in [Status and milestones](docs/guide/STATUS.md).
+
 ## DOCUMENTATION
 
 Every other topic lives in its own guide.  Pick the one you need:
