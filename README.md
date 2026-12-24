@@ -11,6 +11,37 @@ the GFX and of the in-game animations (in progress).**
 **A research and preservation project: no game data is in this repository, and
 it is not a game distribution — bring your own copy of the game.**
 
+## START HERE
+
+**I want to play.**  The port runs the game out of the data tree made from
+your own copy of the game:
+
+1. take the release kit — `lol-<ver>-linux-x64.tar.gz` or
+   `lol-<ver>-windows-x64.zip` from the
+   [releases](https://github.com/vaskes/LOL/releases/latest) — or the
+   repository itself;
+2. build the data tree on Linux: `./build.sh` (the pipeline is Linux-only;
+   the Windows kit consumes the data tree made there — what it needs and
+   where it goes: [Building](docs/guide/BUILDING.md));
+3. run it: `./run-legacy.sh` or `./run-x4.sh` on Linux, `run-lol.bat` on
+   Windows ([Running the port](docs/guide/RUNNING.md)).
+
+The port is a research artifact, released as-is.  If you only want to play
+the 1994 game on the reference engine — use
+[ScummVM](https://www.scummvm.org/).
+
+**I want to develop.**  The repository is the engine, the pipeline of the
+assets and the gates:
+
+* what the project is, and how the tree is laid out —
+  [Project overview](docs/guide/OVERVIEW.md);
+* where the project is — [Status and milestones](docs/guide/STATUS.md), the
+  table below;
+* the build, the assets and the checks — [Building](docs/guide/BUILDING.md),
+  [Asset pipeline](docs/guide/ASSETS.md),
+  [Gates and continuous checks](docs/guide/GATES.md);
+* the graphics and the upscaling — [Graphics and upscaling](docs/guide/GRAPHICS.md).
+
 ## THE MILESTONES
 
 What the project set out to do, what is done, and what is still ahead.
@@ -48,7 +79,7 @@ The detail of every line is in [Status and milestones](docs/guide/STATUS.md).
 
 The primary goal of this project is to translate, recreate or regenerate the
 original binary content of *Lands of Lore: The Throne of Chaos* into modern
-file formats — PNG, WAV, JSON, Lua and so on.  It is a proof of concept that a game stays loadable with
+file formats — PNG, WAV, JSON, Lua and so on.  It is a proof of concept that the game is runnable with
 **not one original byte** of the binary content of the game:
 
 * all the graphics are PNG now;
@@ -56,8 +87,8 @@ file formats — PNG, WAV, JSON, Lua and so on.  It is a proof of concept that a
 * all the internal logic of the game is translated from the pseudo-assembly
   of 1994 into Lua.
 
-**The secondary goal** is to make this repository ready for other game
-engines reimplementation.  This repository is meant for the researchers and
+**The secondary goal** is to make this repository ready for reimplementation
+on other game engines.  This repository is meant for the researchers and
 the developers who want to implement an improved version of the game on a
 modern game engine.  The engine is the same source on **two platforms**:
 
@@ -73,10 +104,9 @@ Both platforms are checked by GitHub Actions on every push
 (`.github/workflows/ci.yml`); what needs the game data stays on the kit, see
 [Gates and continuous checks](docs/guide/GATES.md).
 
-The engine can load converted assets and run game logic, but stability is not
-a goal — this is a research artifact, released as-is.  The maintainer ships
-the releases and fixes build and release issues.  So if you only want to play
-the game — take the original ScummVM engine.
+The engine loads the converted assets and runs the game logic; stability is
+not a goal — this is a research artifact, released as-is.  The maintainer
+ships the releases and fixes build and release issues.
 
 ## DOCUMENTATION
 
