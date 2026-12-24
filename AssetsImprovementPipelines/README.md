@@ -1,5 +1,17 @@
 # AssetsImprovementPipelines — the neural network pipelines of the assets
 
+> **The purpose.**  The main goal of the process of improving the graphic or
+> sound assets is not to redraw the sprites, the animations or the music of the
+> game completely — it takes no great wit to run any asset through a neural
+> network and get a new modern UHD photorealistic result and a hardrock
+> composition in the spirit of Frank Klepacki.  The goal is to **keep the
+> original drawing style of the game completely**, to carry the intent of the
+> game artists and the characters of the heroes.  When the process of the
+> neural improvement is chosen, the amount of the computing resources needed
+> for this hard task is not taken into account — only the maximum closeness of
+> the result to the original game art in spirit, meaning, composition and
+> overall impression.
+
 Every pipeline that improves the assets of the port with a neural network
 lives here, in its own folder, with its workflow, its wrapper, its
 requirements and its README.
