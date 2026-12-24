@@ -40,6 +40,10 @@ material for the next step: a port to a modern engine (UE5.9 or other).
 | 10 | in-game animations improvement via neural networks | in progress | — | — |
 | 11 | **Port to UE5.9 or other game engines** | not started | — | the modern data tree is the raw material |
 
+**Milestones 1–10 are the necessary minimum before the port to another engine
+(11).**  That is the ordinary engineering order: skip at least one of them and
+starting 11 makes no sense — it will be a failure by construction.
+
 ## What is done
 
 Milestones **1–6** and **8** are complete: the engine of our own, the extraction

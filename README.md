@@ -27,6 +27,10 @@ What the project set out to do, what is done, and what is still ahead.
 | 10 | in-game animations improvement via neural networks | in progress | — |
 | 11 | **Port to UE5.9 or other game engines** | not started | — |
 
+**Milestones 1–10 are the necessary minimum before the port to another engine (11).**
+That is the ordinary engineering order: skip at least one of them and starting 11
+makes no sense — it will be a failure by construction.
+
 The detail of every line is in [Status and milestones](docs/guide/STATUS.md).
 
 ## THE GOAL
