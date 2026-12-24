@@ -14,11 +14,12 @@
     "Windows"
   ],
   "toolchain": [
+    "ScummVM 2026.4.0",
     "C++17",
     "Lua",
     "Python 3"
   ],
-  "approach": "Disassembly and a cross-platform port: an independent C++ engine reimplements the 1994 DOS RPG mechanics, and an offline pipeline regenerates the game's original data as PNG, WAV, JSON and Lua so the runtime opens no original game file.",
+  "approach": "Disassembly and a cross-platform port: a C++ engine derived from ScummVM 2026.4.0 reimplements the 1994 DOS RPG mechanics, and an offline pipeline regenerates the game's original data as PNG, WAV, JSON and Lua so the runtime opens no original game file; the optional AssetsImprovementPipelines (SeedVR2 x4 upscale, GFX redrawing, animations) improve the assets.",
   "maintainers": [
     {
       "name": "vaskes",
@@ -35,13 +36,19 @@
       "path": "tools/launchers/run-x4.sh",
       "in": "repo",
       "format": "shell"
+    },
+    {
+      "path": "run-lol.bat",
+      "in": "release",
+      "format": "batch"
     }
   ],
   "tags": [
     "reverse-engineering",
     "DOS",
     "C++",
+    "Lua",
     "preservation"
   ],
-  "notes": "Linux and Windows x64 hosts (CI checks both); the Linux pipeline builds the data tree from your own copy of the CD; the runtime opens no original game file. Engine stability is not a goal — it is released as-is; use ScummVM to play. Public releases: v0.1.3 (2026-12-24, packaged: Linux and Windows kits with the Python pipeline). The build-time x4 clip builder produces 296 clips at 24 fps and writes m007-x4-clip/2 WSA metadata. Ongoing reverse-engineering waves; frame parity with the ScummVM oracle (C013) and the native MSYS2/MinGW Windows build remain open."
+  "notes": "Linux and Windows x64 hosts (CI checks both); the Linux pipeline builds the data tree from your own copy of the CD; the runtime opens no original game file. Engine stability is not a goal — it is released as-is; use ScummVM to play. Public releases: v0.1.3 (2026-12-24, packaged: Linux and Windows kits with the Python pipeline). Milestones 1–6 and 8 are done (the engine, the decomposed and modern assets, the runtime on PNG/WAV/JSON/Lua and on the GFX upscaled x4); 7.2 (the SeedVR2 x4 upscale) is at 95%, 9 (the GFX neural redrawing) and 10 (the animations neural improvement) are in progress, 11 (the port to UE5.9 or other engines) is not started; 7.1 (the audio improvement) is deferred and 7.1.1 (the neural voice regeneration for the translations) is not started. The build-time x4 clip builder produces 296 clips at 24 fps and writes m007-x4-clip/2 WSA metadata. Frame parity with the ScummVM oracle holds under wine64 (C020); the native MSYS2/MinGW Windows build remains unverified (the tested Windows path is the cross build from Linux)."
 }
