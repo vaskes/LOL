@@ -1,5 +1,9 @@
 # Lands of Lore: The Throne of Chaos — disassembly and a port for Linux and Windows
 
+**A reverse-engineering research toolkit: an independent C++ engine that
+reimplements the game mechanics of a 1994 DOS RPG for educational and
+preservation purposes. This is NOT a game — it is a devkit/proof-of-concept.**
+
 ## THE MILESTONES
 
 What the project set out to do, what is done, and what is still ahead.
@@ -105,10 +109,6 @@ Who did what, and who owns what, is in `NOTICE.md`.
 > **TRADEMARK NOTICE**: "Lands of Lore" and "The Throne of Chaos" are
 > trademarks of Electronic Arts Inc. This project is not affiliated with,
 > endorsed by, or sponsored by EA or Westwood Studios.
-
-**A reverse-engineering research toolkit: an independent C++ engine that
-reimplements the game mechanics of a 1994 DOS RPG for educational and
-preservation purposes. This is NOT a game — it is a devkit/proof-of-concept.**
 
 > **No game content is in this repository.**  Not a picture, not a sound, not
 > a word of the dialogue, not a byte of the original files.  Everything the
