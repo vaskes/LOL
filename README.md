@@ -1,25 +1,5 @@
 # Lands of Lore: The Throne of Chaos — disassembly and a port for Linux and Windows
 
-> **LEGAL STATUS**: This repository contains NO copyrighted game content.
-> It is a reverse-engineering research project for educational purposes.
-> The engine reinterprets game mechanics observed from publicly documented
-> DOS executable behaviour. No original game assets, code, or media are
-> distributed or required to build this project.
->
-> **TRADEMARK NOTICE**: "Lands of Lore" and "The Throne of Chaos" are
-> trademarks of Electronic Arts Inc. This project is not affiliated with,
-> endorsed by, or sponsored by EA or Westwood Studios.
-
-**A reverse-engineering research toolkit: an independent C++ engine that
-reimplements the game mechanics of a 1994 DOS RPG for educational and
-preservation purposes. This is NOT a game — it is a devkit/proof-of-concept.**
-
-> **No game content is in this repository.**  Not a picture, not a sound, not
-> a word of the dialogue, not a byte of the original files.  Everything the
-> engine needs is made by the pipeline, from the copy of the game that you
-> own.  The code keeps the code names of the game, because the engine is
-> the engine of that game.
-
 ## THE MILESTONES
 
 What the project set out to do, what is done, and what is still ahead.
@@ -108,3 +88,27 @@ Every other topic lives in its own guide.  Pick the one you need:
 4. **vaskes** — the human behind the project.
 
 Who did what, and who owns what, is in `NOTICE.md`.
+
+## LEGAL NOTICE
+
+> **LEGAL STATUS**: This repository contains NO copyrighted game content.
+> It is a reverse-engineering research project for educational purposes.
+> The engine reinterprets game mechanics observed from publicly documented
+> DOS executable behaviour. No original game assets, code, or media are
+> distributed or required to build this project.
+>
+> **TRADEMARK NOTICE**: "Lands of Lore" and "The Throne of Chaos" are
+> trademarks of Electronic Arts Inc. This project is not affiliated with,
+> endorsed by, or sponsored by EA or Westwood Studios.
+
+**A reverse-engineering research toolkit: an independent C++ engine that
+reimplements the game mechanics of a 1994 DOS RPG for educational and
+preservation purposes. This is NOT a game — it is a devkit/proof-of-concept.**
+
+> **No game content is in this repository.**  Not a picture, not a sound, not
+> a word of the dialogue, not a byte of the original files.  Everything the
+> engine needs is made by the pipeline, from the copy of the game that you
+> own.  The code keeps the code names of the game, because the engine is
+> the engine of that game.
+
+The full legal notice is in [Legal notice](docs/guide/LEGAL.md).
