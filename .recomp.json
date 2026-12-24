@@ -7,7 +7,7 @@
     "decomp",
     "port"
   ],
-  "project": "Lands of Lore: The Throne of Chaos — disassembly and a port for Linux and Windows",
+  "project": "Lands of Lore: The Throne of Chaos — reverse engineering and a port for Linux and Windows",
   "status": "released",
   "targets": [
     "Linux",
@@ -19,7 +19,7 @@
     "Lua",
     "Python 3"
   ],
-  "approach": "Disassembly and a cross-platform port: a C++ engine derived from ScummVM 2026.4.0 reimplements the 1994 DOS RPG mechanics, and an offline pipeline regenerates the game's original data as PNG, WAV, JSON and Lua so the runtime opens no original game file; the optional AssetsImprovementPipelines (SeedVR2 x4 upscale, GFX redrawing, animations) improve the assets.",
+  "approach": "Reverse engineering and a cross-platform port: a C++ engine derived from ScummVM 2026.4.0 reimplements the 1994 DOS RPG mechanics, and an offline pipeline regenerates the game's original data as PNG, WAV, JSON and Lua so the runtime opens no original game file; the optional AssetsImprovementPipelines (SeedVR2 x4 upscale, GFX redrawing, animations) improve the assets.",
   "maintainers": [
     {
       "name": "vaskes",

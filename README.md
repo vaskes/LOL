@@ -1,4 +1,4 @@
-# Lands of Lore: The Throne of Chaos — disassembly and a port for Linux and Windows
+# Lands of Lore: The Throne of Chaos — reverse engineering and a port for Linux and Windows
 
 **An independent C++ engine for *Lands of Lore: The Throne of Chaos* (Westwood
 Studios, 1994) and a data pipeline that turns your own copy of the CD into
