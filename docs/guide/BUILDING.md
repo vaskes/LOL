@@ -5,7 +5,8 @@
 This guide covers everything needed to go from a fresh clone and your own
 copy of the CD to a runnable tree.  The **asset pipeline runs on Linux only**
 (steps 1–6); the Windows x64 build is the player binary and consumes the data
-tree made on Linux.
+tree made on Linux.  Why it is so — [Why the asset pipeline is
+Linux-only](WHY-LINUX.md).
 
 ## What you need
 

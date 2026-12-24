@@ -6,7 +6,8 @@ Everything here needs **your own copy of the CD**.  The kit has no game
 content, and the pipeline reads the files of the CD only.  If you are using
 `./build.sh`, it already runs these steps in one go; the sections below are
 the same steps one by one, for when you want to run or re-run a single part.
-Prerequisites are listed in [Building](BUILDING.md#what-you-need).
+Prerequisites are listed in [Building](BUILDING.md#what-you-need); why the
+pipeline is Linux-only — [Why the asset pipeline is Linux-only](WHY-LINUX.md).
 
 ## The census of the draws (once)
 

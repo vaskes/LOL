@@ -14,10 +14,11 @@ it is not a game distribution — bring your own copy of the game.**
 ## START HERE
 
 **I want to play.**  The project started as a devkit, and the pipeline of
-the assets is Linux-only by design — Linux is where ComfyUI and the neural
-pipelines live anyway, so the step of the asset regeneration is not skipped;
-the neural pipelines want a GPU of the RTX 40xx class or higher.  The port
-runs the game out of the data tree made from your own copy of the game:
+the assets is [Linux-only by design](docs/guide/WHY-LINUX.md) — Linux is where
+ComfyUI and the neural pipelines live anyway, so the step of the asset
+regeneration is not skipped; the neural pipelines want a GPU of the RTX 40xx
+class or higher.  The port runs the game out of the data tree made from your
+own copy of the game:
 
 1. take the release kit — `lol-<ver>-linux-x64.tar.gz` or
    `lol-<ver>-windows-x64.zip` from the
@@ -131,6 +132,7 @@ Every other topic lives in its own guide.  Pick the one you need:
 | understand the project and how the repository is laid out | [Project overview](docs/guide/OVERVIEW.md) |
 | see where the project is and where it goes | [Status and milestones](docs/guide/STATUS.md) |
 | prepare your machine, unpack your CD and build the port | [Building](docs/guide/BUILDING.md) |
+| understand why the asset pipeline is Linux-only | [Why the pipeline is Linux-only](docs/guide/WHY-LINUX.md) |
 | turn your CD into PNG, JSON, Lua and WAV assets | [Asset pipeline](docs/guide/ASSETS.md) |
 | run the port on Linux or Windows | [Running the port](docs/guide/RUNNING.md) |
 | work on animations or upscale the graphics ×4 | [Graphics and upscaling](docs/guide/GRAPHICS.md) |
