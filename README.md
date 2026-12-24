@@ -60,6 +60,7 @@ Every other topic lives in its own guide.  Pick the one you need:
 | You want to… | Read |
 |---|---|
 | understand the project and how the repository is laid out | [Project overview](docs/guide/OVERVIEW.md) |
+| see where the project is and where it goes | [Status and milestones](docs/guide/STATUS.md) |
 | prepare your machine, unpack your CD and build the port | [Building](docs/guide/BUILDING.md) |
 | turn your CD into PNG, JSON, Lua and WAV assets | [Asset pipeline](docs/guide/ASSETS.md) |
 | run the port on Linux or Windows | [Running the port](docs/guide/RUNNING.md) |
