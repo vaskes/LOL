@@ -49,6 +49,9 @@ consumes the data tree made on Linux.  It is a design choice, not a bug: the
 asset regeneration is not skipped, and the pipeline stays in one place, one
 way — on Linux, next to the GPU pipelines it feeds.
 
+If there is time and a lot of desire, the base pipeline will be adapted to
+Windows — but that is not a priority.
+
 ---
 
 Next: [Asset pipeline](ASSETS.md) · [Building](BUILDING.md)
