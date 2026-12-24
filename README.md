@@ -73,6 +73,7 @@ What the project set out to do, what is done, and what is still ahead.
 | 6.1 | the extra work for the GFX assets — depalettization | done | 100% |
 | 7 | **Assets improvement pipelines** | in progress | — |
 | 7.1 | music, SFX, voice | not needed — not planned | — |
+| 7.1.1 | neural voice regeneration for the official translations (FRE, GER, ES, JAP) and the unofficial RUS, from the original voices of the ENG version | not started | — |
 | 7.2 | GFX upscale ×4 via SeedVR2 | done | 95% (glyphs and small assets — nearest neighbour) |
 | 7.3 | GFX improvement via neural networks (complete redrawing) | in progress | — |
 | 7.4 | in-game animations improvement via neural networks | in progress | — |

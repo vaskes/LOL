@@ -33,6 +33,7 @@ material for the next step: a port to a modern engine (UE5.9 or other).
 | 6.1 | the extra work for the GFX assets — depalettization | done | 100% | the palette is baked into the pictures |
 | 7 | **Assets improvement pipelines** | in progress | — | — |
 | 7.1 | music, SFX, voice | not needed — not planned | — | the rendered audio is final |
+| 7.1.1 | neural voice regeneration for the official translations (FRE, GER, ES, JAP) and the unofficial RUS, from the original voices of the ENG version | not started | — | — |
 | 7.2 | GFX upscale ×4 via SeedVR2 | done | 95% | the glyphs and the small assets (the short side of 1..3 pixels) are done by the nearest neighbour |
 | 7.3 | GFX improvement via neural networks (complete redrawing) | in progress | — | — |
 | 7.4 | in-game animations improvement via neural networks | in progress | — | — |
@@ -51,6 +52,7 @@ by the nearest neighbour by the rule.
 
 ## What is next
 
+* **7.1.1** — the neural voice regeneration for the official translations (FRE, GER, ES, JAP) and the unofficial RUS, from the original voices of the ENG version (not started);
 * **7.3** — the GFX improvement via neural networks (complete redrawing);
 * **7.4** — the in-game animations improvement via neural networks;
 * **8** — the port to UE5.9 or other game engines (not started).
