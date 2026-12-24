@@ -42,9 +42,10 @@ What the project set out to do, what is done, and what is still ahead.
 | 7.1 | music, SFX, voice | not needed — not planned | — |
 | 7.1.1 | neural voice regeneration for the official translations (FRE, GER, ES, JAP) and the unofficial RUS, from the original voices of the ENG version | not started | — |
 | 7.2 | GFX upscale ×4 via SeedVR2 | done | 95% (glyphs and small assets — nearest neighbour) |
-| 7.3 | GFX improvement via neural networks (complete redrawing) | in progress | — |
-| 7.4 | in-game animations improvement via neural networks | in progress | — |
-| 8 | **Port to UE5.9 or other game engines** | not started | — |
+| 8 | **Engine runs with GFX upscaled ×4** | done | 100% |
+| 9 | GFX improvement via neural networks (complete redrawing) | in progress | — |
+| 10 | in-game animations improvement via neural networks | in progress | — |
+| 11 | **Port to UE5.9 or other game engines** | not started | — |
 
 The detail of every line is in [Status and milestones](docs/guide/STATUS.md).
 

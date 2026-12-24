@@ -35,17 +35,18 @@ material for the next step: a port to a modern engine (UE5.9 or other).
 | 7.1 | music, SFX, voice | not needed — not planned | — | the rendered audio is final |
 | 7.1.1 | neural voice regeneration for the official translations (FRE, GER, ES, JAP) and the unofficial RUS, from the original voices of the ENG version | not started | — | — |
 | 7.2 | GFX upscale ×4 via SeedVR2 | done | 95% | the glyphs and the small assets (the short side of 1..3 pixels) are done by the nearest neighbour |
-| 7.3 | GFX improvement via neural networks (complete redrawing) | in progress | — | — |
-| 7.4 | in-game animations improvement via neural networks | in progress | — | — |
-| 8 | **Port to UE5.9 or other game engines** | not started | — | the modern data tree is the raw material |
+| 8 | **Engine runs with GFX upscaled ×4** | done | 100% | the runtime reads the pack of the factor 4 (AssetsImproved, manifest_x4.tsv) |
+| 9 | GFX improvement via neural networks (complete redrawing) | in progress | — | — |
+| 10 | in-game animations improvement via neural networks | in progress | — | — |
+| 11 | **Port to UE5.9 or other game engines** | not started | — | the modern data tree is the raw material |
 
 ## What is done
 
-Milestones **1–6** are complete: the engine of our own, the extraction and the
-decomposition of the original formats, the conversion of the assets to the
-modern formats (music, SFX, voice, GFX, animations) and the game logic and the
-static data, and the engine that runs on the modern tree; the depalettization
-of the GFX assets is done.  The pipelines of the assets improvement are
+Milestones **1–6** and **8** are complete: the engine of our own, the extraction
+and the decomposition of the original formats, the conversion of the assets to
+the modern formats (music, SFX, voice, GFX, animations) and the game logic and
+the static data, the engine that runs on the modern tree and on the pack of the
+GFX upscaled ×4; the depalettization of the GFX assets is done.  The pipelines of the assets improvement are
 started: the upscale ×4 via SeedVR2 (7.2) is at 95% — the remaining pictures
 (the glyphs and the small assets of the short side of 1..3 pixels) are done
 by the nearest neighbour by the rule.
@@ -53,9 +54,9 @@ by the nearest neighbour by the rule.
 ## What is next
 
 * **7.1.1** — the neural voice regeneration for the official translations (FRE, GER, ES, JAP) and the unofficial RUS, from the original voices of the ENG version (not started);
-* **7.3** — the GFX improvement via neural networks (complete redrawing);
-* **7.4** — the in-game animations improvement via neural networks;
-* **8** — the port to UE5.9 or other game engines (not started).
+* **9** — the GFX improvement via neural networks (complete redrawing);
+* **10** — the in-game animations improvement via neural networks;
+* **11** — the port to UE5.9 or other game engines (not started).
 
 The **7.1** (music, SFX, voice) is closed: the rendered audio is final, the
 improvement is not needed and not planned.
