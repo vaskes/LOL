@@ -48,7 +48,7 @@ assets and the gates:
   [Gates and continuous checks](docs/guide/GATES.md);
 * the graphics and the upscaling — [Graphics and upscaling](docs/guide/GRAPHICS.md).
 
-**Bring your AI agent and a GPU.**  I can do virtually nothing without an
+**Bring your AI agent and a GPU.**  You can do virtually nothing without an
 agent, and virtually nothing with the assets without a GPU — all the processes
 and the pipelines require both.
 
