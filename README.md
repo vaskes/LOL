@@ -13,22 +13,28 @@ it is not a game distribution — bring your own copy of the game.**
 
 ## START HERE
 
-**I want to play.**  The port runs the game out of the data tree made from
-your own copy of the game:
+**I want to play.**  The project started as a devkit, and the pipeline of
+the assets is Linux-only by design — Linux is where ComfyUI and the neural
+pipelines live anyway, so the step of the asset regeneration is not skipped;
+the neural pipelines want a GPU of the RTX 40xx class or higher.  The port
+runs the game out of the data tree made from your own copy of the game:
 
 1. take the release kit — `lol-<ver>-linux-x64.tar.gz` or
    `lol-<ver>-windows-x64.zip` from the
    [releases](https://github.com/vaskes/LOL/releases/latest) — or the
    repository itself;
-2. build the data tree on Linux: `./build.sh` (the pipeline is Linux-only;
-   the Windows kit consumes the data tree made there — what it needs and
-   where it goes: [Building](docs/guide/BUILDING.md));
+2. regenerate the assets on Linux: `./build.sh` (what it needs and where it
+   goes: [Building](docs/guide/BUILDING.md)); the Windows kit consumes the
+   data tree made there;
 3. run it: `./run-legacy.sh` or `./run-x4.sh` on Linux, `run-lol.bat` on
    Windows ([Running the port](docs/guide/RUNNING.md)).
 
-The port is a research artifact, released as-is.  If you only want to play
-the 1994 game on the reference engine — use
-[ScummVM](https://www.scummvm.org/).
+If the Linux step is not for you: wait for the stabilization of the 2D build
+and for the ready assets that somebody will publish through
+[lol-fs](lol-fs/) — on the forums or on Reddit.  The current focus of the
+project is not a polished ready-to-play build and assets, but the engine, the
+assets and the migration to UE.  To play the 1994 game today on the reference
+engine — use [ScummVM](https://www.scummvm.org/).
 
 **I want to develop.**  The repository is the engine, the pipeline of the
 assets and the gates:
