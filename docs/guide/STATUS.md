@@ -28,7 +28,7 @@ material for the next step: a port to a modern engine (UE5.9 or other).
 | 4.3 | actors' voice | done | 100% | WAV |
 | 4.4 | graphics (GFX) | done | 100% | PNG |
 | 4.5 | in-game animations | done | 100% | the frames of the animations |
-| 5 | **Other game assets** — the game logic (pseudo-assembler) and the static data of the game (levels, tables, …) | done | 100% | Lua and JSON |
+| 5 | **Other game assets** — the game logic (pseudo-assembler), the static data of the game (levels, tables, …) and the savegames (JSON) | done | 100% | Lua and JSON |
 | 6 | **Engine runs on modern file formats** | done | 100% | the runtime reads the modern tree, not one file of 1994 |
 | 6.1 | the extra work for the GFX assets — depalettization | done | 100% | the palette is baked into the pictures |
 | 7 | **Assets improvement pipelines** | in progress | — | — |
@@ -44,9 +44,10 @@ material for the next step: a port to a modern engine (UE5.9 or other).
 
 Milestones **1–6** and **8** are complete: the engine of our own, the extraction
 and the decomposition of the original formats, the conversion of the assets to
-the modern formats (music, SFX, voice, GFX, animations) and the game logic and
-the static data, the engine that runs on the modern tree and on the pack of the
-GFX upscaled ×4; the depalettization of the GFX assets is done.  The pipelines of the assets improvement are
+the modern formats (music, SFX, voice, GFX, animations), the game logic, the
+static data and the savegames (JSON), the engine that runs on the modern tree
+and on the pack of the GFX upscaled ×4; the depalettization of the GFX assets
+is done.  The pipelines of the assets improvement are
 started: the upscale ×4 via SeedVR2 (7.2) is at 95% — the remaining pictures
 (the glyphs and the small assets of the short side of 1..3 pixels) are done
 by the nearest neighbour by the rule.

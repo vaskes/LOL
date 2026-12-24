@@ -15,7 +15,7 @@ What the project set out to do, what is done, and what is still ahead.
 | 4.3 | actors' voice | done | 100% |
 | 4.4 | graphics (GFX) | done | 100% |
 | 4.5 | in-game animations | done | 100% |
-| 5 | **Other game assets** — game logic (pseudo-assembler) and static data (levels, …) | done | 100% |
+| 5 | **Other game assets** — game logic (pseudo-assembler), static data (levels, …) and savegames (JSON) | done | 100% |
 | 6 | **Engine runs on modern file formats** | done | 100% |
 | 6.1 | the extra work for the GFX assets — depalettization | done | 100% |
 | 7 | **Assets improvement pipelines** | in progress | — |
