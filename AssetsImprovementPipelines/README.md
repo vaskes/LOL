@@ -103,3 +103,7 @@ the wrapper.
 The server is not a part of this repository either: ComfyUI is the server of
 the models, and it is installed separately (the recipe of the start is in the
 README of the pipeline).
+
+**For the Windows users** — the plan to run the pipelines from one button,
+without ComfyUI (the Cortiq/CMF runtime, the ONNX fallback, our quantized
+models on Hugging Face) — is in [TODO.md](TODO.md).
