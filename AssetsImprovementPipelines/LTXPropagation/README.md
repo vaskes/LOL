@@ -7,14 +7,13 @@
 > directories.  The graph pads the combined guide batch to the next LTX `8n+1`
 > length with `LayerUtility: Pad Image Batch to 8n+1` (12 -> 17) and restores
 > the original count after decode with `LayerUtility: Restore Pad Image Batch`
-> (17 -> 12).  The new 12-frame ACCEPT rerun is pending: the first attempt
-> failed before sampling because the production Basalt processes held 23,564 of
-> 24,455 MiB of GPU memory; no 12-frame output has been measured yet.  The
-> weights are not in this repository; the LTX-2.5 model stack and the LTX
-> Ripple LoRA are under the **LTX-2.x Community License Agreement** (see
-> [The licences](#the-licences)).  The pipeline needs a running ComfyUI server
-> with the models installed separately.  No picture, no model and no game file
-> is committed here.
+> (17 -> 12).  The padded ACCEPT smoke runs on 26.12.2026 succeeded after the
+> operator freed the GPU: three scenarios × 12 PNG = **36 PNG, 22,679,665 B**,
+> all 704×480 RGB; no full batch.  The weights are not in this repository; the
+> LTX-2.5 model stack and the LTX Ripple LoRA are under the **LTX-2.x Community
+> License Agreement** (see [The licences](#the-licences)).  The pipeline needs a
+> running ComfyUI server with the models installed separately.  No picture, no
+> model and no game file is committed here.
 
 ## What this is and why
 
@@ -118,14 +117,12 @@ nodes, so no files are copied on disk:
    other restored count.  The tests cover the pad formula over lengths 1..99
    and the 12->17->12 expectation (14 tests OK).
 
-The real GPU receipt for the padded 12-frame path is still **pending**: the
-first ACCEPT rerun attempt on 26.12.2026 19:09:54 MSK failed before sampling at
+The first padded attempt on 26.12.2026 19:09:54 MSK failed before sampling at
 node 11 `CLIPTextEncode` with `VRAM grow failed: 2013265920 bytes` while the
-production Basalt processes held 23,564 of the GPU's 24,455 MiB (20,648 MiB +
-2,146 MiB Basalt processes; ComfyUI 666 MiB; 473 MiB free).  The Basalt
-processes were not touched; no output was written and the previous 9-frame
-directories remain as historical outputs.  The rerun must wait until GPU
-memory is available; no 12-frame ACCEPT output has been measured yet.
+production Basalt processes held 23,564 of the GPU's 24,455 MiB.  After the
+operator ordered Basalt stopped and Comfy restarted, the three ACCEPT smoke
+runs at 19:21:42–19:23:05 MSK completed with 12 frames each; the measured
+receipts are in [How it was used](#how-it-was-used-measured).
 
 ## The files
 
@@ -265,17 +262,32 @@ Total historical test output: **27 PNG, 16,602,152 B**.  The test output
 directories are on the work kit outside this repository; no output picture,
 model file or game file is committed.  These are the unpadded W43.21 outputs.
 
-After W43.23 added the LayerStyle pad/restore nodes, the first ACCEPT rerun
-attempt on 26.12.2026 19:09:54 MSK failed at node 11 `CLIPTextEncode` with
-`VRAM grow failed: 2013265920 bytes` because the production Basalt processes
-held 23,564 of the 24,455 MiB of GPU memory (Basalt 20,648 MiB + Basalt
-vision 2,146 MiB; ComfyUI 666 MiB; 473 MiB free).  The Basalt processes were
-not touched; the wrapper wrote no new output and the 9-frame directories above
-remain the historical W43.21 results.  No 12-frame ACCEPT receipt has been
-measured yet; the rerun waits for GPU memory.  The full 298-member WSA batch
-has not been run.  The pad formula and wiring are enforced by the 14 tests and
-the dry-run plan (`expected_frames=12` for ACCEPT, first total 1 + second
-post-skip 11).
+After W43.23 added the LayerStyle pad/restore nodes, the first attempt on
+26.12.2026 19:09:54 MSK failed at node 11 `CLIPTextEncode` with `VRAM grow
+failed: 2013265920 bytes` because production Basalt held 23,564 of 24,455 MiB
+(Basalt 20,648 MiB + Basalt vision 2,146 MiB; ComfyUI 666 MiB; free 473 MiB).
+On the operator's order Basalt was stopped (rc 0, container `inactive`; GPU
+694 MiB used, 23,343 MiB free) and ComfyUI was restarted through its compose
+project (rc 0; API ready, queue `0 0`).  The three padded ACCEPT runs then
+succeeded on 26.12.2026:
+
+| scenario | frames | bytes | run seconds | first-frame sha256 | outputs |
+|---|---:|---:|---:|---|---|
+| `minimax_seedvr` | 12 | 7,810,793 | 59.11 | `4ccd6e4d8518f74a22d568121092404dd5caf31888ec5e161c8bd05cb76d1fec` | `ltx_prop_minimax_seedvr/WSA/ACCEPT.WSA/frame_000..011.png` |
+| `minimax_qwen` | 12 | 7,820,519 | 8.28 | `4ccd6e4d8518f74a22d568121092404dd5caf31888ec5e161c8bd05cb76d1fec` | `ltx_prop_minimax_qwen/WSA/ACCEPT.WSA/frame_000..011.png` |
+| `qwen_seedvr` | 12 | 7,048,353 | 8.25 | `b443010b611f9df03a03db9bad07f37639eb654dd13c772eff88ce4c7f78e5de` | `ltx_prop_qwen_seedvr/WSA/ACCEPT.WSA/frame_000..011.png` |
+
+Padded total: **36 PNG, 22,679,665 B**, names `frame_000..frame_011`, all
+8-bit RGB 704×480; each job pruned 12 server temporaries (prefix
+`ltx_prop_tmp_*`) and the queue was `0 0` afterwards; server leftovers `0`.
+The three execution logs are on the work kit under
+`ltx_prop_tools/test_pad17_{minimax_seedvr,minimax_qwen,qwen_seedvr}.log`.
+The old W43.21 9-frame directories were overwritten by the restored 12-frame
+outputs; the historical 27 PNG / 16,602,152 B receipt above is the prior
+unpadded measurement.  The full 298-member WSA batch has not been run.  The
+output PNG metadata of `frame_000.png` shows nodes `507 LayerUtility: Pad
+Image Batch to 8n+1`, `508 LayerUtility: Restore Pad Image Batch`,
+`node 30 length ["52", 2]`, and `node 48 images ["508", 0]`.
 
 ## Files outside the repository
 
