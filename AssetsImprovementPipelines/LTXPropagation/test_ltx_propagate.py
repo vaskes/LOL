@@ -1,0 +1,213 @@
+#!/usr/bin/env python3
+"""Unit tests for the LTX-2.5 propagation workflows and wrapper."""
+import json
+import os
+import shutil
+import tempfile
+import unittest
+
+import ltx_propagate as ltx
+
+
+def fake_png_header(width, height, bit_depth=8, colour_type=2):
+    return b"\x89PNG\r\n\x1a\n" + (13).to_bytes(4, "big") + b"IHDR" + \
+        width.to_bytes(4, "big") + height.to_bytes(4, "big") + \
+        bytes([bit_depth, colour_type, 0, 0, 0]) + b"\x00" * 4
+
+
+def load_json(name):
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), name)
+    with open(path, "r", encoding="utf-8") as fp:
+        return json.load(fp)
+
+
+class WorkflowTests(unittest.TestCase):
+    def setUp(self):
+        self.workflow = load_json("ltx_propagate_api.json")
+        self.human = load_json("ltx_propagate.json")
+
+    def test_api_workflow_contract(self):
+        ltx.validate_workflow(self.workflow)
+        self.assertEqual(len(self.workflow), 28)
+        self.assertEqual(self.workflow["506"]["inputs"]["image_load_cap"], 1)
+        self.assertEqual(self.workflow["506"]["inputs"]["skip_first_images"], 0)
+        self.assertEqual(self.workflow["20"]["inputs"]["skip_first_images"], 1)
+        self.assertEqual(self.workflow["20"]["inputs"]["image_load_cap"], 0)
+        self.assertEqual(self.workflow["43"]["inputs"]["noise_seed"],
+                         ltx.EXPECTED_SEED)
+        self.assertEqual(self.workflow["504"]["inputs"]["image_1"], ["506", 0])
+        self.assertEqual(self.workflow["504"]["inputs"]["image_2"], ["20", 0])
+        self.assertNotIn("505", self.workflow)
+        self.assertNotIn("506_optical", self.workflow)
+
+    def test_loader_counter_tamper_is_rejected(self):
+        cases = [
+            ("20", "skip_first_images", 0),
+            ("20", "skip_first_images", 2),
+            ("506", "image_load_cap", 0),
+            ("506", "image_load_cap", 2),
+            ("20", "image_load_cap", 1),
+            ("506", "skip_first_images", 1),
+        ]
+        for node_id, field, value in cases:
+            with self.subTest(node=node_id, field=field, value=value):
+                wf = json.loads(json.dumps(self.workflow))
+                wf[node_id]["inputs"][field] = value
+                with self.assertRaises(ValueError):
+                    ltx.validate_workflow(wf)
+
+    def test_seed_tamper_is_rejected(self):
+        wf = json.loads(json.dumps(self.workflow))
+        wf["43"]["inputs"]["noise_seed"] = ltx.EXPECTED_SEED + 1
+        with self.assertRaises(ValueError):
+            ltx.validate_workflow(wf)
+
+    def test_length_and_audio_wiring_tamper_is_rejected(self):
+        wf = json.loads(json.dumps(self.workflow))
+        wf["30"]["inputs"]["length"] = 33
+        with self.assertRaises(ValueError):
+            ltx.validate_workflow(wf)
+        wf = json.loads(json.dumps(self.workflow))
+        wf["32"]["inputs"]["frames_number"] = 33
+        with self.assertRaises(ValueError):
+            ltx.validate_workflow(wf)
+
+    def test_human_workflow_has_corrected_counter_and_fixed_seed(self):
+        self.assertEqual(len(self.human["nodes"]), 30)
+        nodes = {n["id"]: n for n in self.human["nodes"]}
+        self.assertEqual(nodes[20]["widgets_values_named"]["skip_first_images"], 1)
+        self.assertEqual(nodes[20]["widgets_values"]["skip_first_images"], 1)
+        self.assertEqual(nodes[20]["widgets_values_named"]["videopreview"]["params"]
+                         ["skip_first_images"], 1)
+        self.assertEqual(nodes[506]["widgets_values_named"]["image_load_cap"], 1)
+        self.assertEqual(nodes[506]["widgets_values"]["image_load_cap"], 1)
+        self.assertEqual(nodes[506]["widgets_values"]["videopreview"]["params"]
+                         ["image_load_cap"], 1)
+        self.assertEqual(nodes[43]["widgets_values"][1], "fixed")
+        self.assertEqual(nodes[43]["widgets_values_named"]["control_after_generate"],
+                         "fixed")
+        self.assertEqual(nodes[43]["widgets_values"][0], ltx.EXPECTED_SEED)
+        self.assertEqual(nodes[43]["widgets_values_named"]["noise_seed"],
+                         ltx.EXPECTED_SEED)
+        active_ids = {int(k) for k in self.workflow}
+        for node_id in active_ids:
+            self.assertEqual(nodes[node_id]["type"], self.workflow[str(node_id)]
+                             ["class_type"])
+        self.assertEqual(nodes[53]["mode"], 4)
+        self.assertEqual(nodes[54]["mode"], 4)
+
+    def test_api_and_human_prompt_and_model_values(self):
+        self.assertEqual(self.workflow["10"]["inputs"]["text"], ltx.EXPECTED_PROMPT)
+        self.assertEqual(self.workflow["11"]["inputs"]["text"], ltx.EXPECTED_NEGATIVE)
+        self.assertEqual(self.workflow["1"]["inputs"]["unet_name"],
+                         "ltx-2.5-22b-distilled-transformer-comfy-int8-convrot.safetensors")
+        self.assertEqual(self.workflow["2"]["inputs"]["lora_name"],
+                         "LTX/LTX25_Ripple_v11.safetensors")
+        self.assertEqual(self.workflow["4"]["inputs"]["clip_name"],
+                         "gemma4-12b-with-proj-ltx-2.5-comfy-int8-convrot.safetensors")
+        self.assertEqual(self.workflow["5"]["inputs"]["vae_name"],
+                         "ltx-2.5-video-vae-conv-bf16.safetensors")
+        self.assertEqual(self.workflow["6"]["inputs"]["vae_name"],
+                         "ltx-2.5-audio-vae-bf16.safetensors")
+
+
+class DirectoryTests(unittest.TestCase):
+    def test_loader_selection_first_one_second_rest(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            first = os.path.join(tmp, "first")
+            second = os.path.join(tmp, "second")
+            os.makedirs(first)
+            os.makedirs(second)
+            for i in range(12):
+                open(os.path.join(first, "frame_%03d.png" % i), "wb").close()
+                open(os.path.join(second, "frame_%03d.png" % i), "wb").close()
+            fa, sa, fu, su = ltx.selected_files(first, second)
+            self.assertEqual(len(fa), 12)
+            self.assertEqual(len(sa), 12)
+            self.assertEqual(fu, ["frame_000.png"])
+            self.assertEqual([n for n in su],
+                             ["frame_%03d.png" % i for i in range(1, 12)])
+            self.assertEqual(len(su), 11)
+
+    def test_first_directory_single_frame_and_nested_path(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            first = os.path.join(tmp, "minimax", "WSA", "ACCEPT.WSA")
+            second = os.path.join(tmp, "SeedVR", "WSA", "ACCEPT.WSA")
+            os.makedirs(first)
+            os.makedirs(second)
+            open(os.path.join(first, "frame_000.png"), "wb").close()
+            for i in range(12):
+                open(os.path.join(second, "frame_%03d.png" % i), "wb").close()
+            _, _, fu, su = ltx.selected_files(first, second)
+            self.assertEqual(fu, ["frame_000.png"])
+            self.assertEqual(su[0], "frame_001.png")
+            self.assertEqual(su[-1], "frame_011.png")
+
+    def test_bad_second_directory_single_frame(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            first = os.path.join(tmp, "f")
+            second = os.path.join(tmp, "s")
+            os.makedirs(first)
+            os.makedirs(second)
+            open(os.path.join(first, "frame_000.png"), "wb").close()
+            open(os.path.join(second, "frame_000.png"), "wb").close()
+            with self.assertRaises(RuntimeError):
+                ltx.selected_files(first, second)
+
+    def test_host_to_comfy_mapping(self):
+        host = "/home/vaskes/lolbuild/lolbuild/AssetsImproved/WSA/ACCEPT.WSA"
+        self.assertEqual(ltx.host_to_comfy_dir(host),
+                         "/app/ComfyUI/input/lolbuild/lolbuild/AssetsImproved/"
+                         "WSA/ACCEPT.WSA")
+        host2 = "/home/vaskes/lolbuild/lolbuild/qwen21_x4/WSA/ACCEPT.WSA"
+        self.assertEqual(ltx.host_to_comfy_dir(host2),
+                         "/app/ComfyUI/input/lolbuild/lolbuild/qwen21_x4/"
+                         "WSA/ACCEPT.WSA")
+        with self.assertRaises(RuntimeError):
+            ltx.host_to_comfy_dir("/tmp/outside")
+
+    def test_expected_ltx_frames(self):
+        self.assertEqual(ltx.expected_ltx_frames(11), 9)
+        self.assertEqual(ltx.expected_ltx_frames(12), 9)
+        self.assertEqual(ltx.expected_ltx_frames(9), 9)
+        self.assertEqual(ltx.expected_ltx_frames(8), 1)
+        self.assertEqual(ltx.expected_ltx_frames(1), 1)
+        self.assertEqual(ltx.expected_ltx_frames(17), 17)
+
+    def test_scenario_resolution(self):
+        args = ltx.parse_args(["--scenario", "qwen_seedvr", "--member",
+                               "ACCEPT.WSA"])
+        jobs = ltx.resolve_jobs(args)
+        self.assertEqual(len(jobs), 1)
+        scenario, first_dir, second_dir, out_root, member = jobs[0]
+        self.assertEqual(scenario, "qwen_seedvr")
+        self.assertEqual(first_dir,
+                         "/home/vaskes/lolbuild/lolbuild/qwen21_x4/WSA/ACCEPT.WSA")
+        self.assertEqual(second_dir,
+                         "/home/vaskes/lolbuild/lolbuild/AssetsImproved/WSA/ACCEPT.WSA")
+        self.assertTrue(out_root.endswith("/ltx_prop_qwen_seedvr"))
+        self.assertEqual(member, "ACCEPT.WSA")
+
+
+class PngContractTests(unittest.TestCase):
+    def test_png_header_and_validation(self):
+        data = fake_png_header(704, 480, 8, 2)
+        info = ltx.validate_final_png(data)
+        self.assertEqual((info.width, info.height), (704, 480))
+        self.assertEqual(ltx.validate_final_png(fake_png_header(704, 480, 8, 6))
+                         .colour_type, 6)
+        with self.assertRaises(ValueError):
+            ltx.parse_png_header(b"not a png")
+        with self.assertRaises(ltx.OutputValidationError):
+            ltx.validate_final_png(fake_png_header(704, 480, 16, 2))
+        with self.assertRaises(ltx.OutputValidationError):
+            ltx.validate_final_png(fake_png_header(704, 480, 8, 4))
+        expected = ltx.PngInfo(704, 480, 8, 2)
+        with self.assertRaises(ltx.OutputValidationError):
+            ltx.validate_final_png(fake_png_header(703, 480, 8, 2), expected)
+        with self.assertRaises(ltx.OutputValidationError):
+            ltx.validate_final_png(fake_png_header(704, 481, 8, 2), expected)
+
+
+if __name__ == "__main__":
+    unittest.main()
