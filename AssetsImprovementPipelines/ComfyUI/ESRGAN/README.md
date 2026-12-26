@@ -58,7 +58,7 @@ The package lies on the host of the kit:
 the container of ComfyUI as `/app/ComfyUI/custom_nodes`).  The copy of it
 lies in the tree of the pipeline, with the script of the install:
 
-    bash AssetsImprovementPipelines/ESRGAN/install_nodes.sh
+    bash AssetsImprovementPipelines/ComfyUI/ESRGAN/install_nodes.sh
 
 ## The alpha of the result
 
@@ -102,24 +102,24 @@ HuggingFace is the same (the sha256 of it is the one of the OpenModelDB:
 ## The run
 
     cd /home/vaskes/loltest/LOL
-    python3 -u AssetsImprovementPipelines/ESRGAN/upscale_gfx.py \
+    python3 -u AssetsImprovementPipelines/ComfyUI/ESRGAN/upscale_gfx.py \
         --path=game/graphics/png/CPS \
         --model=4x-PixelPerfectV4.pth \
-        --workflow=AssetsImprovementPipelines/ESRGAN/esrgan_pp4.json \
+        --workflow=AssetsImprovementPipelines/ComfyUI/ESRGAN/esrgan_pp4.json \
         --output=AssetsImproved/CPS \
         --server=http://127.0.0.1:8188 --skip_existing
 
-    python3 -u AssetsImprovementPipelines/ESRGAN/upscale_gfx.py \
+    python3 -u AssetsImprovementPipelines/ComfyUI/ESRGAN/upscale_gfx.py \
         --path=game/graphics/png/WSA \
         --model=4x-PixelPerfectV4.pth \
-        --workflow=AssetsImprovementPipelines/ESRGAN/esrgan_pp4.json \
+        --workflow=AssetsImprovementPipelines/ComfyUI/ESRGAN/esrgan_pp4.json \
         --output=AssetsImproved/WSA \
         --server=http://127.0.0.1:8188 --skip_existing
 
-    python3 -u AssetsImprovementPipelines/ESRGAN/upscale_gfx.py \
+    python3 -u AssetsImprovementPipelines/ComfyUI/ESRGAN/upscale_gfx.py \
         --path=game/graphics/png/SHP \
         --model=4x-PocketMonsters-Alpha.pth \
-        --workflow=AssetsImprovementPipelines/ESRGAN/esrgan_pocketmonsters.json \
+        --workflow=AssetsImprovementPipelines/ComfyUI/ESRGAN/esrgan_pocketmonsters.json \
         --output=AssetsImproved/SHP \
         --server=http://127.0.0.1:8188 --skip_existing
 

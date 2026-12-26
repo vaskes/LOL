@@ -9,9 +9,9 @@ gives the sequence back.  The tool stages the frames of the member in the
 folder of the inputs of the server, asks the server, takes the frames of the
 result back and writes them into the folder of the output:
 
-    python3 AssetsImprovementPipelines/SeedVR2/upscale_sequence.py \
+    python3 AssetsImprovementPipelines/ComfyUI/SeedVR2/upscale_sequence.py \
         --path=game/graphics/png/WSA \
-        --workflow=AssetsImprovementPipelines/SeedVR2/seedvr2_4k_sequence.json \
+        --workflow=AssetsImprovementPipelines/ComfyUI/SeedVR2/seedvr2_4k_sequence.json \
         --output=AssetsImproved/WSA \
         --factor=4 --server=http://127.0.0.1:8188 --skip_existing
 

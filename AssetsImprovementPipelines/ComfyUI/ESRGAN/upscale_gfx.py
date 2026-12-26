@@ -15,10 +15,10 @@ The wrapper talks to the server of ComfyUI over its API with the standard
 library of Python (urllib), so the only library it needs is the one of the
 pictures.
 
-    python3 AssetsImprovementPipelines/ESRGAN/upscale_gfx.py \
+    python3 AssetsImprovementPipelines/ComfyUI/ESRGAN/upscale_gfx.py \
         --path=game/graphics/png/CPS \
         --model=4x-PixelPerfectV4.pth \
-        --workflow=AssetsImprovementPipelines/ESRGAN/esrgan_pp4.json \
+        --workflow=AssetsImprovementPipelines/ComfyUI/ESRGAN/esrgan_pp4.json \
         --output=AssetsImproved/CPS \
         --server=http://127.0.0.1:8188 --skip_existing
 

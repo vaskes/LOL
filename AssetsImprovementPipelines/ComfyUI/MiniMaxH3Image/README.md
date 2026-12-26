@@ -231,14 +231,14 @@ side not a multiple of 32.
 
 Run from the port root (the source is read-only; the output stays outside git):
 
-    python3 AssetsImprovementPipelines/MiniMaxH3Image/minimax_ltx_x4.py \
+    python3 AssetsImprovementPipelines/ComfyUI/MiniMaxH3Image/minimax_ltx_x4.py \
         --source AssetsImproved --out minimax_ltx_x4 \
         --server http://127.0.0.1:8188 \
         --comfy-input-dir /opt/comfyui/input \
         --comfy-output-dir /opt/comfyui/output80
 
     # validate workflow + plan, contact nothing
-    python3 AssetsImprovementPipelines/MiniMaxH3Image/minimax_ltx_x4.py \
+    python3 AssetsImprovementPipelines/ComfyUI/MiniMaxH3Image/minimax_ltx_x4.py \
         --source AssetsImproved --out minimax_ltx_x4 --dry-run
 
 Output layout is `minimax_ltx_x4/CPS/<path>/frame_000.png` and

@@ -42,7 +42,7 @@ upscale of SeedVR2 in ComfyUI (the production pass is the factor 4).  The
 tool talks to the server of ComfyUI over its API and makes every picture of
 a folder bigger:
 
-    python3 AssetsImprovementPipelines/SeedVR2/upscale_gfx.py --path=game/graphics/png \
+    python3 AssetsImprovementPipelines/ComfyUI/SeedVR2/upscale_gfx.py --path=game/graphics/png \
         --upscale_factor=4 --output=AssetsImproved
 
 The output lives in the `AssetsImproved` tree at the root of the port (through
@@ -50,9 +50,16 @@ Git LFS), not in the local build tree `game/graphics/png_x4`.  What the
 pipeline is, which models and nodes the configuration of the server needs,
 which licences they have and the rules of the size and of the alpha — in
 [AssetsImprovementPipelines/README.md](../../AssetsImprovementPipelines/README.md)
-and [SeedVR2/README.md](../../AssetsImprovementPipelines/SeedVR2/README.md);
+and [ComfyUI/SeedVR2/README.md](../../AssetsImprovementPipelines/ComfyUI/SeedVR2/README.md);
 the status of the pipelines is in the first of the two.  The server is
 ComfyUI (the default is `http://127.0.0.1:8188`).
+
+The same upscale can be run without ComfyUI and without Python through the
+**cortiq** runtime (one executable for Windows and Linux, the containers of
+the production weights packed by us:
+<https://huggingface.co/vaskes103/SeedVR2-cortiq>): the commands, the flags
+and the measured numbers are in
+[Cortiq/README.md](../../AssetsImprovementPipelines/Cortiq/README.md).
 
 ---
 

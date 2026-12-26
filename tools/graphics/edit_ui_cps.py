@@ -43,7 +43,7 @@ Gitea directory of the improved pack).  The write is atomic (the temporary
 file in the folder of the target and the rename), the run is idempotent (a
 picture whose controls already hold the edit is not written again: the second
 run leaves the files byte-identical), and the hook of the driver
-(AssetsImprovementPipelines/SeedVR2/x4_pipeline.py, after the CPS block)
+(AssetsImprovementPipelines/ComfyUI/SeedVR2/x4_pipeline.py, after the CPS block)
 calls edit_all() so a re-bake of the two CPS by the model cannot undo the
 edit.
 

@@ -269,12 +269,12 @@ def main():
     parser.add_argument("--clean", action="store_true",
                         help="the pictures that the index does not name are removed")
     parser.add_argument("--esrgan-tool",
-                        default="AssetsImprovementPipelines/ESRGAN/upscale_gfx.py",
+                        default="AssetsImprovementPipelines/ComfyUI/ESRGAN/upscale_gfx.py",
                         help="the tool of the pass of the upscale")
     parser.add_argument("--model", default="4x-PocketMonsters-Alpha.pth",
                         help="the file of the model")
     parser.add_argument("--workflow",
-                        default="AssetsImprovementPipelines/ESRGAN/esrgan_pocketmonsters.json",
+                        default="AssetsImprovementPipelines/ComfyUI/ESRGAN/esrgan_pocketmonsters.json",
                         help="the file of the workflow")
     parser.add_argument("--server", default="http://127.0.0.1:8188",
                         help="the server of the upscale")

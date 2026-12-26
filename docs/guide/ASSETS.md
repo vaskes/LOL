@@ -90,19 +90,23 @@ of the same pictures, four times bigger, is `AssetsImproved/` at the root of
 the port — the factor 4.  It is optional: the port plays the factor-1 pack as
 it is.  It is made offline by the SeedVR2 pipeline in ComfyUI on a GPU (the
 pipeline, the models, the settings and the licences are in
-`AssetsImprovementPipelines/SeedVR2/README.md`; the rules of the upscale are
-in [Graphics](GRAPHICS.md#the-upscale-of-the-graphics-optional)).
+`AssetsImprovementPipelines/ComfyUI/SeedVR2/README.md`; the rules of the upscale are
+in [Graphics](GRAPHICS.md#the-upscale-of-the-graphics-optional)); the same
+upscale can be run without ComfyUI through the cortiq runtime — a single
+executable for Windows and Linux, see
+`AssetsImprovementPipelines/Cortiq/README.md`.
 
-    python3 AssetsImprovementPipelines/SeedVR2/x4_pipeline.py \
+    python3 AssetsImprovementPipelines/ComfyUI/SeedVR2/x4_pipeline.py \
         --root "$PWD" --kind all --dry-run            # the plan: nothing is written
-    python3 AssetsImprovementPipelines/SeedVR2/x4_pipeline.py \
+    python3 AssetsImprovementPipelines/ComfyUI/SeedVR2/x4_pipeline.py \
         --root "$PWD" --kind all --log /tmp/x4.log    # the whole pass
 
 `AssetsImproved/` is **not in git** (`.gitignore` has `/AssetsImproved/`):
 it is the same pack four times bigger, and neither the tree of the port nor
 this repository carries it.  A fresh clone gets it in one of two ways: run
 the pipeline on your own copy of the pack (the servers of ComfyUI and the
-weights are listed in the SeedVR2 README), or copy the directory from the
+weights are listed in the SeedVR2 README; the cortiq track lists its own),
+or copy the directory from the
 private Gitea directory `AssetsImproved` (Git LFS).  Without the directory
 nothing breaks: the step 11d of `tools/build_from_iso.sh` prints `the pack of
 the factor 4 needs AssetsImproved: skipped` and removes the link.

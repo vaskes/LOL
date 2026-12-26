@@ -277,7 +277,7 @@ The graph runs on a ComfyUI server (the kit's API base is
 ## How it is run
 
 ```sh
-cd AssetsImprovementPipelines/LTXPropagation
+cd AssetsImprovementPipelines/ComfyUI/LTXPropagation
 python3 test_ltx_propagate.py                         # 17 tests OK
 
 python3 ltx_propagate.py --dry-run --member ACCEPT.WSA --scenario minimax_seedvr

@@ -63,11 +63,11 @@ of this pipeline took the old picture of the tree of the factor 4 for the
 picture of the new pack, and the page of the history kept the old colours
 in the pack the game runs).  Such a picture is stale and is made again.
 
-    python3 AssetsImprovementPipelines/SeedVR2/x4_pipeline.py \
+    python3 AssetsImprovementPipelines/ComfyUI/SeedVR2/x4_pipeline.py \
         --root /home/vaskes/loltest/LOL --kind SHP --dry-run
-    python3 AssetsImprovementPipelines/SeedVR2/x4_pipeline.py \
+    python3 AssetsImprovementPipelines/ComfyUI/SeedVR2/x4_pipeline.py \
         --root /home/vaskes/loltest/LOL --kind all
-    python3 AssetsImprovementPipelines/SeedVR2/x4_pipeline.py \
+    python3 AssetsImprovementPipelines/ComfyUI/SeedVR2/x4_pipeline.py \
         --root /home/vaskes/loltest/LOL --kind SHP \
         --force-members APARITIN.SHP WRAITH.SHP TCABAL.SHP HEAL.SHP HEALI.SHP
 

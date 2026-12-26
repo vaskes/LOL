@@ -164,16 +164,16 @@ Folders of enlarged pictures sit **next to the pack** and are named by multiplie
 The internal structure is the same as the pack (`CPS/`, `SHP/`, `WSA/`, member → frames), so
 switching tabs changes only the frame source, not the structure.
 
-Made with the `AssetsImprovementPipelines/SeedVR2/` pipeline (three passes of 2, no
+Made with the `AssetsImprovementPipelines/ComfyUI/SeedVR2/` pipeline (three passes of 2, no
 math before the model, the operator's default workflow):
 
 ```sh
 # three steps: 2, 2, 2
-python3 AssetsImprovementPipelines/SeedVR2/upscale_gfx.py \
+python3 AssetsImprovementPipelines/ComfyUI/SeedVR2/upscale_gfx.py \
     --path=game/graphics/png --upscale_factor=2 --output=game/graphics/png_x2
-python3 AssetsImprovementPipelines/SeedVR2/upscale_gfx.py \
+python3 AssetsImprovementPipelines/ComfyUI/SeedVR2/upscale_gfx.py \
     --path=game/graphics/png_x2 --upscale_factor=2 --output=game/graphics/png_x4
-python3 AssetsImprovementPipelines/SeedVR2/upscale_gfx.py \
+python3 AssetsImprovementPipelines/ComfyUI/SeedVR2/upscale_gfx.py \
     --path=game/graphics/png_x4 --upscale_factor=2 --output=game/graphics/png_x8
 ```
 

@@ -305,7 +305,7 @@ The modes of the alpha of the wrapper:
 
 ## The wrapper
 
-    python3 AssetsImprovementPipelines/SeedVR2/upscale_gfx.py --path=game/graphics/png \
+    python3 AssetsImprovementPipelines/ComfyUI/SeedVR2/upscale_gfx.py --path=game/graphics/png \
         --upscale_factor=4 --output=AssetsImproved
 
 The options:
@@ -460,19 +460,19 @@ interrupted run does not lose what it has made.
 ### The commands
 
     # the plan of the whole pass (nothing is written, nothing goes to the server)
-    python3 AssetsImprovementPipelines/SeedVR2/x4_pipeline.py \
+    python3 AssetsImprovementPipelines/ComfyUI/SeedVR2/x4_pipeline.py \
         --root /home/vaskes/loltest/LOL --kind all --dry-run
 
     # the whole pass
-    python3 AssetsImprovementPipelines/SeedVR2/x4_pipeline.py \
+    python3 AssetsImprovementPipelines/ComfyUI/SeedVR2/x4_pipeline.py \
         --root /home/vaskes/loltest/LOL --kind all --log /tmp/pl/x4.log
 
     # one block
-    python3 AssetsImprovementPipelines/SeedVR2/x4_pipeline.py \
+    python3 AssetsImprovementPipelines/ComfyUI/SeedVR2/x4_pipeline.py \
         --root /home/vaskes/loltest/LOL --kind SHP
 
     # the members that were fixed by a wave: made again whatever the state says
-    python3 AssetsImprovementPipelines/SeedVR2/x4_pipeline.py \
+    python3 AssetsImprovementPipelines/ComfyUI/SeedVR2/x4_pipeline.py \
         --root /home/vaskes/loltest/LOL --kind SHP \
         --force-members APARITIN.SHP WRAITH.SHP TCABAL.SHP HEAL.SHP HEALI.SHP
 

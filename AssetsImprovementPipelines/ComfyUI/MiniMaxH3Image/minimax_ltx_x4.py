@@ -15,7 +15,7 @@ is committed to git: the output pack stays beside the port's asset directories.
 
 Typical run from the root of the port:
 
-    python3 AssetsImprovementPipelines/MiniMaxH3Image/minimax_ltx_x4.py \\
+    python3 AssetsImprovementPipelines/ComfyUI/MiniMaxH3Image/minimax_ltx_x4.py \\
         --source AssetsImproved --out minimax_ltx_x4 \\
         --server http://127.0.0.1:8188 \\
         --comfy-input-dir /opt/comfyui/input \\
