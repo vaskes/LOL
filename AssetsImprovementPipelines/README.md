@@ -32,3 +32,6 @@ ComfyUI.
 - [ComfyUI/README.md](ComfyUI/README.md) — the pipelines, their status, the production x4 pass. The rules of the folder are there and apply to both tracks.
 - [Cortiq/README.md](Cortiq/README.md) — SeedVR2 through cortiq: the commands, the flags, the containers we packed, the measured numbers.
 - [Cortiq/TODO.md](Cortiq/TODO.md) — what is still missing on the Cortiq side.
+
+If you are improving assets or making your own asset packs, please consider
+sharing them with the community using the [lol-fs](https://github.com/vaskes/LOL/tree/main/lol-fs) pipeline.
