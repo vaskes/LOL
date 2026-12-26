@@ -32,10 +32,11 @@ restores the exact source dimensions after VAEDecode before the temporal
 restore.  The wrapper still requires every output PNG to equal the first-frame
 width/height.
 
-Three named presets are provided:
+Four named presets are provided:
   minimax_seedvr : first frame minimax_ltx_x4, subsequent frames AssetsImproved
   minimax_qwen   : first frame minimax_ltx_x4, subsequent frames qwen21_x4
   qwen_seedvr    : first frame qwen21_x4,    subsequent frames AssetsImproved
+  qwen_qwen      : first frame qwen21_x4,    subsequent frames qwen21_x4
 
 The wrapper sets only node 506.directory, node 20.directory and node 48's
 filename_prefix per job, polls ComfyUI history, downloads every image saved by
@@ -89,6 +90,11 @@ SCENARIOS = {
         "first_pack": "qwen21_x4",
         "second_pack": "AssetsImproved",
         "out_pack": "ltx_prop_qwen_seedvr",
+    },
+    "qwen_qwen": {
+        "first_pack": "qwen21_x4",
+        "second_pack": "qwen21_x4",
+        "out_pack": "ltx_prop_qwen_qwen",
     },
 }
 EXPECTED_IDS = {
@@ -798,7 +804,7 @@ def parse_args(argv: Optional[List[str]] = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description="Run the LTX-2.5 propagation workflow on two directories.")
     parser.add_argument("--scenario", choices=sorted(SCENARIOS),
-                        help="named test scenario: minimax_seedvr, minimax_qwen, qwen_seedvr")
+                        help="named test scenario: minimax_seedvr, minimax_qwen, qwen_seedvr, qwen_qwen")
     parser.add_argument("--first-dir", default=None,
                         help="host directory of the first frame (node 506; cap=1)")
     parser.add_argument("--second-dir", default=None,

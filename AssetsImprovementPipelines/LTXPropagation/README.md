@@ -1,6 +1,6 @@
 # LTX-2.5 Ripple propagation — the first-frame edit propagated through a WSA sequence
 
-> **STATUS: EXPERIMENTAL — workflows, wrapper and 16 tests; community-licensed
+> **STATUS: EXPERIMENTAL — workflows, wrapper and 17 tests; community-licensed
 > LTX-2.5 weights plus a third-party Ripple IC-LoRA; ACCEPT smoke + spatial diag.**
 > This folder holds the human ComfyUI workflow and its API equivalent for the
 > LTX-2.5 IC-LoRA propagation stage, and the Python wrapper that runs it on two
@@ -13,12 +13,15 @@
 > four `ComfyMathExpression` nodes 509-512.  The padded ACCEPT smoke runs on
 > 26.12.2026 succeeded after the operator freed the GPU: three scenarios ×
 > 12 PNG = **36 PNG, 22,679,665 B**, all 704×480 RGB.  The full 298-member
-> `minimax_seedvr` batch was launched on 26.12.2026 20:20:02 MSK; final receipt
-> pending.  The weights are not in this repository; the LTX-2.5 model stack and
-> the LTX Ripple LoRA are under the **LTX-2.x Community License Agreement**
-> (see [The licences](#the-licences)).  The pipeline needs a running ComfyUI
-> server with the models installed separately.  No picture, no model and no
-> game file is committed here.
+> `minimax_seedvr` batch completed on 26.12.2026 21:25:32 MSK (298 produced,
+> 0 failed, 5,372,635,989 B, 3,930.4 s) and the full `minimax_qwen` batch
+> completed 23:39:11 MSK (298 produced, 0 failed, 5,371,915,532 B, 3,872.6 s);
+> the full `qwen_qwen` batch (first and later frames Qwen) was launched
+> 27.12.2026 00:05:47 MSK, final receipt pending.  The weights are not in this
+> repository; the LTX-2.5 model stack and the LTX Ripple LoRA are under the
+> **LTX-2.x Community License Agreement** (see [The licences](#the-licences)).
+> The pipeline needs a running ComfyUI server with the models installed
+> separately.  No picture, no model and no game file is committed here.
 
 ## What this is and why
 
@@ -66,7 +69,7 @@ The W43.25 spatial fix adds six active nodes (509-514), bringing the API graph
 to **36 active nodes** and the human graph to 38 nodes including the two
 disabled video-save nodes.
 
-The wrapper's three presets (all operate on one WSA member at a time when
+The wrapper's four presets (all operate on one WSA member at a time when
 `--member` is given):
 
 | preset | directory 1 — first frame only | directory 2 — subsequent frames | output pack |
@@ -74,6 +77,7 @@ The wrapper's three presets (all operate on one WSA member at a time when
 | `minimax_seedvr` | `minimax_ltx_x4` | `AssetsImproved` (SeedVR2 factor 4) | `ltx_prop_minimax_seedvr` |
 | `minimax_qwen` | `minimax_ltx_x4` | `qwen21_x4` | `ltx_prop_minimax_qwen` |
 | `qwen_seedvr` | `qwen21_x4` | `AssetsImproved` (SeedVR2 factor 4) | `ltx_prop_qwen_seedvr` |
+| `qwen_qwen` | `qwen21_x4` | `qwen21_x4` (same pack: cap 1 then skip first) | `ltx_prop_qwen_qwen` |
 
 `--first-dir` and `--second-dir` override the preset; `--out` sets the output
 pack root.  Without `--member`, a batch discovers the 298 common WSA members;
@@ -125,7 +129,7 @@ nodes, so no files are copied on disk:
    `expected_output_frames(second_loaded) = 1 + second_loaded = 12` for the
    ACCEPT member with 11 post-skip second-directory frames; it fails on any
    other restored count.  The tests cover the pad formula over lengths 1..99
-   and the 12->17->12 expectation (16 tests OK).
+   and the 12->17->12 expectation (17 tests OK).
 
 ## Spatial 32-pixel pad and crop
 
@@ -168,8 +172,8 @@ receipts are in [How it was used](#how-it-was-used-measured).
 |---|---|---:|---|---|
 | `ltx_propagate.json` | ComfyUI UI workflow (human) | 43,905 | `38e71349b6bca46aca285f6ded0fc1d940964d5fbc2d344519dca2e25923a5fb` | the human workflow: 38 nodes including disabled `SaveVideo` 53 and `CreateVideo` 54 plus LayerStyle pad/restore 507/508 and spatial nodes 509-514, 61 links, 36 active nodes; node 506 `image_load_cap=1`, node 20 `skip_first_images=1`, node 507 `multiplier=8 remainder=1`, node 43 `noise_seed=744424747691511` with `control_after_generate=fixed`, `ImagePadKJ` 513 `edge_pixel` target width/height |
 | `ltx_propagate_api.json` | ComfyUI API workflow | 9,930 | `3b6988cfb0e794b4d0a979d9700619dd2a6aa99a04689edbc63b3a956cf0b7af` | flattened API graph of the 36 active nodes: `POST /prompt` payload; fixed numeric seed; corrected loader counters; temporal pad/restore 507/508 and spatial math/pad/crop 509-514 wired into guide/length/audio/output paths; the only output node is `SaveImage` 48 after restore |
-| `ltx_propagate.py` | Python wrapper | 45,649 | `f7c88ac89b114763b0c75bfc521a5c7d69b7a93124d9c9e4191ba75983d6d7e2` | standard-library ComfyUI API runner: validates the 36-node graph, counters, temporal pad multiplier/remainder 8/1, restore link, spatial expressions and pad/crop wiring, seed, models and class names; sets only the two directories and output prefix; waits in `/history`, downloads every node-48 image, validates 8-bit RGB/RGBA and exact first-frame dimensions, writes `frame_NNN.png` atomically, prunes server temporaries, rejects a wrong restored frame count (`1 + post-skip frames`) |
-| `test_ltx_propagate.py` | Python unittest | 17,550 | `1a5f642e47b3ae79c8f8f84d28d4d26e0fcebd2d0d31da81ff7510623ffa6975` | **16 tests OK** — graph contract, loader counter tamper traps, seed trap, length/audio wiring traps, temporal pad/restore and spatial pad/crop wiring tamper traps, human/API corrections, first-frame/second-rest selection, nested paths, host-to-Comfy path mapping, temporal pad formula 12->17->12 and grid 1..99, spatial ceil/floor formula, scenario resolution and PNG contract |
+| `ltx_propagate.py` | Python wrapper | 45,871 | `11ece7ccd136656b9c04979164e4127f50d966621f2952d6bb4793d1228b73a0` | standard-library ComfyUI API runner: validates the 36-node graph, counters, temporal pad multiplier/remainder 8/1, restore link, spatial expressions and pad/crop wiring, seed, models and class names; four presets `minimax_seedvr`, `minimax_qwen`, `qwen_seedvr`, `qwen_qwen`; sets only the two directories and output prefix; waits in `/history`, downloads every node-48 image, validates 8-bit RGB/RGBA and exact first-frame dimensions, writes `frame_NNN.png` atomically, prunes server temporaries, rejects a wrong restored frame count (`1 + post-skip frames`) |
+| `test_ltx_propagate.py` | Python unittest | 18,425 | `daa9a0f8b4957e7dfdc13a05b6c05b397f2407622c9e72ac011cfa555fab89b7` | **17 tests OK** — graph contract, loader counter tamper traps, seed trap, length/audio wiring traps, temporal pad/restore and spatial pad/crop wiring tamper traps, human/API corrections, first-frame/second-rest selection, nested paths, host-to-Comfy path mapping, temporal pad formula 12->17->12 and grid 1..99, spatial ceil/floor formula, scenario resolution including `qwen_qwen` and PNG contract |
 
 Both JSON files are the operator's attachment with the ordered corrections:
 node 506 `image_load_cap` 0 → 1, node 20 `skip_first_images` 0 → 1, human node
@@ -274,7 +278,7 @@ The graph runs on a ComfyUI server (the kit's API base is
 
 ```sh
 cd AssetsImprovementPipelines/LTXPropagation
-python3 test_ltx_propagate.py                         # 16 tests OK
+python3 test_ltx_propagate.py                         # 17 tests OK
 
 python3 ltx_propagate.py --dry-run --member ACCEPT.WSA --scenario minimax_seedvr
 python3 ltx_propagate.py --scenario minimax_seedvr --member ACCEPT.WSA \
@@ -330,13 +334,26 @@ Padded total: **36 PNG, 22,679,665 B**, names `frame_000..frame_011`, all
 The three execution logs are on the work kit under
 `ltx_prop_tools/test_pad17_{minimax_seedvr,minimax_qwen,qwen_seedvr}.log`.
 The full 298-member WSA batch had not been run before W43.25.  After the W43.25
-spatial fix (nodes 509-514), the operator-ordered full `minimax_seedvr` batch
-was launched on 26.12.2026 at **17:20:02 UTC / 20:20:02 MSK** (PID 532762; log
-`ltx_prop_tools/full_minimax_seedvr_v2.log` on the work kit), with `--force`,
-retries 1 and frame timeout 3600 s; it overwrote the earlier partial output and
-is still running at the time of this commit.  The earlier
-temporal-only attempt started at 19:40:24 MSK and aborted at `COMPASSE.WSA`
-after 31 produced, 1 skipped and 3 failed members (391.2 s) with
+spatial fix (nodes 509-514), the three full 298-member runs measured:
+
+- `minimax_seedvr` (first `minimax_ltx_x4`, later `AssetsImproved`): launched
+  26.12.2026 **17:20:02 UTC / 20:20:02 MSK** (PID 532762, log
+  `ltx_prop_tools/full_minimax_seedvr_v2.log`), `--force --retries 1
+  --frame-timeout 3600`, completed 21:25:32 MSK: **298 produced, 0 skipped,
+  0 failed, 5,372,635,989 B, 3,930.4 s**;
+- `minimax_qwen` (first `minimax_ltx_x4`, later `qwen21_x4`): launched
+  26.12.2026 **19:34:38 UTC / 22:34:38 MSK** (PID 1506167, log
+  `ltx_prop_tools/full_minimax_qwen.log`), same flags, completed 23:39:11 MSK:
+  **298 produced, 0 skipped, 0 failed, 5,371,915,532 B, 3,872.6 s**;
+- `qwen_qwen` (first `qwen21_x4`, later `qwen21_x4`, cap 1 then skip first):
+  launched 26.12.2026 **21:05:47 UTC / 27.12.2026 00:05:47 MSK** (PID 499554,
+  log `ltx_prop_tools/full_qwen_qwen.log`), same flags, `--force`; snapshot at
+  00:06:18 MSK: 2 done, 0 failed (`BARRIER.WSA` 54 frames 640×460, 5,956,958 B,
+  12.69 s); still running, final receipt pending.  Output pack is
+  `/home/vaskes/lolbuild/lolbuild/ltx_prop_qwen_qwen/WSA/<member>/frame_NNN.png`.
+
+The earlier temporal-only attempt started at 19:40:24 MSK and aborted at
+`COMPASSE.WSA` after 31 produced, 1 skipped and 3 failed members (391.2 s) with
 `output size 128x96 != first-frame size 128x112`, which exposed the missing
 spatial pad.  The output PNG metadata of `frame_000.png` shows nodes `507
 LayerUtility: Pad Image Batch to 8n+1`, `508 LayerUtility: Restore Pad Image

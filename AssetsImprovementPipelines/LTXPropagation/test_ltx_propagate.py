@@ -321,6 +321,22 @@ class DirectoryTests(unittest.TestCase):
         self.assertTrue(out_root.endswith("/ltx_prop_qwen_seedvr"))
         self.assertEqual(member, "ACCEPT.WSA")
 
+    def test_qwen_qwen_scenario_resolution(self):
+        args = ltx.parse_args(["--scenario", "qwen_qwen", "--member",
+                               "ACCEPT.WSA"])
+        jobs = ltx.resolve_jobs(args)
+        self.assertEqual(len(jobs), 1)
+        scenario, first_dir, second_dir, out_root, member = jobs[0]
+        self.assertEqual(scenario, "qwen_qwen")
+        self.assertEqual(first_dir,
+                         "/home/vaskes/lolbuild/lolbuild/qwen21_x4/WSA/ACCEPT.WSA")
+        self.assertEqual(second_dir,
+                         "/home/vaskes/lolbuild/lolbuild/qwen21_x4/WSA/ACCEPT.WSA")
+        self.assertTrue(out_root.endswith("/ltx_prop_qwen_qwen"))
+        self.assertEqual(member, "ACCEPT.WSA")
+        self.assertEqual(ltx.SCENARIOS["qwen_qwen"]["first_pack"], "qwen21_x4")
+        self.assertEqual(ltx.SCENARIOS["qwen_qwen"]["second_pack"], "qwen21_x4")
+
 
 class PngContractTests(unittest.TestCase):
     def test_png_header_and_validation(self):
