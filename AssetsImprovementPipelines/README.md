@@ -33,7 +33,7 @@ ComfyUI.
 SeedVR2** — its neural upscaler, x4 resolution of the assets. All other
 pipelines... well, it's neural networks. You will get a huge, unbelievable
 boost in content quality for one class of assets, but can get weird or
-strange results with other classes. And King Richard in glasses is just a
+strange results with other classes. And King Richard in glasses reading a newspaper is just a
 good example. So Qwen, MiniMax and LTX pipelines definitely require a hand
 pick: good shots in, bad shots thrown away.
 
