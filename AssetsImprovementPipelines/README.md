@@ -24,14 +24,13 @@ assets. No technical bullshit: one executable, the model, done. Those guys
 should be lucky enough that it works on their own hardware — being smart is not
 mandatory. [Cortiq/](Cortiq/).
 
-
 **The only deterministic thing you can produce with these pipelines is
 SeedVR2** — its neural upscaler, x4 resolution of the assets. All other
 pipelines... well, it's neural networks. You will get a huge, unbelievable
 boost in content quality for one class of assets, but can get weird or
-strange results with other classes. And King Richard in glasses reading a newspaper is just a
-good example. So Qwen, MiniMax and LTX pipelines definitely require a hand
-pick: good shots in, bad shots thrown away.
+strange results with other classes. And King Richard in glasses reading a
+newspaper is just a good example. So Qwen, MiniMax and LTX pipelines
+definitely require a hand pick: good shots in, bad shots thrown away.
 
 If you are improving assets or making your own asset packs, please consider
 sharing them with the community using the [lol-fs](https://github.com/vaskes/LOL/tree/main/lol-fs) pipeline.
