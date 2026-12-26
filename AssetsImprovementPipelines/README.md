@@ -29,6 +29,14 @@ source alpha, seed 42). The ComfyUI track is the reference and the receipt of
 the production pass; the Cortiq track is how to run it without Python and
 ComfyUI.
 
+**The only deterministic thing you can produce with these pipelines is
+SeedVR2** — its neural upscaler, x4 resolution of the assets. All other
+pipelines... well, it's neural networks. You will get a huge, unbelievable
+boost in content quality for one class of assets, but can get weird or
+strange results with other classes. And King Richard in glasses is just a
+good example. So Qwen, MiniMax and LTX pipelines definitely require a hand
+pick: good shots in, bad shots thrown away.
+
 - [ComfyUI/README.md](ComfyUI/README.md) — the pipelines, their status, the production x4 pass. The rules of the folder are there and apply to both tracks.
 - [Cortiq/README.md](Cortiq/README.md) — SeedVR2 through cortiq: the commands, the flags, the containers we packed, the measured numbers.
 - [Cortiq/TODO.md](Cortiq/TODO.md) — what is still missing on the Cortiq side.
