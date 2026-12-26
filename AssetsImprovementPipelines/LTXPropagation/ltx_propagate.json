@@ -1,8 +1,8 @@
 {
   "id": "8f092645-9230-4e83-809e-261f149e6b05",
   "revision": 0,
-  "last_node_id": 508,
-  "last_link_id": 910,
+  "last_node_id": 514,
+  "last_link_id": 924,
   "nodes": [
     {
       "id": 1,
@@ -566,7 +566,7 @@
         {
           "name": "image",
           "type": "IMAGE",
-          "link": 907
+          "link": 919
         }
       ],
       "outputs": [
@@ -1147,14 +1147,18 @@
           "name": "width",
           "type": "INT",
           "links": [
-            52
+            911,
+            914,
+            921
           ]
         },
         {
           "name": "height",
           "type": "INT",
           "links": [
-            53
+            912,
+            916,
+            922
           ]
         },
         {
@@ -1548,7 +1552,7 @@
         {
           "name": "images",
           "type": "IMAGE",
-          "link": 30
+          "link": 920
         },
         {
           "name": "original_batch_length",
@@ -1565,6 +1569,433 @@
           ]
         }
       ]
+    },
+    {
+      "id": 509,
+      "type": "ComfyMathExpression",
+      "pos": [
+        -520.0,
+        760.0
+      ],
+      "size": [
+        400,
+        200
+      ],
+      "flags": {},
+      "order": 3,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "ComfyMathExpression"
+      },
+      "inputs": [
+        {
+          "name": "values",
+          "type": "COMFY_AUTOGROW_V3",
+          "link": null
+        },
+        {
+          "name": "values.a",
+          "shape": 7,
+          "type": "FLOAT,INT,BOOLEAN",
+          "link": 911
+        },
+        {
+          "name": "values.b",
+          "shape": 7,
+          "type": "FLOAT,INT,BOOLEAN",
+          "link": null
+        },
+        {
+          "name": "values.c",
+          "shape": 7,
+          "type": "FLOAT,INT,BOOLEAN",
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "name": "FLOAT",
+          "type": "FLOAT",
+          "links": null
+        },
+        {
+          "name": "INT",
+          "type": "INT",
+          "links": [
+            52,
+            913,
+            917
+          ]
+        },
+        {
+          "name": "BOOL",
+          "type": "BOOLEAN",
+          "links": null
+        }
+      ],
+      "widgets_values": [
+        "ceil(a / 32) * 32"
+      ],
+      "widgets_values_named": {
+        "expression": "ceil(a / 32) * 32"
+      }
+    },
+    {
+      "id": 510,
+      "type": "ComfyMathExpression",
+      "pos": [
+        -520.0,
+        1010.0
+      ],
+      "size": [
+        400,
+        200
+      ],
+      "flags": {},
+      "order": 4,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "ComfyMathExpression"
+      },
+      "inputs": [
+        {
+          "name": "values",
+          "type": "COMFY_AUTOGROW_V3",
+          "link": null
+        },
+        {
+          "name": "values.a",
+          "shape": 7,
+          "type": "FLOAT,INT,BOOLEAN",
+          "link": 912
+        },
+        {
+          "name": "values.b",
+          "shape": 7,
+          "type": "FLOAT,INT,BOOLEAN",
+          "link": null
+        },
+        {
+          "name": "values.c",
+          "shape": 7,
+          "type": "FLOAT,INT,BOOLEAN",
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "name": "FLOAT",
+          "type": "FLOAT",
+          "links": null
+        },
+        {
+          "name": "INT",
+          "type": "INT",
+          "links": [
+            53,
+            915,
+            918
+          ]
+        },
+        {
+          "name": "BOOL",
+          "type": "BOOLEAN",
+          "links": null
+        }
+      ],
+      "widgets_values": [
+        "ceil(a / 32) * 32"
+      ],
+      "widgets_values_named": {
+        "expression": "ceil(a / 32) * 32"
+      }
+    },
+    {
+      "id": 511,
+      "type": "ComfyMathExpression",
+      "pos": [
+        -250.0,
+        760.0
+      ],
+      "size": [
+        400,
+        200
+      ],
+      "flags": {},
+      "order": 5,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "ComfyMathExpression"
+      },
+      "inputs": [
+        {
+          "name": "values",
+          "type": "COMFY_AUTOGROW_V3",
+          "link": null
+        },
+        {
+          "name": "values.a",
+          "shape": 7,
+          "type": "FLOAT,INT,BOOLEAN",
+          "link": 913
+        },
+        {
+          "name": "values.b",
+          "shape": 7,
+          "type": "FLOAT,INT,BOOLEAN",
+          "link": 914
+        },
+        {
+          "name": "values.c",
+          "shape": 7,
+          "type": "FLOAT,INT,BOOLEAN",
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "name": "FLOAT",
+          "type": "FLOAT",
+          "links": null
+        },
+        {
+          "name": "INT",
+          "type": "INT",
+          "links": [
+            923
+          ]
+        },
+        {
+          "name": "BOOL",
+          "type": "BOOLEAN",
+          "links": null
+        }
+      ],
+      "widgets_values": [
+        "floor((a - b) / 2)"
+      ],
+      "widgets_values_named": {
+        "expression": "floor((a - b) / 2)"
+      }
+    },
+    {
+      "id": 512,
+      "type": "ComfyMathExpression",
+      "pos": [
+        -250.0,
+        1010.0
+      ],
+      "size": [
+        400,
+        200
+      ],
+      "flags": {},
+      "order": 6,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "ComfyMathExpression"
+      },
+      "inputs": [
+        {
+          "name": "values",
+          "type": "COMFY_AUTOGROW_V3",
+          "link": null
+        },
+        {
+          "name": "values.a",
+          "shape": 7,
+          "type": "FLOAT,INT,BOOLEAN",
+          "link": 915
+        },
+        {
+          "name": "values.b",
+          "shape": 7,
+          "type": "FLOAT,INT,BOOLEAN",
+          "link": 916
+        },
+        {
+          "name": "values.c",
+          "shape": 7,
+          "type": "FLOAT,INT,BOOLEAN",
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "name": "FLOAT",
+          "type": "FLOAT",
+          "links": null
+        },
+        {
+          "name": "INT",
+          "type": "INT",
+          "links": [
+            924
+          ]
+        },
+        {
+          "name": "BOOL",
+          "type": "BOOLEAN",
+          "links": null
+        }
+      ],
+      "widgets_values": [
+        "floor((a - b) / 2)"
+      ],
+      "widgets_values_named": {
+        "expression": "floor((a - b) / 2)"
+      }
+    },
+    {
+      "id": 513,
+      "type": "ImagePadKJ",
+      "pos": [
+        -200.0,
+        220.0
+      ],
+      "size": [
+        270,
+        210
+      ],
+      "flags": {},
+      "order": 34,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "ImagePadKJ"
+      },
+      "inputs": [
+        {
+          "name": "image",
+          "type": "IMAGE",
+          "link": 907
+        },
+        {
+          "name": "mask",
+          "shape": 7,
+          "type": "MASK",
+          "link": null
+        },
+        {
+          "name": "target_width",
+          "type": "INT",
+          "link": 917
+        },
+        {
+          "name": "target_height",
+          "type": "INT",
+          "link": 918
+        }
+      ],
+      "outputs": [
+        {
+          "name": "images",
+          "type": "IMAGE",
+          "links": [
+            919
+          ]
+        },
+        {
+          "name": "masks",
+          "type": "MASK",
+          "links": null
+        }
+      ],
+      "widgets_values": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        "edge_pixel",
+        "0, 0, 0"
+      ],
+      "widgets_values_named": {
+        "left": 0,
+        "right": 0,
+        "top": 0,
+        "bottom": 0,
+        "extra_padding": 0,
+        "pad_mode": "edge_pixel",
+        "color": "0, 0, 0"
+      }
+    },
+    {
+      "id": 514,
+      "type": "ImageCrop",
+      "pos": [
+        3230.0,
+        230.0
+      ],
+      "size": [
+        270,
+        130
+      ],
+      "flags": {},
+      "order": 37,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "ImageCrop"
+      },
+      "inputs": [
+        {
+          "name": "image",
+          "type": "IMAGE",
+          "link": 30
+        },
+        {
+          "name": "width",
+          "type": "INT",
+          "widget": {
+            "name": "width"
+          },
+          "link": 921
+        },
+        {
+          "name": "height",
+          "type": "INT",
+          "widget": {
+            "name": "height"
+          },
+          "link": 922
+        },
+        {
+          "name": "x",
+          "type": "INT",
+          "widget": {
+            "name": "x"
+          },
+          "link": 923
+        },
+        {
+          "name": "y",
+          "type": "INT",
+          "widget": {
+            "name": "y"
+          },
+          "link": 924
+        }
+      ],
+      "outputs": [
+        {
+          "name": "IMAGE",
+          "type": "IMAGE",
+          "links": [
+            920
+          ]
+        }
+      ],
+      "widgets_values": [
+        512,
+        512,
+        0,
+        0
+      ],
+      "widgets_values_named": {
+        "width": 512,
+        "height": 512,
+        "x": 0,
+        "y": 0
+      }
     }
   ],
   "links": [
@@ -1796,7 +2227,7 @@
       30,
       47,
       0,
-      508,
+      514,
       0,
       "IMAGE"
     ],
@@ -1810,15 +2241,15 @@
     ],
     [
       52,
-      52,
-      0,
+      509,
+      1,
       30,
       0,
       "INT"
     ],
     [
       53,
-      52,
+      510,
       1,
       30,
       1,
@@ -1916,8 +2347,8 @@
       907,
       507,
       0,
-      31,
-      4,
+      513,
+      0,
       "IMAGE"
     ],
     [
@@ -1943,6 +2374,118 @@
       48,
       0,
       "IMAGE"
+    ],
+    [
+      911,
+      52,
+      0,
+      509,
+      1,
+      "INT"
+    ],
+    [
+      912,
+      52,
+      1,
+      510,
+      1,
+      "INT"
+    ],
+    [
+      913,
+      509,
+      1,
+      511,
+      1,
+      "INT"
+    ],
+    [
+      914,
+      52,
+      0,
+      511,
+      2,
+      "INT"
+    ],
+    [
+      915,
+      510,
+      1,
+      512,
+      1,
+      "INT"
+    ],
+    [
+      916,
+      52,
+      1,
+      512,
+      2,
+      "INT"
+    ],
+    [
+      917,
+      509,
+      1,
+      513,
+      2,
+      "INT"
+    ],
+    [
+      918,
+      510,
+      1,
+      513,
+      3,
+      "INT"
+    ],
+    [
+      919,
+      513,
+      0,
+      31,
+      4,
+      "IMAGE"
+    ],
+    [
+      920,
+      514,
+      0,
+      508,
+      0,
+      "IMAGE"
+    ],
+    [
+      921,
+      52,
+      0,
+      514,
+      1,
+      "INT"
+    ],
+    [
+      922,
+      52,
+      1,
+      514,
+      2,
+      "INT"
+    ],
+    [
+      923,
+      511,
+      1,
+      514,
+      3,
+      "INT"
+    ],
+    [
+      924,
+      512,
+      1,
+      514,
+      4,
+      "INT"
     ]
   ],
   "groups": [],

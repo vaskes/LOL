@@ -126,11 +126,11 @@
   "30": {
     "inputs": {
       "width": [
-        "52",
-        0
+        "509",
+        1
       ],
       "height": [
-        "52",
+        "510",
         1
       ],
       "length": [
@@ -175,7 +175,7 @@
         0
       ],
       "image": [
-        "507",
+        "513",
         0
       ]
     },
@@ -444,7 +444,7 @@
   "508": {
     "inputs": {
       "images": [
-        "47",
+        "514",
         0
       ],
       "original_batch_length": [
@@ -455,6 +455,121 @@
     "class_type": "LayerUtility: Restore Pad Image Batch",
     "_meta": {
       "title": "LayerUtility: Restore Pad Image Batch"
+    }
+  },
+  "509": {
+    "inputs": {
+      "expression": "ceil(a / 32) * 32",
+      "values.a": [
+        "52",
+        0
+      ]
+    },
+    "class_type": "ComfyMathExpression",
+    "_meta": {
+      "title": "Math Expression"
+    }
+  },
+  "510": {
+    "inputs": {
+      "expression": "ceil(a / 32) * 32",
+      "values.a": [
+        "52",
+        1
+      ]
+    },
+    "class_type": "ComfyMathExpression",
+    "_meta": {
+      "title": "Math Expression"
+    }
+  },
+  "511": {
+    "inputs": {
+      "expression": "floor((a - b) / 2)",
+      "values.a": [
+        "509",
+        1
+      ],
+      "values.b": [
+        "52",
+        0
+      ]
+    },
+    "class_type": "ComfyMathExpression",
+    "_meta": {
+      "title": "Math Expression"
+    }
+  },
+  "512": {
+    "inputs": {
+      "expression": "floor((a - b) / 2)",
+      "values.a": [
+        "510",
+        1
+      ],
+      "values.b": [
+        "52",
+        1
+      ]
+    },
+    "class_type": "ComfyMathExpression",
+    "_meta": {
+      "title": "Math Expression"
+    }
+  },
+  "513": {
+    "inputs": {
+      "image": [
+        "507",
+        0
+      ],
+      "left": 0,
+      "right": 0,
+      "top": 0,
+      "bottom": 0,
+      "extra_padding": 0,
+      "pad_mode": "edge_pixel",
+      "color": "0, 0, 0",
+      "target_width": [
+        "509",
+        1
+      ],
+      "target_height": [
+        "510",
+        1
+      ]
+    },
+    "class_type": "ImagePadKJ",
+    "_meta": {
+      "title": "Pad Image"
+    }
+  },
+  "514": {
+    "inputs": {
+      "image": [
+        "47",
+        0
+      ],
+      "width": [
+        "52",
+        0
+      ],
+      "height": [
+        "52",
+        1
+      ],
+      "x": [
+        "511",
+        1
+      ],
+      "y": [
+        "512",
+        1
+      ]
+    },
+    "class_type": "ImageCrop",
+    "_meta": {
+      "title": "Crop Image"
     }
   }
 }

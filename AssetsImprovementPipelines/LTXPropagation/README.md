@@ -1,19 +1,24 @@
 # LTX-2.5 Ripple propagation — the first-frame edit propagated through a WSA sequence
 
-> **STATUS: EXPERIMENTAL — workflows, wrapper and 14 tests; community-licensed
-> LTX-2.5 weights plus a third-party Ripple IC-LoRA; ACCEPT.WSA smoke only.**
+> **STATUS: EXPERIMENTAL — workflows, wrapper and 16 tests; community-licensed
+> LTX-2.5 weights plus a third-party Ripple IC-LoRA; ACCEPT smoke + spatial diag.**
 > This folder holds the human ComfyUI workflow and its API equivalent for the
 > LTX-2.5 IC-LoRA propagation stage, and the Python wrapper that runs it on two
 > directories.  The graph pads the combined guide batch to the next LTX `8n+1`
 > length with `LayerUtility: Pad Image Batch to 8n+1` (12 -> 17) and restores
 > the original count after decode with `LayerUtility: Restore Pad Image Batch`
-> (17 -> 12).  The padded ACCEPT smoke runs on 26.12.2026 succeeded after the
-> operator freed the GPU: three scenarios × 12 PNG = **36 PNG, 22,679,665 B**,
-> all 704×480 RGB; no full batch.  The weights are not in this repository; the
-> LTX-2.5 model stack and the LTX Ripple LoRA are under the **LTX-2.x Community
-> License Agreement** (see [The licences](#the-licences)).  The pipeline needs a
-> running ComfyUI server with the models installed separately.  No picture, no
-> model and no game file is committed here.
+> (17 -> 12).  Source dimensions not divisible by 32 are padded spatially to
+> the next multiple of 32 (KJNodes `ImagePadKJ` 513) and cropped back to the
+> exact original width/height after decode (`ImageCrop` 514); the math is
+> four `ComfyMathExpression` nodes 509-512.  The padded ACCEPT smoke runs on
+> 26.12.2026 succeeded after the operator freed the GPU: three scenarios ×
+> 12 PNG = **36 PNG, 22,679,665 B**, all 704×480 RGB.  The full 298-member
+> `minimax_seedvr` batch was launched on 26.12.2026 20:20:02 MSK; final receipt
+> pending.  The weights are not in this repository; the LTX-2.5 model stack and
+> the LTX Ripple LoRA are under the **LTX-2.x Community License Agreement**
+> (see [The licences](#the-licences)).  The pipeline needs a running ComfyUI
+> server with the models installed separately.  No picture, no model and no
+> game file is committed here.
 
 ## What this is and why
 
@@ -57,6 +62,9 @@ padded batch size from `GetImageSize` 52.2 feeds node 30 `length` and node 32
 `frames_number`.  The human workflow keeps the two video-save nodes 53
 (`SaveVideo`) and 54 (`CreateVideo`) disabled (`mode=4`); the API file contains
 the 30 active nodes (including the two LayerStyle pad/restore nodes) only.
+The W43.25 spatial fix adds six active nodes (509-514), bringing the API graph
+to **36 active nodes** and the human graph to 38 nodes including the two
+disabled video-save nodes.
 
 The wrapper's three presets (all operate on one WSA member at a time when
 `--member` is given):
@@ -68,13 +76,15 @@ The wrapper's three presets (all operate on one WSA member at a time when
 | `qwen_seedvr` | `qwen21_x4` | `AssetsImproved` (SeedVR2 factor 4) | `ltx_prop_qwen_seedvr` |
 
 `--first-dir` and `--second-dir` override the preset; `--out` sets the output
-pack root.  Without `--member`, `--dry-run` discovers common WSA members for a
-later batch; the full batch has **not** been ordered or run.  The wrapper sets
-only node 506's directory, node 20's directory and node 48's filename prefix
-per job; the graph keeps its pad/restore wiring, length/audio wiring, sampler
+pack root.  Without `--member`, a batch discovers the 298 common WSA members;
+the full batch runs only on the operator's order.  The wrapper sets only node
+506's directory, node 20's directory and node 48's filename prefix per job; the
+graph keeps its pad/restore and spatial wiring, length/audio wiring, sampler
 settings and fixed seed.  A member with 12 source frames is padded to a
-17-frame guide, decoded at 17 frames and restored to **12 output frames**; the
-wrapper expects the restored original count, not the padded grid length.
+17-frame guide, spatially padded to 32-pixel multiples when needed, decoded at
+17 frames, cropped to the original width/height and restored to **12 output
+frames**; the wrapper expects the restored original count and exact
+first-frame dimensions.
 
 ## The LTX `8n+1` rule and the 17-frame pad/restore
 
@@ -115,7 +125,35 @@ nodes, so no files are copied on disk:
    `expected_output_frames(second_loaded) = 1 + second_loaded = 12` for the
    ACCEPT member with 11 post-skip second-directory frames; it fails on any
    other restored count.  The tests cover the pad formula over lengths 1..99
-   and the 12->17->12 expectation (14 tests OK).
+   and the 12->17->12 expectation (16 tests OK).
+
+## Spatial 32-pixel pad and crop
+
+The LTX-2.5 latent works on spatial blocks of 32 pixels.  Of the 298 common
+WSA members, **64** first frames are not divisible by 32 in width and/or height
+(all 64 have an even remainder; minimum padded size 64×64; measured examples:
+`COMPASSE.WSA` 128×112, `BOOK.WSA` 128×80, `BARRIER.WSA` 640×460), so a
+temporal-only graph produced outputs at the padded spatial grid size (for
+example 128×96 instead of 128×112) and the wrapper rejected them.  W43.25
+wires six installed nodes around the temporal pad/restore:
+
+| node | class | inputs | role |
+|---|---|---|---|
+| 509 | `ComfyMathExpression` | `expression="ceil(a / 32) * 32"`, `values.a` ← 52.0 | padded width |
+| 510 | `ComfyMathExpression` | `expression="ceil(a / 32) * 32"`, `values.a` ← 52.1 | padded height |
+| 511 | `ComfyMathExpression` | `expression="floor((a - b) / 2)"`, `values.a` ← 509.1, `values.b` ← 52.0 | left crop offset (centred pad) |
+| 512 | `ComfyMathExpression` | `expression="floor((a - b) / 2)"`, `values.a` ← 510.1, `values.b` ← 52.1 | top crop offset |
+| 513 | `ImagePadKJ` | `image` ← 507.0, `target_width` ← 509.1, `target_height` ← 510.1; `left/right/top/bottom/extra_padding=0`, `pad_mode=edge_pixel`, `color="0, 0, 0"` | spatially pads the temporal-padded guide batch |
+| 514 | `ImageCrop` | `image` ← 47.0, `width` ← 52.0, `height` ← 52.1, `x` ← 511.1, `y` ← 512.1 | restores the original width/height after `VAEDecode` |
+
+`EmptyLTXVLatentVideo` 30 takes the padded width/height from 509.1/510.1;
+`LTXAddVideoICLoRAGuide` 31 takes its guide image from 513.0; after
+`VAEDecode` 47, `ImageCrop` 514 restores the exact source size before
+`LayerUtility: Restore Pad Image Batch` 508 crops the temporal tail.  For
+already-32-divisible sources the pad/crop offsets are 0 and the dimensions are
+unchanged.  Measured after the fix: `BOOK.WSA` 23 frames 128×80 6.04 s,
+`BARRIER.WSA` 54 frames 640×460 10.07 s, `COMPASSE.WSA` 23 frames 128×112
+6.29 s — all exact first-frame dimensions, 0 failures.
 
 The first padded attempt on 26.12.2026 19:09:54 MSK failed before sampling at
 node 11 `CLIPTextEncode` with `VRAM grow failed: 2013265920 bytes` while the
@@ -128,17 +166,18 @@ receipts are in [How it was used](#how-it-was-used-measured).
 
 | file | format | bytes | sha256 | what it is |
 |---|---|---:|---|---|
-| `ltx_propagate.json` | ComfyUI UI workflow (human) | 34,644 | `611e45d6c7fd54511bcda716b198c89056b904e162a673124948ada5b1b1c30f` | the human workflow: 32 nodes including disabled `SaveVideo` 53 and `CreateVideo` 54 plus `LayerUtility: Pad Image Batch to 8n+1` 507 and `LayerUtility: Restore Pad Image Batch` 508, 47 links, 30 active nodes; node 506 `image_load_cap=1`, node 20 `skip_first_images=1`, node 507 `multiplier=8 remainder=1`, node 43 `noise_seed=744424747691511` with `control_after_generate=fixed` |
-| `ltx_propagate_api.json` | ComfyUI API workflow | 8,106 | `8920bbba551723a42506e4c88f786b44bdd8486898c62db883fcc72d2f99434f` | flattened API graph of the 30 active nodes: `POST /prompt` payload; fixed numeric seed; corrected loader counters; node 507 pad and node 508 restore wired into the guide/length/audio/output paths; the only output node is `SaveImage` 48 after restore |
-| `ltx_propagate.py` | Python wrapper | 42,396 | `8e6ed58ec6da4fce60ad4c836a8a6816ff7fda1f506402ffaeb92f9a204dc808` | standard-library ComfyUI API runner: validates the 30-node graph, counters, pad multiplier/remainder 8/1, restore link, seed, models and class names; sets only the two directories and output prefix; waits in `/history`, downloads every node-48 image, validates 8-bit RGB/RGBA and exact first-frame dimensions, writes `frame_NNN.png` atomically, prunes server temporaries, rejects a wrong restored frame count (`1 + post-skip frames`) |
-| `test_ltx_propagate.py` | Python unittest | 13,460 | `6a0c9cb21039b7595fde363ea91294b9d0d4a6abf2b0953243b620f70914324b` | **14 tests OK** — graph contract, loader counter tamper traps, seed trap, length/audio wiring traps, pad/restore wiring tamper traps, human/API corrections, first-frame/second-rest selection, nested paths, host-to-Comfy path mapping, pad formula 12->17->12 and grid 1..99, scenario resolution and PNG contract |
+| `ltx_propagate.json` | ComfyUI UI workflow (human) | 43,905 | `38e71349b6bca46aca285f6ded0fc1d940964d5fbc2d344519dca2e25923a5fb` | the human workflow: 38 nodes including disabled `SaveVideo` 53 and `CreateVideo` 54 plus LayerStyle pad/restore 507/508 and spatial nodes 509-514, 61 links, 36 active nodes; node 506 `image_load_cap=1`, node 20 `skip_first_images=1`, node 507 `multiplier=8 remainder=1`, node 43 `noise_seed=744424747691511` with `control_after_generate=fixed`, `ImagePadKJ` 513 `edge_pixel` target width/height |
+| `ltx_propagate_api.json` | ComfyUI API workflow | 9,930 | `3b6988cfb0e794b4d0a979d9700619dd2a6aa99a04689edbc63b3a956cf0b7af` | flattened API graph of the 36 active nodes: `POST /prompt` payload; fixed numeric seed; corrected loader counters; temporal pad/restore 507/508 and spatial math/pad/crop 509-514 wired into guide/length/audio/output paths; the only output node is `SaveImage` 48 after restore |
+| `ltx_propagate.py` | Python wrapper | 45,649 | `f7c88ac89b114763b0c75bfc521a5c7d69b7a93124d9c9e4191ba75983d6d7e2` | standard-library ComfyUI API runner: validates the 36-node graph, counters, temporal pad multiplier/remainder 8/1, restore link, spatial expressions and pad/crop wiring, seed, models and class names; sets only the two directories and output prefix; waits in `/history`, downloads every node-48 image, validates 8-bit RGB/RGBA and exact first-frame dimensions, writes `frame_NNN.png` atomically, prunes server temporaries, rejects a wrong restored frame count (`1 + post-skip frames`) |
+| `test_ltx_propagate.py` | Python unittest | 17,550 | `1a5f642e47b3ae79c8f8f84d28d4d26e0fcebd2d0d31da81ff7510623ffa6975` | **16 tests OK** — graph contract, loader counter tamper traps, seed trap, length/audio wiring traps, temporal pad/restore and spatial pad/crop wiring tamper traps, human/API corrections, first-frame/second-rest selection, nested paths, host-to-Comfy path mapping, temporal pad formula 12->17->12 and grid 1..99, spatial ceil/floor formula, scenario resolution and PNG contract |
 
 Both JSON files are the operator's attachment with the ordered corrections:
 node 506 `image_load_cap` 0 → 1, node 20 `skip_first_images` 0 → 1, human node
 43 `control_after_generate` `randomize` → `fixed`, and seed
-`744424747691511` in both representations; W43.23 added the LayerStyle pad
-(node 507) and restore (node 508) wiring to both graphs.  The API file is the
-30 active nodes of the human graph; nodes 53/54 are UI-only disabled branches.
+`744424747691511` in both representations; W43.23 added the LayerStyle temporal
+pad (node 507) and restore (node 508); W43.25 added the spatial math/pad/crop
+nodes 509-514 to both graphs.  The API file is the 36 active nodes of the human
+graph; nodes 53/54 are UI-only disabled branches.
 The prompt at node 10 and the negative at node 11 are kept exactly as supplied.
 The template prefix at node 48 is `ltx/ltx_tyrus_pclean1_s20261223`; the wrapper
 overrides it per job and removes the temporary outputs afterwards.
@@ -175,7 +214,7 @@ kit; they are not committed or redistributed here.
 ## The nodes and the software
 
 The graph runs on a ComfyUI server (the kit's API base is
-`http://127.0.0.1:8188`).  The 30 active nodes are:
+`http://127.0.0.1:8188`).  The 36 active nodes are:
 
 * **Models:** `UNETLoader` 1 → `LoraLoaderModelOnly` 2 (Ripple LoRA 1.35) →
   `ModelAttentionBackend` 3 (`comfy kitchen attention`) → `CFGGuider` 40
@@ -187,21 +226,27 @@ The graph runs on a ComfyUI server (the kit's API base is
   its combined batch feeds `LayerUtility: Pad Image Batch to 8n+1` 507
   (`multiplier=8`, `remainder=1`), which appends copies of the last frame at
   the tail to reach `8n+1` and returns `original_batch_length` on slot 1.
-  The padded batch feeds `GetImageSize` 52 and the guide image of
-  `LTXAddVideoICLoRAGuide` 31.  Node 31 uses `frame_idx=0`, `strength=1.0`,
-  `latent_downscale_factor=1.0`, `crop=disabled` (stretch, no crop), no tiled
-  encode and no streaming.  `EmptyLTXVLatentVideo` 30 takes width/height from
-  `GetImageSize` 52.0/52.1, `length` from 52.2 (padded `batch_size`), batch 1
-  from node 64; `LTXVEmptyLatentAudio` 32 takes `frames_number` from 52.2,
-  `frame_rate` from node 63, batch 1 from node 64 and audio VAE from node 6;
-  `LTXVConcatAVLatent` 33 joins the two latents.
+  The temporal-padded batch feeds `GetImageSize` 52 and `ImagePadKJ` 513
+  (`edge_pixel`, target width/height from 509.1/510.1); `ImagePadKJ` 513 feeds
+  the guide image of `LTXAddVideoICLoRAGuide` 31.  Node 31 uses `frame_idx=0`,
+  `strength=1.0`, `latent_downscale_factor=1.0`, `crop=disabled` (stretch, no
+  crop), no tiled encode and no streaming.  `ComfyMathExpression` 509/510
+  compute `ceil(a / 32) * 32` on 52.0/52.1 (padded width/height), and 511/512
+  compute `floor((a - b) / 2)` on (509.1, 52.0)/(510.1, 52.1) (centred crop
+  x/y offsets).  `EmptyLTXVLatentVideo` 30 takes the spatial-padded
+  width/height from 509.1/510.1, `length` from 52.2 (padded `batch_size`),
+  batch 1 from node 64; `LTXVEmptyLatentAudio` 32 takes `frames_number` from
+  52.2, `frame_rate` from node 63, batch 1 from node 64 and audio VAE from
+  node 6; `LTXVConcatAVLatent` 33 joins the two latents.
 * **Sampling/decoding:** `RandomNoise` 43 with seed `744424747691511` (human
   `control_after_generate=fixed`) → `SamplerCustomAdvanced` 44;
   `BasicScheduler` 41 (`simple`, steps 8, denoise 1) and `KSamplerSelect` 42
   (`euler`) also feed 44; `LTXVSeparateAVLatent` 45 → `LTXVCropGuides` 46 →
-  `VAEDecode` 47 (video VAE 5) emits the padded pixel count → `LayerUtility:
-  Restore Pad Image Batch` 508 (`original_batch_length` from node 507.1) crops
-  back to the original count → `SaveImage` 48.  The human workflow also has
+  `VAEDecode` 47 (video VAE 5) emits the padded pixel count → `ImageCrop` 514
+  (`width`/`height` from 52.0/52.1, `x`/`y` from 511.1/512.1) restores the
+  exact original dimensions → `LayerUtility: Restore Pad Image Batch` 508
+  (`original_batch_length` from node 507.1) crops back to the original temporal
+  count → `SaveImage` 48.  The human workflow also has
   the disabled side branch `CreateVideo` 54 (`fps` from node 63 = 24) →
   `SaveVideo` 53 (MKV); the API workflow omits it, and the wrapper reads only
   `SaveImage` 48's images.
@@ -209,15 +254,17 @@ The graph runs on a ComfyUI server (the kit's API base is
   `EmptyLTXVLatentVideo`, `LTXVConditioning`, `LTXVEmptyLatentAudio`,
   `LTXVConcatAVLatent`, `LTXVSeparateAVLatent`, `LTXVCropGuides`,
   `ModelAttentionBackend`, `CFGGuider`, `BasicScheduler`, `KSamplerSelect`,
-  `RandomNoise`, `SamplerCustomAdvanced`, `VAEDecode`, `SaveImage` and the
-  loader/text primitives.  `LTXAddVideoICLoRAGuide` 31 comes from
+  `RandomNoise`, `SamplerCustomAdvanced`, `VAEDecode`, `SaveImage`, the
+  legacy `ImageCrop` 514, the `nodes_math.py` `ComfyMathExpression` 509-512
+  node and the loader/text primitives.  `LTXAddVideoICLoRAGuide` 31 comes from
   <https://github.com/Lightricks/ComfyUI-LTXVideo>; its installed repository
   licence file is the **LTX-2 Community License Agreement** dated 5 January
   2026 (code licences of custom nodes are separate from the model-weight
   licence).  `VHS_LoadImagesPath` 20/506 comes from
   <https://github.com/Kosinkadink/ComfyUI-VideoHelperSuite> (GPL-3.0),
-  `ImageBatchMulti` 504 from <https://github.com/kijai/ComfyUI-KJNodes>
-  (GPL-3.0), and `LayerUtility: Pad Image Batch to 8n+1` 507 / `LayerUtility:
+  `ImageBatchMulti` 504 and `ImagePadKJ` 513 from
+  <https://github.com/kijai/ComfyUI-KJNodes> (GPL-3.0), and
+  `LayerUtility: Pad Image Batch to 8n+1` 507 / `LayerUtility:
   Restore Pad Image Batch` 508 from
   <https://github.com/chflame163/ComfyUI_LayerStyle> (**MIT License**,
   installed `LICENSE` copyright 2024 chflame163).  The server, the node packs
@@ -227,7 +274,7 @@ The graph runs on a ComfyUI server (the kit's API base is
 
 ```sh
 cd AssetsImprovementPipelines/LTXPropagation
-python3 test_ltx_propagate.py                         # 14 tests OK
+python3 test_ltx_propagate.py                         # 16 tests OK
 
 python3 ltx_propagate.py --dry-run --member ACCEPT.WSA --scenario minimax_seedvr
 python3 ltx_propagate.py --scenario minimax_seedvr --member ACCEPT.WSA \
@@ -282,12 +329,19 @@ Padded total: **36 PNG, 22,679,665 B**, names `frame_000..frame_011`, all
 `ltx_prop_tmp_*`) and the queue was `0 0` afterwards; server leftovers `0`.
 The three execution logs are on the work kit under
 `ltx_prop_tools/test_pad17_{minimax_seedvr,minimax_qwen,qwen_seedvr}.log`.
-The old W43.21 9-frame directories were overwritten by the restored 12-frame
-outputs; the historical 27 PNG / 16,602,152 B receipt above is the prior
-unpadded measurement.  The full 298-member WSA batch has not been run.  The
-output PNG metadata of `frame_000.png` shows nodes `507 LayerUtility: Pad
-Image Batch to 8n+1`, `508 LayerUtility: Restore Pad Image Batch`,
-`node 30 length ["52", 2]`, and `node 48 images ["508", 0]`.
+The full 298-member WSA batch had not been run before W43.25.  After the W43.25
+spatial fix (nodes 509-514), the operator-ordered full `minimax_seedvr` batch
+was launched on 26.12.2026 at **17:20:02 UTC / 20:20:02 MSK** (PID 532762; log
+`ltx_prop_tools/full_minimax_seedvr_v2.log` on the work kit), with `--force`,
+retries 1 and frame timeout 3600 s; it overwrote the earlier partial output and
+is still running at the time of this commit.  The earlier
+temporal-only attempt started at 19:40:24 MSK and aborted at `COMPASSE.WSA`
+after 31 produced, 1 skipped and 3 failed members (391.2 s) with
+`output size 128x96 != first-frame size 128x112`, which exposed the missing
+spatial pad.  The output PNG metadata of `frame_000.png` shows nodes `507
+LayerUtility: Pad Image Batch to 8n+1`, `508 LayerUtility: Restore Pad Image
+Batch`, `513 ImagePadKJ`, `514 ImageCrop`, `node 30 width ["509", 1]`, and
+`node 48 images ["508", 0]`.
 
 ## Files outside the repository
 

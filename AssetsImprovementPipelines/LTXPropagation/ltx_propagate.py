@@ -7,7 +7,7 @@ The workflow takes TWO directories:
   * the second loader (node 20) takes EVERY frame of directory 2 except the
     first (`skip_first_images=1`, `image_load_cap=0`).
 
-The corrected repository workflow is `ltx_propagate_api.json` (30 API nodes,
+The corrected repository workflow is `ltx_propagate_api.json` (36 API nodes,
 no disabled CreateVideo/SaveVideo nodes).  The operator's attachment had
 `skip_first_images=0` on node 20 and `image_load_cap=0` on node 506; node 43
 RandomNoise also carried `control_after_generate=randomize` in the human file.
@@ -21,6 +21,16 @@ audio frames, and `LayerUtility: Restore Pad Image Batch` (node 508) crops the
 decoded output back to the original count.  For the 12-frame ACCEPT members
 12 -> 17 -> 12 output frames; the wrapper expects the restored original count,
 not the padded grid length.
+
+For source dimensions not divisible by 32 (64 of the 298 current common WSA
+members, all with an even remainder; minimum padded size 64x64), nodes 509-512
+compute the next multiple of 32 and the centred padding offset with
+ComfyMathExpression, node 513 (KJNodes ImagePadKJ, edge_pixel, target width/
+height) pads the temporal batch spatially, node 30 uses the padded dimensions,
+and node 514 (ImageCrop at the computed offset and original width/height)
+restores the exact source dimensions after VAEDecode before the temporal
+restore.  The wrapper still requires every output PNG to equal the first-frame
+width/height.
 
 Three named presets are provided:
   minimax_seedvr : first frame minimax_ltx_x4, subsequent frames AssetsImproved
@@ -84,7 +94,7 @@ SCENARIOS = {
 EXPECTED_IDS = {
     "1", "2", "3", "4", "5", "6", "10", "11", "12", "20", "30", "31", "32",
     "33", "40", "41", "42", "43", "44", "45", "46", "47", "48", "52", "63",
-    "64", "504", "506", "507", "508",
+    "64", "504", "506", "507", "508", "509", "510", "511", "512", "513", "514",
 }
 MODEL_CHECKS = (
     ("1", "UNETLoader", "unet_name"),
@@ -275,6 +285,9 @@ def validate_workflow(wf: Dict[str, Any]) -> None:
         "504": "ImageBatchMulti", "506": "VHS_LoadImagesPath",
         "507": "LayerUtility: Pad Image Batch to 8n+1",
         "508": "LayerUtility: Restore Pad Image Batch",
+        "509": "ComfyMathExpression", "510": "ComfyMathExpression",
+        "511": "ComfyMathExpression", "512": "ComfyMathExpression",
+        "513": "ImagePadKJ", "514": "ImageCrop",
     }
     for node_id, cls in classes.items():
         expect(wf[node_id].get("class_type") == cls,
@@ -305,9 +318,51 @@ def validate_workflow(wf: Dict[str, Any]) -> None:
     expect(i507.get("remainder") == 1, "node 507 remainder must be 1")
     expect(wf["52"]["inputs"].get("image") == ["507", 0],
            "node 52 image must come from padded batch 507")
+    i509 = wf["509"]["inputs"]
+    expect(i509.get("expression") == "ceil(a / 32) * 32",
+           "node 509 spatial padded-width expression mismatch")
+    expect(i509.get("values.a") == ["52", 0],
+           "node 509 source width must be from GetImageSize 52.0")
+    i510 = wf["510"]["inputs"]
+    expect(i510.get("expression") == "ceil(a / 32) * 32",
+           "node 510 spatial padded-height expression mismatch")
+    expect(i510.get("values.a") == ["52", 1],
+           "node 510 source height must be from GetImageSize 52.1")
+    i511 = wf["511"]["inputs"]
+    expect(i511.get("expression") == "floor((a - b) / 2)",
+           "node 511 spatial x-offset expression mismatch")
+    expect(i511.get("values.a") == ["509", 1] and
+           i511.get("values.b") == ["52", 0],
+           "node 511 x-offset inputs must be padded width 509.1 and width 52.0")
+    i512 = wf["512"]["inputs"]
+    expect(i512.get("expression") == "floor((a - b) / 2)",
+           "node 512 spatial y-offset expression mismatch")
+    expect(i512.get("values.a") == ["510", 1] and
+           i512.get("values.b") == ["52", 1],
+           "node 512 y-offset inputs must be padded height 510.1 and height 52.1")
+    i513 = wf["513"]["inputs"]
+    expect(i513.get("image") == ["507", 0],
+           "node 513 image must come from temporal-padded batch 507")
+    expect(i513.get("left") == 0 and i513.get("right") == 0 and
+           i513.get("top") == 0 and i513.get("bottom") == 0 and
+           i513.get("extra_padding") == 0,
+           "node 513 manual padding inputs must be 0 (target mode)")
+    expect(i513.get("pad_mode") == "edge_pixel",
+           "node 513 pad_mode must be edge_pixel")
+    expect(i513.get("color") == "0, 0, 0", "node 513 color must be 0, 0, 0")
+    expect(i513.get("target_width") == ["509", 1] and
+           i513.get("target_height") == ["510", 1],
+           "node 513 target width/height must come from 509.1/510.1")
+    i514 = wf["514"]["inputs"]
+    expect(i514.get("image") == ["47", 0],
+           "node 514 image must come from VAEDecode 47")
+    expect(i514.get("width") == ["52", 0] and i514.get("height") == ["52", 1],
+           "node 514 restore width/height must come from original GetImageSize 52")
+    expect(i514.get("x") == ["511", 1] and i514.get("y") == ["512", 1],
+           "node 514 crop offsets must come from 511.1/512.1")
     i30 = wf["30"]["inputs"]
-    expect(i30.get("width") == ["52", 0] and i30.get("height") == ["52", 1],
-           "node 30 width/height must come from node 52")
+    expect(i30.get("width") == ["509", 1] and i30.get("height") == ["510", 1],
+           "node 30 width/height must come from spatial padded 509.1/510.1")
     expect(i30.get("length") == ["52", 2],
            "node 30 length must come from padded GetImageSize 52.2")
     expect(i30.get("batch_size") == ["64", 0],
@@ -326,7 +381,8 @@ def validate_workflow(wf: Dict[str, Any]) -> None:
            "node 31 positive/negative must come from node 12")
     expect(i31.get("vae") == ["5", 0], "node 31 vae must be node 5")
     expect(i31.get("latent") == ["30", 0], "node 31 latent must be node 30")
-    expect(i31.get("image") == ["507", 0], "node 31 image must come from padded batch 507")
+    expect(i31.get("image") == ["513", 0],
+           "node 31 image must come from spatial-padded node 513")
     expect(i31.get("frame_idx") == 0, "node 31 frame_idx must be 0")
     expect(i31.get("strength") == 1, "node 31 strength must be 1")
     expect(i31.get("latent_downscale_factor") == 1,
@@ -396,8 +452,8 @@ def validate_workflow(wf: Dict[str, Any]) -> None:
     expect(wf["47"]["inputs"].get("vae") == ["5", 0],
            "node 47 vae must be node 5")
     i508 = wf["508"]["inputs"]
-    expect(i508.get("images") == ["47", 0],
-           "node 508 images must come from VAEDecode 47")
+    expect(i508.get("images") == ["514", 0],
+           "node 508 images must come from spatial-crop node 514")
     expect(i508.get("original_batch_length") == ["507", 1],
            "node 508 original_batch_length must come from pad node 507.1")
     expect(wf["48"]["inputs"].get("images") == ["508", 0],
