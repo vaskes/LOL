@@ -7,12 +7,20 @@ The workflow takes TWO directories:
   * the second loader (node 20) takes EVERY frame of directory 2 except the
     first (`skip_first_images=1`, `image_load_cap=0`).
 
-The corrected repository workflow is `ltx_propagate_api.json` (28 API nodes,
+The corrected repository workflow is `ltx_propagate_api.json` (30 API nodes,
 no disabled CreateVideo/SaveVideo nodes).  The operator's attachment had
 `skip_first_images=0` on node 20 and `image_load_cap=0` on node 506; node 43
 RandomNoise also carried `control_after_generate=randomize` in the human file.
 Both defects are corrected in the repository files and enforced here.  The
 noise seed stays 744424747691511 in every place.
+
+The combined guide batch (node 504) is padded to the next LTX `8n+1` length by
+`LayerUtility: Pad Image Batch to 8n+1` (node 507) with copies of the last
+frame at the tail; the padded batch size drives node 30 length and node 32
+audio frames, and `LayerUtility: Restore Pad Image Batch` (node 508) crops the
+decoded output back to the original count.  For the 12-frame ACCEPT members
+12 -> 17 -> 12 output frames; the wrapper expects the restored original count,
+not the padded grid length.
 
 Three named presets are provided:
   minimax_seedvr : first frame minimax_ltx_x4, subsequent frames AssetsImproved
@@ -76,7 +84,7 @@ SCENARIOS = {
 EXPECTED_IDS = {
     "1", "2", "3", "4", "5", "6", "10", "11", "12", "20", "30", "31", "32",
     "33", "40", "41", "42", "43", "44", "45", "46", "47", "48", "52", "63",
-    "64", "504", "506",
+    "64", "504", "506", "507", "508",
 }
 MODEL_CHECKS = (
     ("1", "UNETLoader", "unet_name"),
@@ -217,12 +225,18 @@ def selected_files(first_dir: str, second_dir: str) -> Tuple[List[str], List[str
     return first_all, second_all, first_used, second_used
 
 
-def expected_ltx_frames(second_loaded: int) -> int:
-    """Pixel frames produced for a second-loader post-skip count (8n+1 grid)."""
+def padded_ltx_frames(frames: int) -> int:
+    """Smallest LTX 8n+1 length >= frames (what node 507 produces)."""
+    if frames < 1:
+        return 0
+    return 8 * ((frames - 1 + 7) // 8) + 1
+
+
+def expected_output_frames(second_loaded: int) -> int:
+    """Restored output count: one first-directory frame + second-loader frames."""
     if second_loaded < 1:
         return 0
-    latent_frames = ((second_loaded - 1) // 8) + 1
-    return (latent_frames - 1) * 8 + 1
+    return 1 + second_loaded
 
 
 def host_to_comfy_dir(directory: str) -> str:
@@ -259,6 +273,8 @@ def validate_workflow(wf: Dict[str, Any]) -> None:
         "46": "LTXVCropGuides", "47": "VAEDecode", "48": "SaveImage",
         "52": "GetImageSize", "63": "FloatConstant", "64": "INTConstant",
         "504": "ImageBatchMulti", "506": "VHS_LoadImagesPath",
+        "507": "LayerUtility: Pad Image Batch to 8n+1",
+        "508": "LayerUtility: Restore Pad Image Batch",
     }
     for node_id, cls in classes.items():
         expect(wf[node_id].get("class_type") == cls,
@@ -282,17 +298,23 @@ def validate_workflow(wf: Dict[str, Any]) -> None:
            "node 504 image_1 must be 506")
     expect(wf["504"]["inputs"].get("image_2") == ["20", 0],
            "node 504 image_2 must be 20")
-    expect(wf["52"]["inputs"].get("image") == ["504", 0],
-           "node 52 image must be 504")
+    i507 = wf["507"]["inputs"]
+    expect(i507.get("images") == ["504", 0],
+           "node 507 images must come from combined batch 504")
+    expect(i507.get("multiplier") == 8, "node 507 multiplier must be 8")
+    expect(i507.get("remainder") == 1, "node 507 remainder must be 1")
+    expect(wf["52"]["inputs"].get("image") == ["507", 0],
+           "node 52 image must come from padded batch 507")
     i30 = wf["30"]["inputs"]
     expect(i30.get("width") == ["52", 0] and i30.get("height") == ["52", 1],
            "node 30 width/height must come from node 52")
-    expect(i30.get("length") == ["20", 2], "node 30 length must come from node 20.2")
+    expect(i30.get("length") == ["52", 2],
+           "node 30 length must come from padded GetImageSize 52.2")
     expect(i30.get("batch_size") == ["64", 0],
            "node 30 batch_size must come from node 64")
     i32 = wf["32"]["inputs"]
-    expect(i32.get("frames_number") == ["20", 2],
-           "node 32 frames_number must come from node 20.2")
+    expect(i32.get("frames_number") == ["52", 2],
+           "node 32 frames_number must come from padded GetImageSize 52.2")
     expect(i32.get("frame_rate") == ["63", 0],
            "node 32 frame_rate must come from node 63")
     expect(i32.get("batch_size") == ["64", 0],
@@ -304,7 +326,7 @@ def validate_workflow(wf: Dict[str, Any]) -> None:
            "node 31 positive/negative must come from node 12")
     expect(i31.get("vae") == ["5", 0], "node 31 vae must be node 5")
     expect(i31.get("latent") == ["30", 0], "node 31 latent must be node 30")
-    expect(i31.get("image") == ["504", 0], "node 31 image must be node 504")
+    expect(i31.get("image") == ["507", 0], "node 31 image must come from padded batch 507")
     expect(i31.get("frame_idx") == 0, "node 31 frame_idx must be 0")
     expect(i31.get("strength") == 1, "node 31 strength must be 1")
     expect(i31.get("latent_downscale_factor") == 1,
@@ -373,8 +395,13 @@ def validate_workflow(wf: Dict[str, Any]) -> None:
            "node 47 samples must be node 46.2")
     expect(wf["47"]["inputs"].get("vae") == ["5", 0],
            "node 47 vae must be node 5")
-    expect(wf["48"]["inputs"].get("images") == ["47", 0],
-           "node 48 images must be node 47")
+    i508 = wf["508"]["inputs"]
+    expect(i508.get("images") == ["47", 0],
+           "node 508 images must come from VAEDecode 47")
+    expect(i508.get("original_batch_length") == ["507", 1],
+           "node 508 original_batch_length must come from pad node 507.1")
+    expect(wf["48"]["inputs"].get("images") == ["508", 0],
+           "node 48 images must come from restore node 508")
     expect(isinstance(wf["48"]["inputs"].get("filename_prefix"), str),
            "node 48 filename_prefix must be a string")
     expect(wf["2"]["inputs"].get("model") == ["1", 0],
@@ -456,7 +483,8 @@ class ComfyClient:
         return self.request("/view?" + query, None, timeout)
 
     def object_choices(self, cls: str, input_name: str) -> Optional[List[str]]:
-        data = self.get_json("/object_info/" + cls, timeout=60)
+        data = self.get_json("/object_info/" + urllib.parse.quote(cls, safe=""),
+                             timeout=60)
         spec = data.get(cls)
         if not isinstance(spec, dict):
             raise RuntimeError("server has no class %s" % cls)
@@ -485,7 +513,8 @@ def preflight(client: ComfyClient, workflow: Dict[str, Any], log: Logger,
     for class_name in sorted({v["class_type"] for v in workflow.values()}):
         if class_name in ("VHS_LoadImagesPath", "SaveImage"):
             continue
-        data = client.get_json("/object_info/" + class_name, timeout=60)
+        data = client.get_json("/object_info/" + urllib.parse.quote(class_name, safe=""),
+                               timeout=60)
         if class_name not in data:
             raise RuntimeError("server lacks node class %s" % class_name)
     log("SERVER preflight OK; queue empty; LTX models/classes available; "
@@ -756,7 +785,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             if first_info is None:
                 raise RuntimeError("first frame is not a valid PNG: %s"
                                    % first_used[0])
-            expected_frames = expected_ltx_frames(len(second_used))
+            expected_frames = expected_output_frames(len(second_used))
             target_dir = safe_join(out_root, os.path.join("WSA", member))
             existing = [n for n in list_png_files(target_dir)
                         if n.startswith("frame_")] if os.path.isdir(target_dir) else []
@@ -821,10 +850,12 @@ def main(argv: Optional[List[str]] = None) -> int:
                         args.frame_timeout, args.comfy_output_dir, log)
                     if len(downloaded) != plan["expected_frames"]:
                         raise OutputValidationError(
-                            "output frame count %d != expected %d "
-                            "(second loader skip=1 gives %d subsequent frames)"
+                            "output frame count %d != restored original %d "
+                            "(first 1 + second loader skip=1 %d subsequent frames; "
+                            "padded grid %d)"
                             % (len(downloaded), plan["expected_frames"],
-                               len(plan["second_used"])))
+                               len(plan["second_used"]),
+                               padded_ltx_frames(plan["expected_frames"])))
                     infos = validate_outputs(downloaded, plan["first_info"])
                     os.makedirs(target_dir, exist_ok=True)
                     old_frames = [n for n in os.listdir(target_dir)

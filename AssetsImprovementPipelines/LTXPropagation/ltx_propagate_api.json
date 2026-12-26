@@ -134,7 +134,7 @@
         1
       ],
       "length": [
-        "20",
+        "52",
         2
       ],
       "batch_size": [
@@ -175,7 +175,7 @@
         0
       ],
       "image": [
-        "504",
+        "507",
         0
       ]
     },
@@ -187,7 +187,7 @@
   "32": {
     "inputs": {
       "frames_number": [
-        "20",
+        "52",
         2
       ],
       "frame_rate": [
@@ -358,7 +358,7 @@
     "inputs": {
       "filename_prefix": "ltx/ltx_tyrus_pclean1_s20261223",
       "images": [
-        "47",
+        "508",
         0
       ]
     },
@@ -370,7 +370,7 @@
   "52": {
     "inputs": {
       "image": [
-        "504",
+        "507",
         0
       ]
     },
@@ -425,6 +425,36 @@
     "class_type": "VHS_LoadImagesPath",
     "_meta": {
       "title": "Load Images (Path) 🎥🅥🅗🅢"
+    }
+  },
+  "507": {
+    "inputs": {
+      "images": [
+        "504",
+        0
+      ],
+      "multiplier": 8,
+      "remainder": 1
+    },
+    "class_type": "LayerUtility: Pad Image Batch to 8n+1",
+    "_meta": {
+      "title": "LayerUtility: Pad Image Batch to 8n+1"
+    }
+  },
+  "508": {
+    "inputs": {
+      "images": [
+        "47",
+        0
+      ],
+      "original_batch_length": [
+        "507",
+        1
+      ]
+    },
+    "class_type": "LayerUtility: Restore Pad Image Batch",
+    "_meta": {
+      "title": "LayerUtility: Restore Pad Image Batch"
     }
   }
 }

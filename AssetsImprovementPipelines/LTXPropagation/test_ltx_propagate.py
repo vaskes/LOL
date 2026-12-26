@@ -28,7 +28,7 @@ class WorkflowTests(unittest.TestCase):
 
     def test_api_workflow_contract(self):
         ltx.validate_workflow(self.workflow)
-        self.assertEqual(len(self.workflow), 28)
+        self.assertEqual(len(self.workflow), 30)
         self.assertEqual(self.workflow["506"]["inputs"]["image_load_cap"], 1)
         self.assertEqual(self.workflow["506"]["inputs"]["skip_first_images"], 0)
         self.assertEqual(self.workflow["20"]["inputs"]["skip_first_images"], 1)
@@ -39,6 +39,21 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(self.workflow["504"]["inputs"]["image_2"], ["20", 0])
         self.assertNotIn("505", self.workflow)
         self.assertNotIn("506_optical", self.workflow)
+        self.assertEqual(self.workflow["507"]["class_type"],
+                         "LayerUtility: Pad Image Batch to 8n+1")
+        self.assertEqual(self.workflow["507"]["inputs"]["images"], ["504", 0])
+        self.assertEqual(self.workflow["507"]["inputs"]["multiplier"], 8)
+        self.assertEqual(self.workflow["507"]["inputs"]["remainder"], 1)
+        self.assertEqual(self.workflow["52"]["inputs"]["image"], ["507", 0])
+        self.assertEqual(self.workflow["31"]["inputs"]["image"], ["507", 0])
+        self.assertEqual(self.workflow["30"]["inputs"]["length"], ["52", 2])
+        self.assertEqual(self.workflow["32"]["inputs"]["frames_number"], ["52", 2])
+        self.assertEqual(self.workflow["508"]["class_type"],
+                         "LayerUtility: Restore Pad Image Batch")
+        self.assertEqual(self.workflow["508"]["inputs"]["images"], ["47", 0])
+        self.assertEqual(self.workflow["508"]["inputs"]["original_batch_length"],
+                         ["507", 1])
+        self.assertEqual(self.workflow["48"]["inputs"]["images"], ["508", 0])
 
     def test_loader_counter_tamper_is_rejected(self):
         cases = [
@@ -72,8 +87,28 @@ class WorkflowTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             ltx.validate_workflow(wf)
 
+    def test_padding_and_restore_wiring_tamper_is_rejected(self):
+        cases = [
+            ("507", "multiplier", 16),
+            ("507", "remainder", 0),
+            ("507", "images", ["504", 1]),
+            ("52", "image", ["504", 0]),
+            ("30", "length", ["52", 0]),
+            ("32", "frames_number", ["52", 1]),
+            ("31", "image", ["504", 0]),
+            ("508", "images", ["47", 1]),
+            ("508", "original_batch_length", ["507", 0]),
+            ("48", "images", ["47", 0]),
+        ]
+        for node_id, field, value in cases:
+            with self.subTest(node=node_id, field=field, value=value):
+                wf = json.loads(json.dumps(self.workflow))
+                wf[node_id]["inputs"][field] = value
+                with self.assertRaises(ValueError):
+                    ltx.validate_workflow(wf)
+
     def test_human_workflow_has_corrected_counter_and_fixed_seed(self):
-        self.assertEqual(len(self.human["nodes"]), 30)
+        self.assertEqual(len(self.human["nodes"]), 32)
         nodes = {n["id"]: n for n in self.human["nodes"]}
         self.assertEqual(nodes[20]["widgets_values_named"]["skip_first_images"], 1)
         self.assertEqual(nodes[20]["widgets_values"]["skip_first_images"], 1)
@@ -95,6 +130,16 @@ class WorkflowTests(unittest.TestCase):
                              ["class_type"])
         self.assertEqual(nodes[53]["mode"], 4)
         self.assertEqual(nodes[54]["mode"], 4)
+        self.assertEqual(nodes[507]["type"], "LayerUtility: Pad Image Batch to 8n+1")
+        self.assertEqual(nodes[507]["widgets_values"], [8, 1])
+        self.assertEqual(nodes[507]["widgets_values_named"],
+                         {"multiplier": 8, "remainder": 1})
+        self.assertEqual(nodes[508]["type"], "LayerUtility: Restore Pad Image Batch")
+        self.assertEqual([i["name"] for i in nodes[508]["inputs"]],
+                         ["images", "original_batch_length"])
+        self.assertEqual(nodes[52]["outputs"][2]["links"], [75, 76])
+        self.assertEqual(nodes[30]["inputs"][2]["link"], 75)
+        self.assertEqual(nodes[32]["inputs"][0]["link"], 76)
 
     def test_api_and_human_prompt_and_model_values(self):
         self.assertEqual(self.workflow["10"]["inputs"]["text"], ltx.EXPECTED_PROMPT)
@@ -166,13 +211,24 @@ class DirectoryTests(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             ltx.host_to_comfy_dir("/tmp/outside")
 
-    def test_expected_ltx_frames(self):
-        self.assertEqual(ltx.expected_ltx_frames(11), 9)
-        self.assertEqual(ltx.expected_ltx_frames(12), 9)
-        self.assertEqual(ltx.expected_ltx_frames(9), 9)
-        self.assertEqual(ltx.expected_ltx_frames(8), 1)
-        self.assertEqual(ltx.expected_ltx_frames(1), 1)
-        self.assertEqual(ltx.expected_ltx_frames(17), 17)
+    def test_padding_and_restored_output_frames(self):
+        self.assertEqual(ltx.padded_ltx_frames(11), 17)
+        self.assertEqual(ltx.padded_ltx_frames(12), 17)
+        self.assertEqual(ltx.padded_ltx_frames(17), 17)
+        self.assertEqual(ltx.padded_ltx_frames(9), 9)
+        self.assertEqual(ltx.padded_ltx_frames(8), 9)
+        self.assertEqual(ltx.padded_ltx_frames(1), 1)
+        self.assertEqual(ltx.padded_ltx_frames(0), 0)
+        for frames in range(1, 100):
+            padded = ltx.padded_ltx_frames(frames)
+            self.assertGreaterEqual(padded, frames)
+            self.assertEqual((padded - 1) % 8, 0)
+            self.assertLess(padded - frames, 8)
+        self.assertEqual(ltx.expected_output_frames(11), 12)
+        self.assertEqual(ltx.expected_output_frames(12), 13)
+        self.assertEqual(ltx.expected_output_frames(17), 18)
+        self.assertEqual(ltx.expected_output_frames(1), 2)
+        self.assertEqual(ltx.expected_output_frames(0), 0)
 
     def test_scenario_resolution(self):
         args = ltx.parse_args(["--scenario", "qwen_seedvr", "--member",

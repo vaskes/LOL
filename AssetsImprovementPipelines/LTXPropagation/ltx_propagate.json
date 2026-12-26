@@ -1,8 +1,8 @@
 {
   "id": "8f092645-9230-4e83-809e-261f149e6b05",
   "revision": 0,
-  "last_node_id": 506,
-  "last_link_id": 907,
+  "last_node_id": 508,
+  "last_link_id": 910,
   "nodes": [
     {
       "id": 1,
@@ -412,10 +412,7 @@
         {
           "name": "frame_count",
           "type": "INT",
-          "links": [
-            75,
-            76
-          ]
+          "links": null
         }
       ],
       "widgets_values": {
@@ -1087,8 +1084,8 @@
       "id": 48,
       "type": "SaveImage",
       "pos": [
-        3200.414819335938,
-        130
+        3500.0,
+        130.0
       ],
       "size": [
         270,
@@ -1104,7 +1101,7 @@
         {
           "name": "images",
           "type": "IMAGE",
-          "link": 30
+          "link": 910
         }
       ],
       "outputs": [
@@ -1142,7 +1139,7 @@
         {
           "name": "image",
           "type": "IMAGE",
-          "link": 905
+          "link": 908
         }
       ],
       "outputs": [
@@ -1163,7 +1160,10 @@
         {
           "name": "batch_size",
           "type": "INT",
-          "links": null
+          "links": [
+            75,
+            76
+          ]
         }
       ]
     },
@@ -1383,8 +1383,7 @@
           "name": "images",
           "type": "IMAGE",
           "links": [
-            905,
-            907
+            905
           ]
         }
       ],
@@ -1477,6 +1476,95 @@
           }
         }
       }
+    },
+    {
+      "id": 507,
+      "type": "LayerUtility: Pad Image Batch to 8n+1",
+      "pos": [
+        -350.0,
+        425.0
+      ],
+      "size": [
+        330,
+        102
+      ],
+      "flags": {},
+      "order": 30,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "LayerUtility: Pad Image Batch to 8n+1"
+      },
+      "inputs": [
+        {
+          "name": "images",
+          "type": "IMAGE",
+          "link": 905
+        }
+      ],
+      "outputs": [
+        {
+          "name": "images",
+          "type": "IMAGE",
+          "links": [
+            907,
+            908
+          ]
+        },
+        {
+          "name": "original_batch_length",
+          "type": "INT",
+          "links": [
+            909
+          ]
+        }
+      ],
+      "widgets_values": [
+        8,
+        1
+      ],
+      "widgets_values_named": {
+        "multiplier": 8,
+        "remainder": 1
+      }
+    },
+    {
+      "id": 508,
+      "type": "LayerUtility: Restore Pad Image Batch",
+      "pos": [
+        3200.0,
+        130.0
+      ],
+      "size": [
+        270,
+        46
+      ],
+      "flags": {},
+      "order": 31,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "LayerUtility: Restore Pad Image Batch"
+      },
+      "inputs": [
+        {
+          "name": "images",
+          "type": "IMAGE",
+          "link": 30
+        },
+        {
+          "name": "original_batch_length",
+          "type": "INT",
+          "link": 909
+        }
+      ],
+      "outputs": [
+        {
+          "name": "images",
+          "type": "IMAGE",
+          "links": [
+            910
+          ]
+        }
+      ]
     }
   ],
   "links": [
@@ -1708,7 +1796,7 @@
       30,
       47,
       0,
-      48,
+      508,
       0,
       "IMAGE"
     ],
@@ -1778,7 +1866,7 @@
     ],
     [
       75,
-      20,
+      52,
       2,
       30,
       2,
@@ -1786,7 +1874,7 @@
     ],
     [
       76,
-      20,
+      52,
       2,
       32,
       0,
@@ -1812,7 +1900,7 @@
       905,
       504,
       0,
-      52,
+      507,
       0,
       "IMAGE"
     ],
@@ -1826,10 +1914,34 @@
     ],
     [
       907,
-      504,
+      507,
       0,
       31,
       4,
+      "IMAGE"
+    ],
+    [
+      908,
+      507,
+      0,
+      52,
+      0,
+      "IMAGE"
+    ],
+    [
+      909,
+      507,
+      1,
+      508,
+      1,
+      "INT"
+    ],
+    [
+      910,
+      508,
+      0,
+      48,
+      0,
       "IMAGE"
     ]
   ],

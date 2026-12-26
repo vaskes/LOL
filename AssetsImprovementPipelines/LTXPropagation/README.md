@@ -1,14 +1,20 @@
 # LTX-2.5 Ripple propagation — the first-frame edit propagated through a WSA sequence
 
-> **STATUS: EXPERIMENTAL — workflows, wrapper and 13 tests; community-licensed
+> **STATUS: EXPERIMENTAL — workflows, wrapper and 14 tests; community-licensed
 > LTX-2.5 weights plus a third-party Ripple IC-LoRA; ACCEPT.WSA smoke only.**
 > This folder holds the human ComfyUI workflow and its API equivalent for the
 > LTX-2.5 IC-LoRA propagation stage, and the Python wrapper that runs it on two
-> directories.  The weights are not in this repository; the LTX-2.5 model stack
-> and the LTX Ripple LoRA are under the **LTX-2.x Community License Agreement**
-> (see [The licences](#the-licences)).  The pipeline needs a running ComfyUI
-> server with the models installed separately.  No picture, no model and no game
-> file is committed here.
+> directories.  The graph pads the combined guide batch to the next LTX `8n+1`
+> length with `LayerUtility: Pad Image Batch to 8n+1` (12 -> 17) and restores
+> the original count after decode with `LayerUtility: Restore Pad Image Batch`
+> (17 -> 12).  The new 12-frame ACCEPT rerun is pending: the first attempt
+> failed before sampling because the production Basalt processes held 23,564 of
+> 24,455 MiB of GPU memory; no 12-frame output has been measured yet.  The
+> weights are not in this repository; the LTX-2.5 model stack and the LTX
+> Ripple LoRA are under the **LTX-2.x Community License Agreement** (see
+> [The licences](#the-licences)).  The pipeline needs a running ComfyUI server
+> with the models installed separately.  No picture, no model and no game file
+> is committed here.
 
 ## What this is and why
 
@@ -39,15 +45,19 @@ not a new image-edit pass over every reference frame.
 | 506 | `VHS_LoadImagesPath` | `image_load_cap=1`, `skip_first_images=0`, `select_every_nth=1` | **only the first frame of directory 1** (`frame_000.png`) |
 | 20 | `VHS_LoadImagesPath` | `image_load_cap=0`, `skip_first_images=1`, `select_every_nth=1` | **all directory-2 frames except its first frame** (`frame_001.png`, `frame_002.png`, …) |
 | 504 | `ImageBatchMulti` | `inputcount=2` | concatenates the one first-directory frame at position 0 followed by every selected directory-2 frame |
+| 507 | `LayerUtility: Pad Image Batch to 8n+1` | `multiplier=8`, `remainder=1` | appends copies of the last combined frame until the batch reaches the next `8n+1` length (12 -> 17); also outputs the original count (`original_batch_length=12`) |
+| 52 | `GetImageSize` | reads the padded batch | width/height feed node 30; `batch_size` (17) feeds node 30 `length` and node 32 `frames_number` |
+| 508 | `LayerUtility: Restore Pad Image Batch` | `original_batch_length` linked from node 507.1 | crops the decoded output back to the original count (17 -> 12) before `SaveImage` 48 |
 
 The operator's attachment had both counters at zero: node 20 loaded the second
 directory from its first frame (`skip_first_images=0`) and node 506 loaded the
 whole first directory (`image_load_cap=0`).  The correction is exactly the
-two-directory rule above; node 506's `frame_count` output is not wired, while
-node 20's `frame_count` output feeds the latent length (node 30) and the audio
-latent frame count (node 32).  The human workflow keeps the two video-save
-nodes 53 (`SaveVideo`) and 54 (`CreateVideo`) disabled (`mode=4`); the API file
-contains the 28 active nodes only.
+two-directory rule above; node 506's `frame_count` output is not wired, and in
+the padded graph node 20's `frame_count` output is also no longer wired: the
+padded batch size from `GetImageSize` 52.2 feeds node 30 `length` and node 32
+`frames_number`.  The human workflow keeps the two video-save nodes 53
+(`SaveVideo`) and 54 (`CreateVideo`) disabled (`mode=4`); the API file contains
+the 30 active nodes (including the two LayerStyle pad/restore nodes) only.
 
 The wrapper's three presets (all operate on one WSA member at a time when
 `--member` is given):
@@ -62,62 +72,77 @@ The wrapper's three presets (all operate on one WSA member at a time when
 pack root.  Without `--member`, `--dry-run` discovers common WSA members for a
 later batch; the full batch has **not** been ordered or run.  The wrapper sets
 only node 506's directory, node 20's directory and node 48's filename prefix
-per job; the graph keeps its length/audio wiring, sampler settings and fixed
-seed.  A member with 12 source frames gives **9 output frames** by the LTX grid
-rule explained below; this is not a wrapper loss.
+per job; the graph keeps its pad/restore wiring, length/audio wiring, sampler
+settings and fixed seed.  A member with 12 source frames is padded to a
+17-frame guide, decoded at 17 frames and restored to **12 output frames**; the
+wrapper expects the restored original count, not the padded grid length.
 
-## The frame-count finding: 12 input frames -> 9 output frames (LTX 8n+1 rule)
+## The LTX `8n+1` rule and the 17-frame pad/restore
 
-The 12-frame ACCEPT.WSA tests produced 9 frames in every scenario.  The cause
-was investigated in the active graph code; it is **the LTX-2.5 temporal grid,
-not a wrapper slice**:
+LTX-2.5 and its Video VAE use the temporal grid **`8n+1`** (valid lengths
+1, 9, 17, 25, …; temporal compression factor 8).  In the earlier unpadded
+attachment form, the guide at node 31 computed
+`num_frames_to_keep = ((N-1)//8)*8+1`; with the combined batch of 12 images
+(1 first-directory frame + 11 subsequent frames) that is **9** and the last
+three combined frames (directory-2 `frame_009.png`, `frame_010.png`,
+`frame_011.png`) were not passed to the guide.  Node 30 `length` was wired to
+node 20's post-skip `frame_count=11`, so the latent was
+`((11-1)//8)+1=2` frames and decode returned `(2-1)*8+1=9` pixel frames; a
+length of 12 also gave 2 latent frames (same 9 output).  The W43.21 ACCEPT
+runs measured exactly 9 frames per scenario; this was the LTX requirement, not
+a wrapper slice.
 
-1. `LTXAddVideoICLoRAGuide` (`ComfyUI-LTXVideo/iclora.py`) reads the temporal
-   scale factor from the Video VAE `downscale_index_formula` (8 for this VAE).
-   It computes the guide length as
-   `num_frames_to_keep = ((image.shape[0] - 1) // time_scale_factor) * time_scale_factor + 1`
-   and encodes only `images[:num_frames_to_keep]`.  With the combined batch of
-   12 images (1 first-directory frame + 11 subsequent frames), `12 -> ((12-1)//8)*8+1 = 9`;
-   the last three combined frames are not passed to the guide.  In the ACCEPT
-   sequence those are directory-2 `frame_009.png`, `frame_010.png` and
-   `frame_011.png`; the guide covers the edited first frame plus subsequent
-   frames `frame_001.png` … `frame_008.png`.
-2. `EmptyLTXVLatentVideo` builds a latent of
-   `((length - 1) // 8) + 1` latent frames.  Node 30 `length` is wired to node
-   20's `frame_count`; `VHS_LoadImagesPath` returns the post-skip frame count
-   (12 files after `skip_first_images=1` -> 11), so the latent is
-   `((11-1)//8)+1 = 2` frames.  A length of 12 would also give 2 latent
-   frames — there is no off-by-one that accounts for the missing three frames.
-3. The Video VAE decodes 2 latent frames into `(2-1)*8+1 = 9` pixel frames.
-   Sampling, `LTXVSeparateAVLatent`, `LTXVCropGuides`, `VAEDecode` and
-   `SaveImage` 48 therefore expose exactly 9 images.
+The current repository graph handles the grid with two installed LayerStyle
+nodes, so no files are copied on disk:
 
-`ltx_propagate.py` downloads every image returned for output node 48 in sorted
-order, validates all of them, and writes all of them; it asserts
-`expected_ltx_frames(second_loaded) = 9` for `second_loaded=11` and fails on
-any other count.  The measured receipt is 9 PNG per scenario, all 704×480 RGB,
-27 PNG in total.  A future 12-frame output cannot be obtained by changing the
-length to 12 or by expecting a different count in the wrapper: LTX produces
-frames on the `8n+1` grid (1, 9, 17, 25, …); the next grid window above 12 is
-17, and a 12-frame product would need an explicit 17-frame generation window
-plus a deliberate crop of the tail (and guide design for the full sequence).
-That path is **not implemented, not measured and not ordered** in this wave.
+1. Node 504's combined batch (N=12) feeds `LayerUtility: Pad Image Batch to
+   8n+1` (node 507, `multiplier=8`, `remainder=1`).  The node computes
+   `n = max(0, (N - remainder + multiplier - 1) // multiplier)`,
+   `target = multiplier*n + remainder` and appends `target-N` copies of
+   `images[-1]` at the tail; for 12 frames: `n=2`, `target=17`, **5 copied
+   tail frames** (total 17) and `original_batch_length=12`.
+2. The padded batch feeds `GetImageSize` 52 and `LTXAddVideoICLoRAGuide` 31.
+   Node 52 `batch_size` (17) feeds node 30 `length` and node 32
+   `frames_number`; `EmptyLTXVLatentVideo` then makes
+   `((17-1)//8)+1=3` latent frames, and node 31's guide keeps all 17
+   (`((17-1)//8)*8+1=17`): the edited first frame, the 11 later originals and
+   the 5 duplicates.  The VAE decodes the 3 latent frames to
+   `(3-1)*8+1=17` pixel frames.
+3. `LTXVCropGuides` 46 removes the guide placeholders, `VAEDecode` 47
+   produces 17 pixel frames, then `LayerUtility: Restore Pad Image Batch`
+   (node 508) receives `original_batch_length` from node 507.1 and returns
+   `images[:12]` to `SaveImage` 48.
+4. The wrapper downloads every node-48 image and requires
+   `expected_output_frames(second_loaded) = 1 + second_loaded = 12` for the
+   ACCEPT member with 11 post-skip second-directory frames; it fails on any
+   other restored count.  The tests cover the pad formula over lengths 1..99
+   and the 12->17->12 expectation (14 tests OK).
+
+The real GPU receipt for the padded 12-frame path is still **pending**: the
+first ACCEPT rerun attempt on 26.12.2026 19:09:54 MSK failed before sampling at
+node 11 `CLIPTextEncode` with `VRAM grow failed: 2013265920 bytes` while the
+production Basalt processes held 23,564 of the GPU's 24,455 MiB (20,648 MiB +
+2,146 MiB Basalt processes; ComfyUI 666 MiB; 473 MiB free).  The Basalt
+processes were not touched; no output was written and the previous 9-frame
+directories remain as historical outputs.  The rerun must wait until GPU
+memory is available; no 12-frame ACCEPT output has been measured yet.
 
 ## The files
 
 | file | format | bytes | sha256 | what it is |
 |---|---|---:|---|---|
-| `ltx_propagate.json` | ComfyUI UI workflow (human) | 32,789 | `cb97440c38afa149facd9477560779b6b46d802a1101a6849cbd164f187f61c1` | the human workflow: 30 nodes including disabled `SaveVideo` 53 and `CreateVideo` 54, 44 links, 28 active nodes; node 506 `image_load_cap=1`, node 20 `skip_first_images=1`, node 43 `noise_seed=744424747691511` with `control_after_generate=fixed` |
-| `ltx_propagate_api.json` | ComfyUI API workflow | 7,543 | `1ec1273441952ed767093069a6cf3d33152a935ba83f437bec08ab379fa78ae8` | flattened API graph of the 28 active nodes: `POST /prompt` payload; fixed numeric seed; the two corrected loader counters; the only output node is `SaveImage` 48 |
-| `ltx_propagate.py` | Python wrapper | 40,738 | `4b19393a670c19a8c12a0895eb23c5a77fb8e86dd4dba7c4d11834475ba1383a` | standard-library ComfyUI API runner: validates the 28-node graph, counters, seed, models and class names; sets only the two directories and output prefix; waits in `/history`, downloads every node-48 image, validates 8-bit RGB/RGBA and exact first-frame dimensions, writes `frame_NNN.png` atomically, prunes server temporaries, rejects a wrong frame count |
-| `test_ltx_propagate.py` | Python unittest | 10,264 | `50b7438432d064f5c59bd0d5b8b4a6e8e3585479ce4e0ed095015a6e22b49241` | **13 tests OK** — graph contract, loader counter tamper traps, seed trap, length/audio wiring traps, human/API counter corrections, first-frame/second-rest selection, nested paths, host-to-Comfy path mapping, LTX 8n+1 frame formula (`11->9`, `12->9`, `17->17`), scenario resolution and PNG contract |
+| `ltx_propagate.json` | ComfyUI UI workflow (human) | 34,644 | `611e45d6c7fd54511bcda716b198c89056b904e162a673124948ada5b1b1c30f` | the human workflow: 32 nodes including disabled `SaveVideo` 53 and `CreateVideo` 54 plus `LayerUtility: Pad Image Batch to 8n+1` 507 and `LayerUtility: Restore Pad Image Batch` 508, 47 links, 30 active nodes; node 506 `image_load_cap=1`, node 20 `skip_first_images=1`, node 507 `multiplier=8 remainder=1`, node 43 `noise_seed=744424747691511` with `control_after_generate=fixed` |
+| `ltx_propagate_api.json` | ComfyUI API workflow | 8,106 | `8920bbba551723a42506e4c88f786b44bdd8486898c62db883fcc72d2f99434f` | flattened API graph of the 30 active nodes: `POST /prompt` payload; fixed numeric seed; corrected loader counters; node 507 pad and node 508 restore wired into the guide/length/audio/output paths; the only output node is `SaveImage` 48 after restore |
+| `ltx_propagate.py` | Python wrapper | 42,396 | `8e6ed58ec6da4fce60ad4c836a8a6816ff7fda1f506402ffaeb92f9a204dc808` | standard-library ComfyUI API runner: validates the 30-node graph, counters, pad multiplier/remainder 8/1, restore link, seed, models and class names; sets only the two directories and output prefix; waits in `/history`, downloads every node-48 image, validates 8-bit RGB/RGBA and exact first-frame dimensions, writes `frame_NNN.png` atomically, prunes server temporaries, rejects a wrong restored frame count (`1 + post-skip frames`) |
+| `test_ltx_propagate.py` | Python unittest | 13,460 | `6a0c9cb21039b7595fde363ea91294b9d0d4a6abf2b0953243b620f70914324b` | **14 tests OK** — graph contract, loader counter tamper traps, seed trap, length/audio wiring traps, pad/restore wiring tamper traps, human/API corrections, first-frame/second-rest selection, nested paths, host-to-Comfy path mapping, pad formula 12->17->12 and grid 1..99, scenario resolution and PNG contract |
 
 Both JSON files are the operator's attachment with the ordered corrections:
 node 506 `image_load_cap` 0 → 1, node 20 `skip_first_images` 0 → 1, human node
 43 `control_after_generate` `randomize` → `fixed`, and seed
-`744424747691511` in both representations.  The API file is the 28 active
-nodes of the human graph; nodes 53/54 are UI-only disabled branches.  The
-prompt at node 10 and the negative at node 11 are kept exactly as supplied.
+`744424747691511` in both representations; W43.23 added the LayerStyle pad
+(node 507) and restore (node 508) wiring to both graphs.  The API file is the
+30 active nodes of the human graph; nodes 53/54 are UI-only disabled branches.
+The prompt at node 10 and the negative at node 11 are kept exactly as supplied.
 The template prefix at node 48 is `ltx/ltx_tyrus_pclean1_s20261223`; the wrapper
 overrides it per job and removes the temporary outputs afterwards.
 
@@ -153,7 +178,7 @@ kit; they are not committed or redistributed here.
 ## The nodes and the software
 
 The graph runs on a ComfyUI server (the kit's API base is
-`http://127.0.0.1:8188`).  The 28 active nodes are:
+`http://127.0.0.1:8188`).  The 30 active nodes are:
 
 * **Models:** `UNETLoader` 1 → `LoraLoaderModelOnly` 2 (Ripple LoRA 1.35) →
   `ModelAttentionBackend` 3 (`comfy kitchen attention`) → `CFGGuider` 40
@@ -161,20 +186,25 @@ The graph runs on a ComfyUI server (the kit's API base is
   11 (negative); `VAELoader` 5 (video VAE) and 6 (audio VAE).
 * **Conditioning and guides:** `LTXVConditioning` 12 (`frame_rate` from
   `FloatConstant` 63 = 24) feeds node 31; `VHS_LoadImagesPath` 506 (first
-  directory cap 1) and 20 (second directory skip 1) feed `ImageBatchMulti` 504,
-  whose batch feeds `GetImageSize` 52 and the guide image of
+  directory cap 1) and 20 (second directory skip 1) feed `ImageBatchMulti` 504;
+  its combined batch feeds `LayerUtility: Pad Image Batch to 8n+1` 507
+  (`multiplier=8`, `remainder=1`), which appends copies of the last frame at
+  the tail to reach `8n+1` and returns `original_batch_length` on slot 1.
+  The padded batch feeds `GetImageSize` 52 and the guide image of
   `LTXAddVideoICLoRAGuide` 31.  Node 31 uses `frame_idx=0`, `strength=1.0`,
   `latent_downscale_factor=1.0`, `crop=disabled` (stretch, no crop), no tiled
   encode and no streaming.  `EmptyLTXVLatentVideo` 30 takes width/height from
-  `GetImageSize` 52, length from node 20's `frame_count`, batch 1 from node 64;
-  `LTXVEmptyLatentAudio` 32 takes `frames_number` from node 20, `frame_rate`
-  from node 63, batch 1 from node 64 and audio VAE from node 6;
+  `GetImageSize` 52.0/52.1, `length` from 52.2 (padded `batch_size`), batch 1
+  from node 64; `LTXVEmptyLatentAudio` 32 takes `frames_number` from 52.2,
+  `frame_rate` from node 63, batch 1 from node 64 and audio VAE from node 6;
   `LTXVConcatAVLatent` 33 joins the two latents.
 * **Sampling/decoding:** `RandomNoise` 43 with seed `744424747691511` (human
   `control_after_generate=fixed`) → `SamplerCustomAdvanced` 44;
   `BasicScheduler` 41 (`simple`, steps 8, denoise 1) and `KSamplerSelect` 42
   (`euler`) also feed 44; `LTXVSeparateAVLatent` 45 → `LTXVCropGuides` 46 →
-  `VAEDecode` 47 (video VAE 5) → `SaveImage` 48.  The human workflow also has
+  `VAEDecode` 47 (video VAE 5) emits the padded pixel count → `LayerUtility:
+  Restore Pad Image Batch` 508 (`original_batch_length` from node 507.1) crops
+  back to the original count → `SaveImage` 48.  The human workflow also has
   the disabled side branch `CreateVideo` 54 (`fps` from node 63 = 24) →
   `SaveVideo` 53 (MKV); the API workflow omits it, and the wrapper reads only
   `SaveImage` 48's images.
@@ -188,16 +218,19 @@ The graph runs on a ComfyUI server (the kit's API base is
   licence file is the **LTX-2 Community License Agreement** dated 5 January
   2026 (code licences of custom nodes are separate from the model-weight
   licence).  `VHS_LoadImagesPath` 20/506 comes from
-  <https://github.com/Kosinkadink/ComfyUI-VideoHelperSuite> (GPL-3.0), and
+  <https://github.com/Kosinkadink/ComfyUI-VideoHelperSuite> (GPL-3.0),
   `ImageBatchMulti` 504 from <https://github.com/kijai/ComfyUI-KJNodes>
-  (GPL-3.0).  The server, the node packs and the model files are installed
-  separately, not in this repository.
+  (GPL-3.0), and `LayerUtility: Pad Image Batch to 8n+1` 507 / `LayerUtility:
+  Restore Pad Image Batch` 508 from
+  <https://github.com/chflame163/ComfyUI_LayerStyle> (**MIT License**,
+  installed `LICENSE` copyright 2024 chflame163).  The server, the node packs
+  and the model files are installed separately, not in this repository.
 
 ## How it is run
 
 ```sh
 cd AssetsImprovementPipelines/LTXPropagation
-python3 test_ltx_propagate.py                         # 13 tests OK
+python3 test_ltx_propagate.py                         # 14 tests OK
 
 python3 ltx_propagate.py --dry-run --member ACCEPT.WSA --scenario minimax_seedvr
 python3 ltx_propagate.py --scenario minimax_seedvr --member ACCEPT.WSA \
@@ -215,11 +248,12 @@ stay outside git on the work kit; `--out` can direct them to another directory.
 
 ## How it was used (measured)
 
-Only the three ordered ACCEPT.WSA smoke runs were executed on 26.12.2026; the
-full batch was not started.  Each scenario loaded first-directory cap 1 and
-second-directory skip 1 (11 subsequent frames) and wrote 9 PNG; all outputs
-were 8-bit RGB PNG at 704×480, equal to the first frame dimensions; the queue
-was empty before and after each job, and server temporaries were pruned:
+The earlier unpadded graph (W43.21) was smoke-run on the three ordered
+ACCEPT.WSA scenarios on 26.12.2026; the full batch was not started.  Each
+scenario loaded first-directory cap 1 and second-directory skip 1 (11
+subsequent frames) and wrote 9 PNG; all outputs were 8-bit RGB PNG at 704×480,
+equal to the first frame dimensions; the queue was empty before and after each
+job, and server temporaries were pruned:
 
 | scenario | frames | bytes | run seconds | first-frame sha256 | outputs |
 |---|---:|---:|---:|---|---|
@@ -227,11 +261,21 @@ was empty before and after each job, and server temporaries were pruned:
 | `minimax_qwen` | 9 | 5,729,114 | 6.13 | `4ccd6e4d8518f74a22d568121092404dd5caf31888ec5e161c8bd05cb76d1fec` | `ltx_prop_minimax_qwen/WSA/ACCEPT.WSA/frame_000..008.png` |
 | `qwen_seedvr` | 9 | 5,136,477 | 6.02 | `b443010b611f9df03a03db9bad07f37639eb654dd13c772eff88ce4c7f78e5de` | `ltx_prop_qwen_seedvr/WSA/ACCEPT.WSA/frame_000..008.png` |
 
-Total test output: **27 PNG, 16,602,152 B**.  The test output directories are
-on the work kit outside this repository; no output picture, model file or game
-file is committed.  The full 298-member WSA batch has not been run; the 12→9
-frame grid finding above is the operator's gate before any further propagation
-work.
+Total historical test output: **27 PNG, 16,602,152 B**.  The test output
+directories are on the work kit outside this repository; no output picture,
+model file or game file is committed.  These are the unpadded W43.21 outputs.
+
+After W43.23 added the LayerStyle pad/restore nodes, the first ACCEPT rerun
+attempt on 26.12.2026 19:09:54 MSK failed at node 11 `CLIPTextEncode` with
+`VRAM grow failed: 2013265920 bytes` because the production Basalt processes
+held 23,564 of the 24,455 MiB of GPU memory (Basalt 20,648 MiB + Basalt
+vision 2,146 MiB; ComfyUI 666 MiB; 473 MiB free).  The Basalt processes were
+not touched; the wrapper wrote no new output and the 9-frame directories above
+remain the historical W43.21 results.  No 12-frame ACCEPT receipt has been
+measured yet; the rerun waits for GPU memory.  The full 298-member WSA batch
+has not been run.  The pad formula and wiring are enforced by the 14 tests and
+the dry-run plan (`expected_frames=12` for ACCEPT, first total 1 + second
+post-skip 11).
 
 ## Files outside the repository
 
