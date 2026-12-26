@@ -19,7 +19,7 @@ install and maintain it, extra nodes and model files. So this path is for the
 pros — the people who want to create their own asset packs. Developers, in
 other words: [ComfyUI/](ComfyUI/).
 
-Cortiq is for the Windows guys who just want to play the game with improved
+Cortiq is for the windowed guys who just want to play the game with improved
 assets. No technical bullshit: one executable, the model, done. Those guys
 should be lucky enough that it works on their own hardware — being smart is not
 mandatory. [Cortiq/](Cortiq/).
