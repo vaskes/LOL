@@ -14,6 +14,13 @@
 
 The neural pipelines that make the assets of the port look better. Optional: the port builds and plays without them.
 
+The pipelines are shared by [vaskes/LOL](https://github.com/vaskes/LOL) and
+[vaskes/LOL2](https://github.com/vaskes/LOL2): the same directory lives in both
+repositories and a GitHub Actions workflow mirrors a change from either one to
+the other.  The wrappers and the documents keep the licence of their home
+repository, [GPL-3.0](https://github.com/vaskes/LOL/blob/main/COPYING); the
+models have their own licences, written in the README of each pipeline.
+
 **Why two different engines here?** Well, ComfyUI wants Linux, some skills to
 install and maintain it, extra nodes and model files. So this path is for the
 pros — the people who want to create their own asset packs. Developers, in

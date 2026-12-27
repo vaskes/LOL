@@ -1,0 +1,81 @@
+name: Pipelines sync
+
+# AssetsImprovementPipelines is shared by vaskes/LOL and vaskes/LOL2: the same
+# directory lives in both repositories.  A change to it in either repository is
+# copied to the other one by this workflow; the workflow of the other
+# repository then finds the tree identical and stops (no ping-pong).
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'AssetsImprovementPipelines/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pipelines-sync-${{ github.repository }}
+  cancel-in-progress: false
+
+jobs:
+  mirror:
+    name: Mirror AssetsImprovementPipelines to the sibling repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Copy the directory to the sibling repository
+        env:
+          SYNC_TOKEN: ${{ secrets.PIPELINES_SYNC_TOKEN }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          SELF="$GITHUB_REPOSITORY"
+          if [ "$SELF" = "vaskes/LOL" ]; then OTHER="vaskes/LOL2"; else OTHER="vaskes/LOL"; fi
+          echo "sync $SELF -> $OTHER"
+
+          git clone --quiet --depth 1 "https://x-access-token:${SYNC_TOKEN}@github.com/${OTHER}.git" other
+
+          # The sibling already has the same tree: nothing to do (this is what
+          # stops the mirror from bouncing between the two repositories).
+          if [ -d other/AssetsImprovementPipelines ] && \
+             diff -r AssetsImprovementPipelines other/AssetsImprovementPipelines >/dev/null 2>&1; then
+            echo "already in sync, nothing to do"
+            exit 0
+          fi
+
+          # Refuse to overwrite a change made on the other side: the sibling's
+          # tree must still be the previous state of this directory.
+          if [ -d other/AssetsImprovementPipelines ] && [ -n "$BEFORE" ] && \
+             [ "$BEFORE" != "0000000000000000000000000000000000000000" ]; then
+            base=$(mktemp -d)
+            if git archive "$BEFORE" AssetsImprovementPipelines | tar -x -C "$base"; then
+              if ! diff -r "$base/AssetsImprovementPipelines" other/AssetsImprovementPipelines >/dev/null 2>&1; then
+                echo "::error::AssetsImprovementPipelines is different in ${OTHER} — the change was made in both repositories; resolve it by hand"
+                diff -r "$base/AssetsImprovementPipelines" other/AssetsImprovementPipelines | head -40 || true
+                exit 1
+              fi
+            fi
+            rm -rf "$base"
+          fi
+
+          rm -rf other/AssetsImprovementPipelines
+          mkdir -p other/AssetsImprovementPipelines
+          cp -a AssetsImprovementPipelines/. other/AssetsImprovementPipelines/
+          find other/AssetsImprovementPipelines -type d -name '__pycache__' -prune -exec rm -rf {} +
+
+          cd other
+          git add -A AssetsImprovementPipelines
+          if git diff --cached --quiet; then
+            echo "no changes to commit"
+            exit 0
+          fi
+          git -c user.name="pipelines-sync" -c user.email="pipelines-sync@users.noreply.github.com" \
+              commit -q -m "sync(pipelines): mirror from ${SELF}@${GITHUB_SHA:0:7}"
+          git push --quiet origin HEAD:main
+          echo "mirrored to ${OTHER}: $(git rev-parse --short HEAD)"
