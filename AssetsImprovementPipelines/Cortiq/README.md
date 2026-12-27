@@ -221,6 +221,8 @@ upstream repository:
 
 ## Licences
 
+- **The pipelines, the wrappers and these documents** — MIT with attribution
+  ([../LICENSE](../LICENSE)).
 - **cortiq** — Apache-2.0 (<https://github.com/infosave2007/cmf>).
 - **SeedVR2 weights** — Apache-2.0, ByteDance Seed
   ([ByteDance-Seed/SeedVR2-3B](https://huggingface.co/ByteDance-Seed/SeedVR2-3B),

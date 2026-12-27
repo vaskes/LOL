@@ -7,7 +7,10 @@ original game.**  The game was developed by **Westwood Studios** and
 published by **Virgin Interactive** in 1994; the rights to it are held by
 **Electronic Arts** today.  Everything in this repository is our own code:
 it was written from the observation of the behaviour of the game, and it is
-distributed under the GNU General Public License version 3 (see `COPYING`).
+distributed under the GNU General Public License version 3 (see `COPYING`) —
+except `AssetsImprovementPipelines/`, which is our own work not derived from
+ScummVM and is under the MIT licence with attribution
+(`AssetsImprovementPipelines/LICENSE`).
 
 The project is nevertheless a derivative work of the original game in the
 sense of the copyright law: it implements the systems of that game.  The

@@ -39,6 +39,14 @@ This project will never happen without ScummVM.
   census of the draws, the validators of the tree.
 * **The documents** (`docs/**`) are ours.
 
+## The improvement pipelines (MIT with attribution)
+
+`AssetsImprovementPipelines/**` is our own work too — nothing in it is
+derived from ScummVM — so it is not under the GPL-3.0 above: it is under the
+MIT licence with attribution (see `AssetsImprovementPipelines/LICENSE`), the
+same as in vaskes/LOL2.  The third-party models and node packs it drives keep
+their own licences, written in the README of each pipeline.
+
 ## The parts of other people inside the kit
 
 | what | who | the licence |

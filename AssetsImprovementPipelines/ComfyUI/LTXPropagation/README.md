@@ -211,8 +211,9 @@ not to the weights; the Gemma 4 encoder file distributed inside
 reply in discussion 116 states, even though upstream `google/gemma-4-12B` is
 Apache-2.0).  The Ripple LoRA is third-party, not a
 Lightricks first-party file, but its model card declares the same LTX-2.x
-Community License Agreement.  The workflow and this README are under this
-repository's GPL-3.0 licence.  The weights are installed separately on the
+Community License Agreement.  The workflow and this README are under the
+MIT licence with attribution ([../../LICENSE](../../LICENSE)).  The weights
+are installed separately on the
 kit; they are not committed or redistributed here.
 
 ## The nodes and the software

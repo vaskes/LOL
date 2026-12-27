@@ -206,7 +206,7 @@ faster, they need an extra library and a card that supports them).
 
 | what | the licence | the note |
 |---|---|---|
-| the wrapper `upscale_gfx.py` and this README | **GPL-3.0** | the licence of this repository, our own code |
+| the wrapper `upscale_gfx.py` and this README | **MIT with attribution** | our own code and documentation ([../../LICENSE](../../LICENSE)) |
 | the core of ComfyUI (the nodes LoadImage, SaveImage, JoinImageWithAlpha) | **GPL-3.0** | it is installed apart, it is not in this repository |
 | the pack numz/ComfyUI-SeedVR2_VideoUpscaler | **Apache-2.0** | it is installed apart, it is not in this repository |
 | the models of SeedVR2 (ByteDance Seed) | **Apache-2.0** | the model card of <https://huggingface.co/Comfy-Org/SeedVR2> and the README of the project: "SeedVR and SeedVR2 are licensed under the Apache 2.0" |

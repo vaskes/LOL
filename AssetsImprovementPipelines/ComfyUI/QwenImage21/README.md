@@ -98,7 +98,8 @@ the API server is `http://127.0.0.1:8188`).  The nodes:
 the core nodes of ComfyUI (`comfy_extras`, GPL-3.0) or the standard
 `LoadImage`, `JoinImageWithAlpha`, etc.  The node packs and the models are
 installed separately and are not in this repository.  The workflow JSON files
-themselves and this README are under the repository licence GPL-3.0.
+themselves and this README are under the MIT licence with attribution
+([../../LICENSE](../../LICENSE)).
 
 ### The exact graph
 
@@ -181,7 +182,7 @@ links (`game/graphics/png_x4_qwen_*`).  No output picture is committed.
 
 | what | licence | note |
 |---|---|---|
-| the workflow JSON files and this README | **GPL-3.0** | this repository's own code and documentation |
+| the workflow JSON files and this README | **MIT with attribution** | our own code and documentation ([../../LICENSE](../../LICENSE)) |
 | the core of ComfyUI (the nodes of the graph) | **GPL-3.0** | the server is installed separately, not in this repository |
 | kijai/ComfyUI-KJNodes (`ImageResizeKJv2`) | **GPL-3.0** | the node pack is installed separately, not in this repository |
 | Qwen-Image 2.1 UNet and VAE | **Qwen Research License Agreement** (`qwen-research`) | non-commercial research/evaluation; commercial permissions need a separate licence from Qwen; the repo card of Comfy-Org/Qwen-Image-2.1 is marked qwen-research |
