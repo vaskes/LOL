@@ -78,8 +78,9 @@ results and are not the production ones.
 
 ## The rules of the folder
 
-1. **The wrapper is our own code**, and it is under the licence of this
-   repository (GPL-3.0).  It talks to the server of the models over its API:
+1. **The wrapper is our own code**, and it is under the GPL-3.0 licence of
+   the home repository of these pipelines (vaskes/LOL).  It talks to the
+   server of the models over its API:
    it does not load a model itself, and it does not need a GPU.
 2. **The models and the nodes are not in this repository.**  They are
    downloaded (where they come from is written down in the README of the
