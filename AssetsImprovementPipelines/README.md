@@ -35,10 +35,11 @@ definitely require a hand pick: good shots in, bad shots thrown away.
 If you are improving assets or making your own asset packs, please consider
 sharing them with the community using the [lol-fs](https://github.com/vaskes/LOL/tree/main/lol-fs) pipeline.
 
-The pipelines are shared by [vaskes/LOL](https://github.com/vaskes/LOL) and
-[vaskes/LOL2](https://github.com/vaskes/LOL2): the same directory lives in both
-repositories and a GitHub Actions workflow mirrors a change from either one to
-the other.  The pipelines, the wrappers and these documents are our own work
-and are under the [MIT licence with attribution](LICENSE); the models and the
-node packs are not ours and keep their own licences, written in the README of
-each pipeline.
+The pipelines are shared by [vaskes/LOL](https://github.com/vaskes/LOL),
+[vaskes/LOL2](https://github.com/vaskes/LOL2) and
+[vaskes/LOL3](https://github.com/vaskes/LOL3): the same directory lives in all
+three repositories and a GitHub Actions workflow mirrors a change from any one
+of them to the other two.  The pipelines, the wrappers and these documents are
+our own work and are under the [MIT licence with attribution](LICENSE); the
+models and the node packs are not ours and keep their own licences, written in
+the README of each pipeline.

@@ -10,7 +10,8 @@ it was written from the observation of the behaviour of the game, and it is
 distributed under the GNU General Public License version 3 (see `COPYING`) —
 except `AssetsImprovementPipelines/`, which is our own work not derived from
 ScummVM and is under the MIT licence with attribution
-(`AssetsImprovementPipelines/LICENSE`).
+(`AssetsImprovementPipelines/LICENSE`); the directory is shared with
+vaskes/LOL2 and vaskes/LOL3 and mirrored between the three repositories.
 
 The project is nevertheless a derivative work of the original game in the
 sense of the copyright law: it implements the systems of that game.  The

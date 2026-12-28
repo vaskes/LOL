@@ -49,6 +49,11 @@ assets and the gates:
   [Gates and continuous checks](docs/guide/GATES.md);
 * the graphics and the upscaling — [Graphics and upscaling](docs/guide/GRAPHICS.md).
 
+**The assets improvement pipelines are shared with [vaskes/LOL2](https://github.com/vaskes/LOL2) and [vaskes/LOL3](https://github.com/vaskes/LOL3).**
+[AssetsImprovementPipelines/](AssetsImprovementPipelines/) is the same directory
+in all three repositories — a GitHub Actions workflow mirrors a change from any
+one of them to the other two.
+
 **Bring your AI agent and a GPU.**  You can do virtually nothing without an
 agent, and virtually nothing with the assets without a GPU — all the processes
 and the pipelines require both.
